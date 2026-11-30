@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, delete
+from sqlalchemy import text, select, delete
 from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from models.all_models import (
@@ -565,30 +565,38 @@ async def get_student_attempts(db: AsyncSession, student_id: str) -> List[dict]:
 
 
 async def _recompute_ranks(db: AsyncSession, session_id: str) -> None:
-    result = await db.execute(
-        select(LeaderboardEntry)
-        .where(LeaderboardEntry.session_id == session_id)
-        .order_by(
-            LeaderboardEntry.score.desc(),
-            LeaderboardEntry.time_taken_sec.asc(),
-            LeaderboardEntry.submitted_at.asc(),
-            LeaderboardEntry.student_id.asc(),
-        )
-    )
-    entries = list(result.scalars().all())
-    for i, entry in enumerate(entries, start=1):
-        entry.rank = i
-        att_res = await db.execute(
-            select(Attempt).where(
-                Attempt.session_id == session_id,
-                Attempt.student_id == entry.student_id,
-                Attempt.status.in_([AttemptStatus.submitted, AttemptStatus.auto_submitted]),
-            )
-        )
-        att = att_res.scalar_one_or_none()
-        if att:
-            att.rank = i
+    """Re-rank a session in two set-based statements (was one query per student).
+
+    An advisory lock per session makes concurrent submits take turns here instead
+    of deadlocking on the same leaderboard rows. Only rows whose rank changed are written.
+    """
     await db.flush()
+    if db.bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:sid))"), {"sid": session_id})
+    await db.execute(text("""
+        UPDATE leaderboard SET rank = r.rn
+        FROM (SELECT id, ROW_NUMBER() OVER (
+                ORDER BY score DESC, time_taken_sec ASC, submitted_at ASC, student_id ASC) AS rn
+              FROM leaderboard WHERE session_id = :sid) AS r
+        WHERE leaderboard.id = r.id AND (leaderboard.rank IS NULL OR leaderboard.rank <> r.rn)
+    """), {"sid": session_id})
+    await db.execute(text("""
+        UPDATE attempts SET rank = leaderboard.rank
+        FROM leaderboard
+        WHERE leaderboard.session_id = :sid AND attempts.session_id = :sid
+          AND attempts.student_id = leaderboard.student_id
+          AND attempts.status IN ('submitted', 'auto_submitted')
+          AND (attempts.rank IS NULL OR attempts.rank <> leaderboard.rank)
+    """), {"sid": session_id})
+    # keep ORM objects already loaded in this session in sync with the new ranks
+    from sqlalchemy.orm.attributes import set_committed_value
+    for model in (LeaderboardEntry, Attempt):
+        objs = {o.id: o for o in list(db.identity_map.values())
+                if isinstance(o, model) and getattr(o, "session_id", None) == session_id}
+        if objs:
+            rows = await db.execute(select(model.id, model.rank).where(model.id.in_(list(objs))))
+            for oid, rank in rows.all():
+                set_committed_value(objs[oid], "rank", rank)
 
 
 async def get_leaderboard(db: AsyncSession, session_id: str) -> List[LeaderboardEntry]:
