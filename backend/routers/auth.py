@@ -8,7 +8,7 @@ from schemas.user import (
 )
 from models.all_models import UserRole, User
 from crud.user import get_user_by_email, create_user, save_refresh_token, get_refresh_token, revoke_refresh_token
-from utils.security import verify_password, create_access_token, create_refresh_token, decode_token, hash_password
+from utils.security import verify_password, verify_password_async, create_access_token, create_refresh_token, decode_token, hash_password
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -33,7 +33,7 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
 @router.post("/login", response_model=TokenOut)
 async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
     user = await get_user_by_email(db, data.email.lower().strip())
-    if not user or not verify_password(data.password, user.hashed_password):
+    if not user or not await verify_password_async(data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is deactivated")

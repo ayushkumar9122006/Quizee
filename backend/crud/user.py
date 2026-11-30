@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from models.all_models import User, RefreshToken
 from schemas.user import UserCreate
-from utils.security import hash_password
+from utils.security import hash_password, hash_password_async, verify_password_async
 from datetime import datetime
 from typing import Optional
 
@@ -21,7 +21,7 @@ async def create_user(db: AsyncSession, data: UserCreate) -> User:
     user = User(
         email=data.email,
         name=data.name,
-        hashed_password=hash_password(data.password),
+        hashed_password=await hash_password_async(data.password),
         role=data.role,
     )
     db.add(user)
@@ -93,7 +93,7 @@ async def create_password_reset_otp(db: AsyncSession, user_id: str, role: str, r
 
     now = datetime.utcnow()
     expires_at = now + timedelta(minutes=expires_minutes)
-    hashed_otp = hash_password(raw_otp)
+    hashed_otp = await hash_password_async(raw_otp)
 
     record = PasswordResetOTP(
         user_id=user_id,
@@ -128,7 +128,7 @@ async def verify_otp_and_issue_token(db: AsyncSession, user_id: str, role: str, 
         await db.flush()
         raise ValueError("Too many incorrect attempts. Please request a new verification code.")
 
-    if not verify_password(raw_otp, record.hashed_otp):
+    if not await verify_password_async(raw_otp, record.hashed_otp):
         record.attempts += 1
         await db.flush()
         remaining = max(0, 5 - record.attempts)
@@ -172,7 +172,7 @@ async def reset_password_with_token(db: AsyncSession, user_id: str, role: str, r
     if not user or user.role != role:
         raise ValueError("User not found or role mismatch.")
 
-    user.hashed_password = hash_password(new_password)
+    user.hashed_password = await hash_password_async(new_password)
     user.updated_at = datetime.utcnow()
     record.consumed = True
 
