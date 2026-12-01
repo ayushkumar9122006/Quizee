@@ -1,0 +1,67 @@
+# QuiZee (QuizForge) — notes for Claude
+
+Read this first in every new session. It holds the project state, how it is deployed and how
+the owner likes to work. Update the "Current state" and "Next work" sections when they change.
+
+## How the owner works
+- Keep answers short and simple; give clear step-by-step instructions.
+- Commands for the owner's Mac (zsh): never put `#` comments inside commands, one command per block.
+- Never ask for, print or commit secrets (keys, DB URLs with passwords). They live only in Render / Vercel env settings.
+- Changes are delivered as `git format-patch` files; the owner applies them with `git am file.patch`,
+  pushes, opens a PR and merges to `main`. Render and Vercel deploy from `main`.
+- Don't push to GitHub unless the owner asks.
+- Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
+
+## Stack
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0013), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
+- PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
+  sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
+- Images: Cloudinary (moved in a background task after import). `backend/migrate_images_to_cloudinary.py` moves any base64 images left in the DB.
+- Email OTP: Brevo. Google sign-in: `GOOGLE_CLIENT_ID` on the backend only (`/auth/google`, `/auth/google/config`).
+
+## Production (as of 1 Dec 2026)
+- Frontend: Vercel project `quizee`, main URL https://quizee-family.vercel.app.
+  Env: `VITE_BACKEND_URL` (type Config, not Secret) = backend URL. Redeploy after changing it.
+- Backend: Render web service `quizee-backend-sg`, region **Singapore**, https://quizee-backend-sg.onrender.com.
+  Root dir `backend`, build `pip install -r requirements.txt`,
+  start `alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`.
+  Plan: Free (0.1 CPU) → owner is moving to Starter ($7, 0.5 CPU).
+  `render.yaml` in the repo is the old template (Oregon); the live service was created by hand.
+- Database: Neon project in **AWS Singapore**, Postgres 17, database `Quizee-db`, branch `production`. Backend uses the pooler URL.
+- Old US services (Render Oregon `quizforge-backend`, Neon us-east-2) are kept briefly as backup, then deleted.
+- Google OAuth: authorized JavaScript origins must include every frontend URL students use.
+- Backend env var names (values only in Render): DATABASE_URL, SECRET_KEY, FRONTEND_URL, ENVIRONMENT, GOOGLE_CLIENT_ID,
+  BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), plus the defaults in render.yaml.
+
+## Local development
+- Postgres 16 locally, then: `cd backend && python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
+- `alembic upgrade head`, `python seed.py` (demo users), optional `python seed_jee_demo.py` (JEE demo data, local only).
+- `uvicorn main:app --port 8000`; frontend: `cd frontend && npm ci && VITE_BACKEND_URL=http://localhost:8000 npm run dev`.
+- Tests are scripts, not pytest: `python test_<name>.py` in `backend/` (most use SQLite in memory; some need DATABASE_URL to a
+  seeded Postgres; `test_brevo_email.py` needs `BREVO_TEST_STUDENT` set to a seeded student). Some scripts hang after printing
+  "PASSED" — judge by the output.
+
+## Load testing (Dec 2026) — see docs/load-testing/
+- 1 CPU core ≈ 50 req/s ≈ 1,000 students writing a test at once; free Render (0.1 CPU) ≈ 100.
+- Fixed: rank recompute on submit (now set-based SQL + per-session advisory lock); bcrypt runs in a thread.
+- Live: moving to Singapore cut median 753 ms → 143 ms; moving paper images to Cloudinary cut paper size 2.7 MB → ~90 KB.
+- Still slow (biggest open problem): `/progress/me`, `/progress/badges`, most-improved leaderboard (5–56 s) and admin
+  `/progress/batch`, `/progress/students` (64–73 s). They recompute from all raw answers per request and block the worker.
+  Fix = precompute per-student stats on submit and read them.
+
+## Current state and next work
+The full plan with tick boxes is in docs/LAUNCH_PLAN.md (phases 1–7). Summary:
+1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
+   rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
+   other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";
+   remove demo credentials from LoginScreen.jsx; auto-retry GETs on network errors; delete test = admin only, confirm with counts,
+   also delete Cloudinary images; clear message for scanned PDFs; upgrade Render to Starter.
+2. Speed: precomputed progress stats; paged admin reports.
+3. Test categories on import: JEE Main, Part syllabus, JEE Advanced (multi-correct + partial marking already exists), Formula-based;
+   presets for sections/marks/duration (editable). Solution PDF upload after creation already exists.
+4. Policy pages (Razorpay needs: About, Contact, Pricing, Terms, Privacy, Refund) + Disclaimer. privacy.html and terms.html exist.
+5. Payments: 10-day free trial, then ₹100/month via Razorpay (start with a one-time 30-day pass; signature check + webhook).
+   Vercel Hobby is non-commercial → Vercel Pro once charging.
+6. UI polish: one icon set, compact test cards, small animations.
+7. Final manual test on the live site.

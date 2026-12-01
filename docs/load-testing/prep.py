@@ -1,0 +1,46 @@
+"""Mint JWTs for all load students (skips bcrypt), reset the live quiz, pre-start attempts.
+Writes tokens.json: [{token, session_id, qids}] for k6."""
+import asyncio, json, os, sys, asyncpg, httpx
+from datetime import timedelta
+from jose import jwt
+from datetime import datetime
+
+P = os.path.dirname(os.path.abspath(__file__))
+SECRET = "load-test-secret-0123456789abcdef0123456789"
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
+live = json.load(open(f"{P}/seed_out.json"))["live_quiz"]
+
+
+def tok(uid, role):
+    exp = datetime.utcnow() + timedelta(hours=12)
+    return jwt.encode({"sub": uid, "role": role, "exp": exp, "type": "access"}, SECRET, algorithm="HS256")
+
+
+async def main():
+    db = await asyncpg.connect(host="localhost", port=5433, user="quizforge", password="qf", database="qf_load")
+    # wipe previous live-quiz attempts so every student can start fresh
+    sids = [r["id"] for r in await db.fetch("select id from quiz_sessions where quiz_id=$1", live)]
+    if sids:
+        await db.execute("delete from leaderboard where session_id = any($1::varchar[])", sids)
+        await db.execute("delete from answers where attempt_id in (select id from attempts where session_id = any($1::varchar[]))", sids)
+        await db.execute("delete from attempts where session_id = any($1::varchar[])", sids)
+    users = await db.fetch("select id, email from users where email like 's%@loadtest.in' order by email")
+    admin = await db.fetchrow("select id from users where email='admin@loadtest.in'")
+    await db.close()
+    out = []
+    lim = asyncio.Semaphore(20)
+    async with httpx.AsyncClient(base_url=BASE, timeout=120) as c:
+        async def start(u):
+            t = tok(u["id"], "student")
+            async with lim:
+                r = await c.post(f"/quizzes/{live}/start-attempt", headers={"Authorization": f"Bearer {t}"})
+            r.raise_for_status()
+            d = r.json()
+            return {"token": t, "session_id": d["session_id"]}
+        out = await asyncio.gather(*[start(u) for u in users])
+        q = (await c.get(f"/quizzes/{live}", headers={"Authorization": f"Bearer {out[0]['token']}"})).json()
+        qs = [{"id": x["id"], "type": x.get("question_type") or x.get("type"), "n": len(x.get("options") or [])} for x in q["questions"]]
+    json.dump({"live": live, "admin": tok(admin["id"], "admin"), "questions": qs, "students": out}, open(f"{P}/tokens.json", "w"))
+    print("prepared", len(out), "students; questions", len(qs), qs[:2], [k for k in q["questions"][0].keys()])
+
+asyncio.run(main())
