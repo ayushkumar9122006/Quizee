@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    # Model used only for chapter tagging (a stronger model tags far better); falls back to OPENROUTER_MODEL
+    openrouter_tag_model: str = os.getenv("OPENROUTER_TAG_MODEL", "")
     frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
     upload_dir: str = os.getenv("UPLOAD_DIR", "uploads")
     # "Sign in with Google": OAuth Web client ID(s), comma-separated. Not a secret.
@@ -71,6 +73,19 @@ class Settings(BaseSettings):
     cloudinary_api_secret: str = os.getenv("CLOUDINARY_API_SECRET", "")
     cloudinary_folder: str = os.getenv("CLOUDINARY_FOLDER", "quizforge")
     environment: str = os.getenv("ENVIRONMENT", os.getenv("APP_ENV", "development"))
+    # Payments (Razorpay). Off until PAYMENTS_ENABLED=true AND keys are set: nobody is locked out before that.
+    payments_enabled_flag: bool = os.getenv("PAYMENTS_ENABLED", "false").lower() in ("true", "1", "yes")
+    razorpay_key_id: str = os.getenv("RAZORPAY_KEY_ID", "")
+    razorpay_key_secret: str = os.getenv("RAZORPAY_KEY_SECRET", "")
+    razorpay_webhook_secret: str = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+    pass_main_paise: int = int(os.getenv("PASS_MAIN_PAISE", "9900"))           # JEE Main plan: ₹99
+    pass_advanced_paise: int = int(os.getenv("PASS_ADVANCED_PAISE", "19900"))  # JEE Main + Advanced plan: ₹199
+    pass_days: int = int(os.getenv("PASS_DAYS", "30"))
+    trial_days: int = int(os.getenv("TRIAL_DAYS", "10"))
+
+    @property
+    def payments_enabled(self) -> bool:
+        return self.payments_enabled_flag and bool(self.razorpay_key_id and self.razorpay_key_secret)
 
     @property
     def is_production(self) -> bool:

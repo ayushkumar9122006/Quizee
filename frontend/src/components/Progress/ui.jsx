@@ -1,3 +1,4 @@
+import { Target, BookOpen, History, TrendingUp, TrendingDown, Users, Medal, Timer, Compass, FlaskConical, Puzzle, Mountain, Rocket, Search, BarChart3, Dumbbell, Trophy, Flag } from 'lucide-react'
 /**
  * Small shared building blocks for progress analytics screens.
  */
@@ -35,13 +36,21 @@ export function StatCard({ label, value, sub, color = '#111827', accent }) {
   )
 }
 
+// Section icons: callers pass the old emoji; they are drawn as line icons so every phone shows the same thing
+const PANEL_ICONS = {
+  '🎯': Target, '📚': BookOpen, '🗂️': History, '🗂': History, '📈': TrendingUp, '📉': TrendingDown, '👥': Users,
+  '🏅': Medal, '⏱️': Timer, '⏱': Timer, '🧭': Compass, '🧪': FlaskConical, '🧩': Puzzle, '🧗': Mountain, '🚀': Rocket,
+  '🔍': Search, '📊': BarChart3, '💪': Dumbbell, '🏆': Trophy, '🏁': Flag,
+}
+
 export function Panel({ title, icon, right, children, style }) {
+  const Icon = typeof icon === 'string' ? PANEL_ICONS[icon] : null
   return (
     <section className="card" style={{ padding: '1.25rem 1.35rem', borderRadius: 18, marginBottom: 18, ...style }}>
       {(title || right) && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
           <h3 style={{ fontSize: 16, fontWeight: 800, color: '#111827', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            {icon && <span aria-hidden>{icon}</span>}{title}
+            {icon && (Icon ? <Icon size={18} color="#6366f1" aria-hidden /> : <span aria-hidden>{icon}</span>)}{title}
           </h3>
           {right}
         </div>

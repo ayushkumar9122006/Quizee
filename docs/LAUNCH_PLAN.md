@@ -19,7 +19,7 @@ _Goal: a student can write a full 180-minute test on a phone without being wrong
 - [x] **1.10 Auto-retry on bad internet NEW** — When loading a page fails because of a network drop, the app quietly retries up to 2 times. Submit is never sent twice. _Test:_ Switch Wi-Fi off and on while opening pages: no error pop-ups.
 - [x] **1.11 Delete a test completely (admin only) EXISTS IMPROVE** — Deleting already removes the questions, attempts, answers, ranks, mistake notebook and practice data for that test (checked in the database). Two improvements: the confirmation box says how many students' results will be erased and asks you to type the test name, and the test's images are also deleted from Cloudinary. Students can never delete. _Test:_ Delete a test that 2 students wrote: it disappears from their history, progress and notebook. The student UI has no delete button.
 - [x] **1.12 Clear message for scanned PDFs FIX** — When an uploaded PDF has no text (a scan or a photo), show "This looks like a scanned PDF. Please upload the original digital PDF" instead of silently finding 0 questions. _Test:_ Upload a scanned PDF and read the message.
-- [ ] **1.13 Upgrade Render to Starter ($7/month) YOU** — quizee-backend-sg → Compute → $7, 0.5 CPU. No more 50-second wake-up and about 5× capacity. _Test:_ Open the site after 30 min idle: it loads instantly.
+- [ ] **1.13 Upgrade Render to Starter ($7/month) YOU (later: at ~20 students; a cron job keeps the free plan awake for now)** — quizee-backend-sg → Compute → $7, 0.5 CPU. No more 50-second wake-up and about 5× capacity. _Test:_ Open the site after 30 min idle: it loads instantly.
 
 ## Phase 2 · Speed (do before tests with 100+ students)
 
@@ -33,13 +33,13 @@ _Goal: no page takes more than 1 s, and one student's page can never slow down e
 
 _Goal: upload a PDF, choose a category, and the right sections, marking and duration are filled in automatically. You only check and publish._
 
-- [ ] **3.1 Choose a category when importing NEW** — The first screen of "Bulk Import PDF" asks for: JEE Main · Part syllabus · JEE Advanced · Formula-based . Each one fills in sections, marks and duration as defaults that you can still edit (below). The category is shown on the test card for students. _Test:_ Import the same PDF under each category and check the defaults.
-- [ ] **3.2 JEE Main preset NEW** — Physics, Chemistry, Maths, each with Section A (MCQ) and Section B (numerical); +4 / −1; 180 min. This is what the importer already detects. The preset just sets everything in one click. _Test:_ Your JEE Main paper imports with 6 sections, +4/−1 and 180 min without manual edits.
-- [ ] **3.3 Part syllabus preset NEW** — Pick the chapters covered; duration suggested from question count (about 2.4 min per question, editable); chapter tags used for weak-chapter analysis. _Test:_ A 30-question chapter test gets about 72 min and correct chapter tags.
-- [ ] **3.4 JEE Advanced preset PARTLY EXISTS NEW** — Multiple-correct questions with partial marking already work. To add: preset marking per section type (e.g. multi-correct +4 with partial and −2, single-correct +3/−1, numerical with no negative), paragraph-based questions, matching-list questions, and Paper 1 / Paper 2 as two linked tests. Defaults are editable because the official scheme changes year to year. _Test:_ Import an Advanced paper: multi-correct marked correctly, partial marks awarded on the result page.
-- [ ] **3.5 Formula-based preset NEW** — Short revision tests: MCQ and numerical, +1 / 0, about 1 min per question, quick results with the formula in the explanation. _Test:_ A 20-question formula sheet test gets 20 min, +1/0.
+- [x] **3.1 Choose a category when importing NEW** — The first screen of "Bulk Import PDF" asks for: JEE Main · Part syllabus · JEE Advanced · Formula-based . Each one fills in sections, marks and duration as defaults that you can still edit (below). The category is shown on the test card for students. _Test:_ Import the same PDF under each category and check the defaults.
+- [x] **3.2 JEE Main preset NEW** — Physics, Chemistry, Maths, each with Section A (MCQ) and Section B (numerical); +4 / −1; 180 min. This is what the importer already detects. The preset just sets everything in one click. _Test:_ Your JEE Main paper imports with 6 sections, +4/−1 and 180 min without manual edits.
+- [x] **3.3 Part syllabus preset NEW** — Pick the chapters covered; duration suggested from question count (about 2.4 min per question, editable); chapter tags used for weak-chapter analysis. _Test:_ A 30-question chapter test gets about 72 min and correct chapter tags.
+- [x] **3.4 JEE Advanced preset PARTLY EXISTS NEW** — Multiple-correct questions with partial marking already work. To add: preset marking per section type (e.g. multi-correct +4 with partial and −2, single-correct +3/−1, numerical with no negative), paragraph-based questions, matching-list questions, and Paper 1 / Paper 2 as two linked tests. Defaults are editable because the official scheme changes year to year. _Test:_ Import an Advanced paper: multi-correct marked correctly, partial marks awarded on the result page.
+- [x] **3.5 Formula-based preset NEW** — Short revision tests: MCQ and numerical, +1 / 0, about 1 min per question, quick results with the formula in the explanation. _Test:_ A 20-question formula sheet test gets 20 min, +1/0.
 - [ ] **3.6 Solution PDF after creating the test EXISTS** — "+ Solution PDF" is already on every test card in the admin dashboard, and works any time after publishing. Only check it on the live site. _Test:_ Attach a solution PDF to a published test; a student downloads it after submitting.
-- [ ] **3.7 Easier import review FIX** — Ask for the test title instead of using the file name ("paper"), suggest the duration from the category, and show only "Needs review" questions first with the rest collapsed (today all 75 are open on one very long page). _Test:_ Importing 75 questions opens with a short, readable page.
+- [x] **3.7 Easier import review FIX** — Ask for the test title instead of using the file name ("paper"), suggest the duration from the category, and show only "Needs review" questions first with the rest collapsed (today all 75 are open on one very long page). _Test:_ Importing 75 questions opens with a short, readable page.
 - [ ] **3.8 Scanned papers (later, optional) NEW** — Reading scanned or photographed papers would need a vision AI model (paid per page). Basic OCR such as Tesseract reads JEE maths badly. For launch, use digital PDFs only. (—)
 
 ## Phase 4 · Policy and information pages (needed before Razorpay will activate payments)
@@ -70,10 +70,10 @@ _Goal: a new student gets 10 days of full access, then pays ₹100 for each mont
 
 ## Phase 6 · Look and feel
 
-- [ ] **6.1 One icon set** — Replace emoji icons (📈📒📢🗂) with clean line icons (Lucide), so the app looks the same on every phone.
-- [ ] **6.2 Compact test cards** — "3 subjects · 6 sections · 75 questions · 180 min" instead of six long section tags per card.
-- [ ] **6.3 Type and numbers** — Keep the current clean font; bolder headings; large score and rank numbers on the result and progress pages.
-- [ ] **6.4 Small, useful animations** — Option highlight on tap, smooth slide between questions, score counting up on the result page. Nothing moving during the test itself. All switched off for students who turn off animations on their phone.
+- [x] **6.1 One icon set** — Replace emoji icons (📈📒📢🗂) with clean line icons (Lucide), so the app looks the same on every phone.
+- [x] **6.2 Compact test cards** — "3 subjects · 6 sections · 75 questions · 180 min" instead of six long section tags per card.
+- [x] **6.3 Type and numbers** — Keep the current clean font; bolder headings; large score and rank numbers on the result and progress pages.
+- [x] **6.4 Small, useful animations** — Option highlight on tap, smooth slide between questions, score counting up on the result page. Nothing moving during the test itself. All switched off for students who turn off animations on their phone.
 
 ## Phase 7 · Final check before announcing (about 30 minutes, on the live site)
 

@@ -3,6 +3,7 @@
  * 3 weakest chapters; untimed, instant feedback, never counted in rank or trend.
  */
 import { useEffect, useState } from 'react'
+import { Target } from 'lucide-react'
 import { createWeakChapterPractice, getPracticeSet, listPracticeSets, answerPractice } from '../../services/notebookService.js'
 import QuestionRunner from './QuestionRunner.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
@@ -63,7 +64,7 @@ export default function WeakChapterPractice({ onBack, onNotebook, autoStart = fa
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827' }}>🎯 Practice my weak chapters</h2>
+          <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}><Target size={22} aria-hidden /> Practice my weak chapters</h2>
           <p style={{ color: '#6b7280', fontSize: 13, margin: '3px 0 0' }}>15–20 questions from your 3 weakest chapters, taken from tests you've already finished. You see the answer straight after each question.</p>
         </div>
         <button className="btn-pri" disabled={busy} onClick={create}>{busy ? 'Building…' : '+ New practice set'}</button>

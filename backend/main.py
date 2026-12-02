@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import os
 
 from database.config import init_db, settings
-from routers import auth, quiz, session, llm, notice, progress, notebook, motivation
+from routers import auth, quiz, session, llm, notice, progress, notebook, motivation, billing, admin_users, test_plans
 
 
 @asynccontextmanager
@@ -73,6 +73,9 @@ app.include_router(notice.router)
 app.include_router(notebook.router)   # /progress/target must register before /progress/{...} routes
 app.include_router(motivation.router)
 app.include_router(progress.router)
+app.include_router(billing.router)
+app.include_router(admin_users.router)
+app.include_router(test_plans.router)
 
 
 @app.get("/health")

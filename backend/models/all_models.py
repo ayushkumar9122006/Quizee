@@ -67,6 +67,9 @@ class User(Base):
     avatar_url  : Mapped[str|None] = mapped_column(String(500), nullable=True)
     target_marks: Mapped[float|None] = mapped_column(Float, nullable=True)  # student's JEE goal, out of 300
     daily_goal  : Mapped[int]   = mapped_column(Integer, default=10, server_default="10", nullable=False)  # questions to revise per day (streak)
+    access_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main plan access ends (UTC); set on first check
+    advanced_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main + Advanced plan access ends (covers Main too)
+    reminder_sent_for: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # access_until the "2 days left" email was sent for
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -128,6 +131,10 @@ class Quiz(Base):
     tags           : Mapped[list|None]  = mapped_column(JSON, nullable=True)     # ["math","algebra"]
     subject        : Mapped[str|None]   = mapped_column(String(255), nullable=True)
     difficulty     : Mapped[str|None]   = mapped_column(String(50), nullable=True)  # easy/medium/hard
+    category       : Mapped[str]        = mapped_column(String(30), default="jee_main", server_default="jee_main", nullable=False)  # jee_main | jee_advanced | part_syllabus | formula
+    audience       : Mapped[str]        = mapped_column(String(20), default="all", server_default="all", nullable=False)  # who sees it: all | main | advanced (plan)
+    paper_group    : Mapped[str|None]   = mapped_column(String(36), nullable=True, index=True)  # JEE Advanced: Paper 1 + Paper 2 share a group
+    paper_no       : Mapped[int|None]   = mapped_column(Integer, nullable=True)                 # 1 or 2 within the group
     instructions   : Mapped[str|None]   = mapped_column(Text, nullable=True)
     solution_pdf   : Mapped[str|None]   = mapped_column(Text, nullable=True)     # base64 data URL or path
     solution_pdf_name: Mapped[str|None] = mapped_column(String(255), nullable=True) # original filename
@@ -181,6 +188,8 @@ class Question(Base):
     subject        : Mapped[str|None]     = mapped_column(String(50), nullable=True, index=True)
     chapter        : Mapped[str|None]     = mapped_column(String(120), nullable=True, index=True)
     chapter_source : Mapped[str|None]     = mapped_column(String(20), nullable=True)  # ai | keyword | admin
+    chapter_confidence: Mapped[float|None] = mapped_column(Float, nullable=True)  # of an ai / keyword suggestion; < 0.7 = "check"
+    tag_text       : Mapped[str|None]     = mapped_column(Text, nullable=True)  # plain text of an image-only statement (for tagging)
     text           : Mapped[str]          = mapped_column(Text, default="", nullable=False)
     question_image : Mapped[str|None]     = mapped_column(Text, nullable=True)  # file path OR base64 data URL
     content_type   : Mapped[ContentType]  = mapped_column(String(20), default=ContentType.text.value)
@@ -526,3 +535,44 @@ class QuizStats(Base):
     attempts    : Mapped[int]      = mapped_column(Integer, nullable=False, default=0)
     data        : Mapped[str]      = mapped_column(Text, nullable=False, default="{}")
     computed_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# ── Payments (Razorpay 30-day passes) ─────────────────────────────────────────
+
+class Payment(Base):
+    """
+    One Razorpay order (and its payment), or a free-days grant by the admin
+    (status "granted", amount 0). Access is extended only once per row.
+    """
+    __tablename__ = "payments"
+
+    id                  : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id             : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    razorpay_order_id   : Mapped[str|None]      = mapped_column(String(64), nullable=True, unique=True)
+    razorpay_payment_id : Mapped[str|None]      = mapped_column(String(64), nullable=True, unique=True)
+    amount_paise        : Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
+    currency            : Mapped[str]           = mapped_column(String(8), nullable=False, default="INR")
+    days                : Mapped[int]           = mapped_column(Integer, nullable=False, default=30)
+    plan                : Mapped[str]           = mapped_column(String(20), nullable=False, default="main")   # main | advanced
+    status              : Mapped[str]           = mapped_column(String(20), nullable=False, default="created")  # created | paid | failed | granted
+    note                : Mapped[str|None]      = mapped_column(String(255), nullable=True)
+    access_until        : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)   # access end after this payment
+    created_at          : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at             : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
+
+
+# ── Test planner (schedule PDFs / images per subscription plan) ───────────────
+
+class TestPlan(Base):
+    """A test schedule the admin uploads (PDF or image); students of the chosen plan see it."""
+    __tablename__ = "test_plans"
+
+    id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
+    title       : Mapped[str]      = mapped_column(String(200), nullable=False)
+    note        : Mapped[str|None] = mapped_column(Text, nullable=True)
+    audience    : Mapped[str]      = mapped_column(String(20), nullable=False, default="all")   # all | main | advanced
+    file_name   : Mapped[str|None] = mapped_column(String(255), nullable=True)
+    file_type   : Mapped[str|None] = mapped_column(String(100), nullable=True)
+    file_data   : Mapped[str|None] = mapped_column(Text, nullable=True)      # base64 data URL (like solution PDFs)
+    creator_id  : Mapped[str|None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)

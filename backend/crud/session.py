@@ -21,6 +21,18 @@ def _pos_neg(q) -> tuple[float, float]:
     return pos, neg
 
 
+_NUM_RANGE = re.compile(r"([-+]?\d+(?:\.\d+)?)\s*(?:\bto\b|–|—)\s*([-+]?\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def numerical_ranges(raw) -> list:
+    """Ranges in a numerical key: "2.30 to 2.50" → [(2.3, 2.5)] (official JEE Advanced keys give ranges)."""
+    out = []
+    for a, b in _NUM_RANGE.findall(str(raw or "")):
+        lo, hi = sorted((float(a), float(b)))
+        out.append((lo, hi))
+    return out
+
+
 def numerical_keys(raw) -> list:
     """Accepted values of a numerical key: "12.5" → [12.5]; "41.56 or 42" → [41.56, 42.0]."""
     out = []
@@ -73,7 +85,9 @@ def evaluate_answer(q, sel_opt, resp_text) -> dict:
         if student_val is None:
             return {"kind": "wrong", "is_correct": False, "marks": -neg}
         accepted = numerical_keys(q.raw_answer)
-        if any(abs(student_val - v) <= 0.01 + 1e-7 for v in accepted):
+        ranges = numerical_ranges(q.raw_answer)
+        if any(lo - 1e-7 <= student_val <= hi + 1e-7 for lo, hi in ranges) or (
+                not ranges and any(abs(student_val - v) <= 0.01 + 1e-7 for v in accepted)):
             return {"kind": "correct", "is_correct": True, "marks": pos}
         return {"kind": "wrong", "is_correct": False, "marks": -neg}
 
@@ -104,12 +118,13 @@ def evaluate_answer(q, sel_opt, resp_text) -> dict:
         if not correct_set and q.correct_answer is not None:
             correct_set.add(q.correct_answer)
         if selected_set - correct_set:
-            # any wrong option selected
-            return {"kind": "wrong", "is_correct": False, "marks": -(neg if neg > 0 else 1.0)}
-        tot_corr = len(correct_set) if correct_set else 1
-        marks = float(math.floor(pos * len(selected_set & correct_set) / tot_corr))
+            # any wrong option selected: the question's negative mark (0 when the test has none)
+            return {"kind": "wrong", "is_correct": False, "marks": -neg}
         if selected_set == correct_set:
-            return {"kind": "correct", "is_correct": True, "marks": marks}
+            return {"kind": "correct", "is_correct": True, "marks": pos}
+        # JEE Advanced partial marking: only correct options chosen, but not all of them →
+        # +1 for each correct option chosen (with full marks 4: +3, +2 or +1). Other full marks scale.
+        marks = round(pos * len(selected_set) / 4.0, 2)
         return {"kind": "partial", "is_correct": False, "marks": marks}
 
     # single correct, match the column, assertion-reason

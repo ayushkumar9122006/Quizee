@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import ChapterSelect, { useSyllabus } from '../../Progress/ChapterSelect.jsx'
 import { suggestChapters, questionTextForTagging, inferSubjectFromSection } from '../../../services/progressService.js'
+import { CATEGORIES, AUDIENCES } from '../../../services/categories.js'
 
 function parseToISTIso(val) {
   if (!val) return null
@@ -68,7 +69,7 @@ export default function QuestionReviewScreen({
     '• Multi-Correct MCQ:\n' +
     '  Select ALL options that you believe are correct.\n' +
     '  Selecting even ONE incorrect option will result in -1 mark for the question.\n' +
-    '  If you select only correct options, partial marks may be awarded according to the proportion of correct options selected.\n' +
+    '  If you select only correct options but not all of them, you get +1 for each correct option selected.\n' +
     '  Leaving the question unanswered gives 0 marks.\n\n' +
     '• Numerical Answer:\n' +
     '  Enter only the numerical value.\n' +
@@ -132,7 +133,7 @@ export default function QuestionReviewScreen({
         if (!r || !r.chapter || (q.chapter_source === 'admin' && (!forceSubject || q.subject === forceSubject))) {
           return forceSubject && q.subject !== forceSubject ? { ...q, subject: forceSubject, chapter: null, chapter_source: null } : q
         }
-        return { ...q, subject: forceSubject || r.subject || q.subject, chapter: r.chapter, chapter_source: r.source }
+        return { ...q, subject: forceSubject || r.subject || q.subject, chapter: r.chapter, chapter_source: r.source, chapter_confidence: r.confidence }
       }))
       setTagStatus({ state: 'done', done: res.filter(r => r.chapter).length, total: targets.length })
     } catch {
@@ -150,9 +151,13 @@ export default function QuestionReviewScreen({
     runChapterSuggest(true, subj)
   }
   const untaggedCount = questions.filter(q => !q.chapter).length
+  const checkCount = questions.filter(q => q.chapter && q.chapter_source !== 'admin' && q.chapter_confidence != null && q.chapter_confidence < 0.7).length
   const fileName = metadata?.filename || analysisData?.filename || 'Uploaded PDF'
 
-  const [filter, setFilter] = useState('all') // 'all' | 'ready' | 'needs_review'
+  // Open on the questions that need a look; the ready ones stay one tap away
+  const [filter, setFilter] = useState(() => (rawQuestions.some(q => q.needs_review) ? 'needs_review' : 'all')) // 'all' | 'ready' | 'needs_review'
+  const [category, setCategory] = useState(analysisData?.category || 'jee_main')
+  const [audience, setAudience] = useState(analysisData?.audience || 'all')
   const [lightboxImg, setLightboxImg] = useState(null)
 
   const totalCount = questions.length
@@ -335,6 +340,8 @@ export default function QuestionReviewScreen({
       availability_start: startIso,
       availability_end: endIso,
       sections,
+      category,
+      audience,
     }
 
     const fn = onConfirmImport || onConfirm
@@ -570,7 +577,7 @@ export default function QuestionReviewScreen({
         <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: '#4c1d95' }}>
           <b>Chapters for weak-chapter analysis.</b>{' '}
           {tagStatus.state === 'running' && `Suggesting chapters for ${tagStatus.total} questions…`}
-          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (image-only ones must be picked by hand).` : 'Every question has a chapter. Check the suggestions on each card.')}
+          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (image-only ones must be picked by hand).` : (checkCount ? `Every question has a chapter. ${checkCount} marked "⚠ Check chapter" need a quick look.` : 'Every question has a chapter. Check the suggestions on each card.'))}
           {tagStatus.state === 'error' && 'Suggestion failed. Pick chapters on each card.'}
           {tagStatus.state === 'idle' && 'Pick a chapter on each card.'}
           {syllabus && !syllabus.ai_enabled && <span style={{ color: '#92400e' }}> (No AI key on server: keyword guesses only.)</span>}
@@ -603,9 +610,25 @@ export default function QuestionReviewScreen({
         </div>
 
         {showConfig && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
             {/* Title & Timing */}
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  🏷️ Category <span style={{ fontWeight: 600, color: '#94a3b8' }}>(decides which plan unlocks it)</span>
+                </label>
+                <select className="inp" value={category} onChange={e => setCategory(e.target.value)} style={{ width: '100%' }}>
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  👁 Visible to
+                </label>
+                <select className="inp" value={audience} onChange={e => setAudience(e.target.value)} style={{ width: '100%' }}>
+                  {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+                </select>
+              </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
                   📋 Quiz Title
@@ -829,7 +852,7 @@ export default function QuestionReviewScreen({
                   gap: 10,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 800, fontSize: 15, color: '#111827' }}>
                     <input
                       type="checkbox"
@@ -891,7 +914,7 @@ export default function QuestionReviewScreen({
               )}
 
               {/* Card Body: SIDE-BY-SIDE VIEW */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 0 }}>
+              <div className="qr-card-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 0 }}>
                 {/* ── LEFT PANEL: Original PDF Source Crop ── */}
                 <div
                   style={{
@@ -1202,7 +1225,7 @@ export default function QuestionReviewScreen({
                   )}
 
                   {/* Marks & Section Row */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10, marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+                  <div className="qr-marks-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10, marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
                     <div>
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 3 }}>
                         Positive Marks
@@ -1256,7 +1279,7 @@ export default function QuestionReviewScreen({
                     <ChapterSelect
                       compact
                       syllabus={syllabus}
-                      value={{ subject: q.subject, chapter: q.chapter, chapter_source: q.chapter_source }}
+                      value={{ subject: q.subject, chapter: q.chapter, chapter_source: q.chapter_source, chapter_confidence: q.chapter_confidence }}
                       onChange={next => setQuestions(prev => prev.map(item => item.question_number === q.question_number ? { ...item, ...next } : item))}
                     />
                   </div>
@@ -1276,17 +1299,19 @@ export default function QuestionReviewScreen({
           right: 0,
           background: '#fff',
           borderTop: '1px solid #e5e7eb',
-          padding: '14px 24px',
+          padding: '12px clamp(10px, 3vw, 24px)',
           boxShadow: '0 -4px 20px rgba(0,0,0,0.08)',
           zIndex: 8000,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 15, fontWeight: 800, color: '#111827' }}>
-            {approvedCount} of {totalCount} questions selected for import
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: '#111827' }}>
+            {approvedCount} of {totalCount} selected
           </span>
           {approvedCount < totalCount && (
             <button
@@ -1298,7 +1323,7 @@ export default function QuestionReviewScreen({
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 12 }}>
+        <div style={{ display: 'flex', gap: 10, flex: '1 1 auto', justifyContent: 'flex-end', minWidth: 0, maxWidth: '100%' }}>
           <button className="btn-sec" onClick={onCancel} disabled={isImporting}>
             Cancel
           </button>
@@ -1306,7 +1331,7 @@ export default function QuestionReviewScreen({
             className="btn-pri"
             onClick={handleFinalSubmit}
             disabled={isImporting || approvedCount === 0}
-            style={{ padding: '10px 24px', fontSize: 14, fontWeight: 800, minWidth: 200 }}
+            style={{ padding: '10px 18px', fontSize: 14, fontWeight: 800, flex: '0 1 auto', whiteSpace: 'nowrap' }}
           >
             {isImporting ? 'Importing…' : `Import ${approvedCount} Questions →`}
           </button>

@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0015), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0016), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -26,13 +26,18 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Backend: Render web service `quizee-backend-sg`, region **Singapore**, https://quizee-backend-sg.onrender.com.
   Root dir `backend`, build `pip install -r requirements.txt`,
   start `alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`.
-  Plan: Free (0.1 CPU) → owner is moving to Starter ($7, 0.5 CPU).
+  Plan: Free (0.1 CPU), kept awake by an external cron job pinging it (owner, Dec 2026). Owner moves to Starter
+  ($7, 0.5 CPU) once there are about 20 active students.
   `render.yaml` in the repo is the old template (Oregon); the live service was created by hand.
 - Database: Neon project in **AWS Singapore**, Postgres 17, database `Quizee-db`, branch `production`. Backend uses the pooler URL.
 - Old US services (Render Oregon `quizforge-backend`, Neon us-east-2) are kept briefly as backup, then deleted.
 - Google OAuth: authorized JavaScript origins must include every frontend URL students use.
 - Backend env var names (values only in Render): DATABASE_URL, SECRET_KEY, FRONTEND_URL, ENVIRONMENT, GOOGLE_CLIENT_ID,
-  BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), plus the defaults in render.yaml.
+  BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), OPENROUTER_TAG_MODEL
+  (optional, model for chapter tagging), plus the defaults in render.yaml.
+- Payments (Phase 5, off until set): PAYMENTS_ENABLED=true, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET;
+  optional PASS_MAIN_PAISE (9900), PASS_ADVANCED_PAISE (19900), PASS_DAYS (30), TRIAL_DAYS (10). Razorpay webhook URL: <backend>/billing/webhook
+  (events payment.captured, order.paid, payment.failed).
 
 ## Local development
 - Postgres 16 locally, then: `cd backend && python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
@@ -58,6 +63,52 @@ submit, rebuilt on demand and by a startup backfill; invalidate_quiz() on key/ch
 list is paged (50) with server search. Bench (2,000 students × 10 tests, local Postgres): My Progress 18 s → 0.5 s,
 badges 17 s → 0.6 s, most improved 229 s → 0.5 s, report 1.5 s → 0.06 s, batch ~1.3 s then cached 2 min.
 `test_progress_stats.py` checks the saved numbers equal the old raw-answer numbers. Next: 2.3 load test (owner).
+Phase 4 pages written (about/contact/pricing/refund/disclaimer + new terms/privacy in frontend/public; generated from
+one template). Name "Ayush Kumar" and support email filled (Dec 2026); phone / address / city left out at the
+owner's choice (add them to contact.html / about.html if Razorpay asks).
+Phase 5 code done (services/billing_service.py, routers/billing.py, migration 0016, test_billing.py): trial starts on the
+first check after payments are switched on; start-attempt returns 402 for NEW tests without access (resume always allowed);
+verify checks the HMAC signature; webhook + verify add days once per order; admin "Subscribers" screen + free days;
+"2 days left" email once; receipt email. Not tested with real Razorpay keys yet (needs KYC, 5.1).
+Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
+Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both. quizzes.category
+(default jee_main) is set per test on the admin card and by the import category.
+Phase 3 done (frontend only, services/importPresets.js): "Bulk Import PDF" starts with a category (JEE Main, Part syllabus,
+JEE Advanced, Formula) that fills sections, marks per question type, duration (fixed 180 or 2.4 / 1 min per question,
+worked out after reading the PDF when left empty) and instructions; all editable. Review screen opens on "Needs review",
+has a category select, and the test is saved with that category. Paragraph questions (JEE Advanced) are handled by the
+layout parser: "PARAGRAPH I" / "Passage" / "Paragraph for Questions 15 and 16" / "Question Stem for …" headers end the
+previous question and the paragraph is attached to each of its questions (text, or one image of paragraph + question
+when there is maths / a figure); test_paragraph_questions.py. Only for papers with "Q15."-style headers (layout path).
+Paper 1 + Paper 2: quizzes.paper_group / paper_no, PUT /quizzes/{id}/paper-link, GET /quizzes/{id}/combined-result (rank
+among students who wrote both); admin links on the JEE Advanced test card; result page shows CombinedResult.
+PDF format guide for the owner: docs/pdf-format/PDF_FORMAT_GUIDE.md (+ .pdf) and sample papers per category
+(backend/tools/make_sample_papers.py writes docs/pdf-format/sample_*.pdf). test_pdf_formats.py imports every sample and
+checks type / key / options / section / statement (0 needs-review). Importer reads the section type from the
+instruction lines under a banner ("ONE OR MORE THAN ONE", "NUMERICAL VALUE", "List-I"), keeps the first statement line
+on the "Q1." line, accepts "Q.15" / "Ans. B" / "(B)", numerical ranges "2.30 to 2.50" and "41.5 or 42".
+Chapter tagging (services/chapter_tagger.py, jee_syllabus.py): keywords match at word starts, strong phrases ×3,
+formula patterns; AI prompt lists each chapter with its topics, temperature 0, optional OPENROUTER_TAG_MODEL; when AI and
+keywords disagree a second AI call picks between the two. confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
+(plain text of image-only statements) + chapter_confidence saved (migration 0016). test_chapter_tagging.py with
+tests_data/chapter_benchmark.py: keywords 100% tuned set / 77% held-out; AI flow tested with a simulated model only.
+Audience per test (quizzes.audience: all | main | advanced) and Test planner (test_plans table, routers/test_plans.py,
+file as data URL ≤ 10 MB): billing_service.viewer_plans() → None (everything: admin, payments off, trial) or the
+student's current plan (the later end date); hidden tests are filtered from /quizzes/published and 403 on open / start.
+Phase 7 rehearsal: tools/e2e/phase7_rehearsal.js runs the launch checklist on a local copy (sign up, wrong password,
+OTP reset, PDF import, notice + solution PDF, take test + reload + resume, submit + result + response sheet, progress,
+notebook, notice, 3 simultaneous submits → ranks, admin delete). 15/15 pass on desktop and phone size (Dec 2026).
+Admin "Users" (top bar button → event "admin:open") lists users, deletes students (cascades, re-ranks their tests);
+an admin can be deleted only with no tests / notices; never yourself (routers/admin_users.py). test_admin_features.py.
+JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
++4 full, +1 per correct option chosen if no wrong one, −2 any wrong, 0 blank (crud/session.py evaluate_answer,
+test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site
+jeeadv.ac.in is not reachable from the cloud session; sources disagree on matching list / numerical marks.
+Phase 6 done: lucide-react icons on student home, test screen, result page, history, notebook, nav and admin buttons
+(also login, progress, badges, report, notices, practice; admin import / analytics screens still have some emoji;
+streak flame, badge pictures and medals are kept on purpose);
+compact test cards; result score counts up (off with reduced motion); option tap feedback; transitions off with
+reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";
@@ -67,7 +118,7 @@ badges 17 s → 0.6 s, most improved 229 s → 0.5 s, report 1.5 s → 0.06 s, b
 3. Test categories on import: JEE Main, Part syllabus, JEE Advanced (multi-correct + partial marking already exists), Formula-based;
    presets for sections/marks/duration (editable). Solution PDF upload after creation already exists.
 4. Policy pages (Razorpay needs: About, Contact, Pricing, Terms, Privacy, Refund) + Disclaimer. privacy.html and terms.html exist.
-5. Payments: 10-day free trial, then ₹100/month via Razorpay (start with a one-time 30-day pass; signature check + webhook).
+5. Payments: 10-day free trial, then 30-day plans via Razorpay: JEE Main ₹99, JEE Main + Advanced ₹199 (one-time, signature check + webhook).
    Vercel Hobby is non-commercial → Vercel Pro once charging.
 6. UI polish: one icon set, compact test cards, small animations.
 7. Final manual test on the live site.

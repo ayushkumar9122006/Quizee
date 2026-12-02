@@ -1,4 +1,5 @@
 import { formatDuration } from '../../services/utils.js'
+import { Inbox, CalendarDays, Target, Trophy, FileText, Download } from 'lucide-react'
 import { viewSolutionPdf } from '../../services/quizService.js'
 import { downloadResponseSheetPdf } from '../../services/sessionService.js'
 
@@ -31,7 +32,7 @@ export default function AttemptHistory({ attempts = [], onView, onBack }) {
   if (!sortedAttempts.length) {
     return (
       <div style={{ maxWidth: 540, margin: '4rem auto', padding: '0 1.5rem', textAlign: 'center' }}>
-        <div style={{ fontSize: 56, marginBottom: 14 }}>📭</div>
+        <div style={{ marginBottom: 14, color: '#94a3b8' }}><Inbox size={52} aria-hidden /></div>
         <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 8, color: '#111827' }}>No test attempts yet</h2>
         <p style={{ color: '#6b7280', marginBottom: 24, fontSize: 14 }}>
           Complete a test within the availability window and your comprehensive results, rank, and history will appear here.
@@ -109,11 +110,11 @@ export default function AttemptHistory({ attempts = [], onView, onBack }) {
                 </div>
 
                 <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span>📅 {formatIST(a.date || a.submitted_at)}</span>
+                  <span><CalendarDays size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {formatIST(a.date || a.submitted_at)}</span>
                   <span>⏱ {formatDuration(timeSec)}</span>
-                  <span style={{ color: '#059669', fontWeight: 700 }}>🎯 {accuracy}% Accuracy</span>
+                  <span style={{ color: '#059669', fontWeight: 700 }}><Target size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {accuracy}% Accuracy</span>
                   <span style={{ color: '#4338ca', fontWeight: 800, background: '#ede9fe', padding: '1px 8px', borderRadius: 12 }}>
-                    🏆 Rank #{rank} / {totalParticipants}
+                    <Trophy size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Rank #{rank} / {totalParticipants}
                   </span>
                   {a.auto && <span className="tag tag-yellow">Auto-submitted</span>}
                 </div>
@@ -133,7 +134,7 @@ export default function AttemptHistory({ attempts = [], onView, onBack }) {
                     onClick={() => viewSolutionPdf(a.quizId || a.quiz_id)}
                     title="View official solution PDF"
                   >
-                    <span>📄</span>
+                    <FileText size={14} aria-hidden />
                     <span>Solution PDF</span>
                   </button>
                 )}
@@ -149,7 +150,7 @@ export default function AttemptHistory({ attempts = [], onView, onBack }) {
                   }}
                   title="Download your official response sheet PDF"
                 >
-                  <span>📥</span>
+                  <Download size={14} aria-hidden />
                   <span>Response Sheet</span>
                 </button>
                 <button

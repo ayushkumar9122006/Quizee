@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { GraduationCap, Settings, KeyRound, Mail, Lock, FileText } from 'lucide-react'
+import PolicyLinks from '../components/Common/PolicyLinks.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { sendForgotOtp, verifyForgotOtp, resetPasswordWithOtp } from '../services/authService.js'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
@@ -176,20 +178,20 @@ export default function LoginScreen() {
   if (!role) return (
     <div style={{ minHeight:'100vh', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'2rem', background:'#f4f6fb' }}>
       <div style={{ textAlign:'center', marginBottom:'2.2rem' }}>
-        <div style={{ width:76,height:76,borderRadius:22,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:34,margin:'0 auto 18px',boxShadow:'0 8px 32px rgba(99,102,241,.3)' }}>📝</div>
+        <div style={{ width:76,height:76,borderRadius:22,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:34,margin:'0 auto 18px',boxShadow:'0 8px 32px rgba(99,102,241,.3)' }}><FileText size={34} color="#fff" aria-hidden /></div>
         <h1 style={{ fontSize:32,fontWeight:900,margin:'0 0 7px',background:'linear-gradient(135deg,#6366f1,#8b5cf6)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent' }}>QuiZee</h1>
         <p style={{ color:'#6b7280', margin:0, fontSize:15 }}>Who are you?</p>
       </div>
       <div style={{ display:'grid', gap:14, width:'100%', maxWidth:420 }}>
         {[
-          { icon:'🎓', title:"I'm a Student", desc:'Take quizzes published by your admin', r:'student', accent:'#6366f1' },
-          { icon:'⚙️', title:"I'm an Admin",  desc:'Create, manage and publish quizzes',  r:'admin',   accent:'#8b5cf6' },
+          { icon:<GraduationCap size={26} aria-hidden />, title:"I'm a Student", desc:'Take quizzes published by your admin', r:'student', accent:'#6366f1' },
+          { icon:<Settings size={26} aria-hidden />, title:"I'm an Admin",  desc:'Create, manage and publish quizzes',  r:'admin',   accent:'#8b5cf6' },
         ].map(({ icon,title,desc,r,accent }) => (
           <button key={r} onClick={() => { setRole(r); setMode('login'); setIsRecovering(false); setErr('') }}
             style={{ display:'flex',alignItems:'center',gap:16,padding:'19px 20px',borderRadius:15,border:'1.5px solid #e5e7eb',background:'#fff',cursor:'pointer',textAlign:'left',transition:'all .15s',width:'100%' }}
             onMouseEnter={e => { e.currentTarget.style.borderColor=accent; e.currentTarget.style.boxShadow=`0 4px 24px ${accent}22` }}
             onMouseLeave={e => { e.currentTarget.style.borderColor='#e5e7eb'; e.currentTarget.style.boxShadow='none' }}>
-            <div style={{ width:52,height:52,borderRadius:13,background:`${accent}18`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,flexShrink:0 }}>{icon}</div>
+            <div style={{ width:52,height:52,borderRadius:13,background:`${accent}18`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,flexShrink:0,color:accent }}>{icon}</div>
             <div>
               <div style={{ fontWeight:800,fontSize:15,marginBottom:3,color:'#111827' }}>{title}</div>
               <div style={{ fontSize:13,color:'#6b7280' }}>{desc}</div>
@@ -214,7 +216,7 @@ export default function LoginScreen() {
             <div>
               <div style={{ textAlign:'center', marginBottom: 20 }}>
                 <div style={{ width: 54, height: 54, borderRadius: 16, background: '#ede9fe', display:'flex', alignItems:'center', justifyContent:'center', fontSize: 26, margin:'0 auto 12px' }}>
-                  🔑
+                  <KeyRound size={26} aria-hidden />
                 </div>
                 <h2 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 6px', color: '#111827' }}>
                   Forgot Password?
@@ -269,7 +271,7 @@ export default function LoginScreen() {
             <div>
               <div style={{ textAlign:'center', marginBottom: 20 }}>
                 <div style={{ width: 54, height: 54, borderRadius: 16, background: '#ede9fe', display:'flex', alignItems:'center', justifyContent:'center', fontSize: 26, margin:'0 auto 12px' }}>
-                  ✉️
+                  <Mail size={26} aria-hidden />
                 </div>
                 <h2 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 6px', color: '#111827' }}>
                   Verify Your Email
@@ -341,7 +343,7 @@ export default function LoginScreen() {
             <div>
               <div style={{ textAlign:'center', marginBottom: 20 }}>
                 <div style={{ width: 54, height: 54, borderRadius: 16, background: '#ede9fe', display:'flex', alignItems:'center', justifyContent:'center', fontSize: 26, margin:'0 auto 12px' }}>
-                  🔒
+                  <Lock size={26} aria-hidden />
                 </div>
                 <h2 style={{ fontSize: 22, fontWeight: 800, margin: '0 0 6px', color: '#111827' }}>
                   Reset Password
@@ -429,7 +431,7 @@ export default function LoginScreen() {
         <button className="btn-ghost" onClick={() => { setRole(null); setMode('login'); setErr('') }} style={{ marginBottom:18 }}>← Back</button>
 
         <div style={{ textAlign:'center', marginBottom:22 }}>
-          <div style={{ fontSize:38,marginBottom:9 }}>{role==='admin'?'⚙️':'🎓'}</div>
+          <div style={{ marginBottom:9, color:'#6366f1', display:'flex', justifyContent:'center' }}>{role==='admin'?<Settings size={36} aria-hidden />:<GraduationCap size={36} aria-hidden />}</div>
           <h2 style={{ fontSize:21,fontWeight:800,margin:'0 0 5px' }}>
             {role==='admin' ? 'Admin Login' : (mode==='login' ? 'Student Login' : 'Student Register')}
           </h2>
@@ -501,9 +503,7 @@ export default function LoginScreen() {
           text={role === 'student' && mode === 'register' ? 'signup_with' : 'continue_with'}
         />
 
-        <p style={{ marginTop:14, fontSize:12, color:'#9ca3af', textAlign:'center' }}>
-          <a href="/privacy.html" style={{ color:'#6b7280' }}>Privacy Policy</a> · <a href="/terms.html" style={{ color:'#6b7280' }}>Terms of Use</a>
-        </p>
+        <PolicyLinks style={{ padding: '14px 0 0' }} />
       </div>
     </div>
   )

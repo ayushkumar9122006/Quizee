@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { Hash, ListChecks, ArrowLeftRight, CircleDot, FileText, Bookmark, BookmarkCheck, AlertTriangle, Table2, Eraser, ClipboardCheck, Maximize, Siren } from 'lucide-react'
 import CircularTimer from '../Common/CircularTimer.jsx'
 import Palette       from './Palette.jsx'
 import Lightbox      from '../Common/Lightbox.jsx'
@@ -757,7 +758,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
               {curSecName} · Q{localQIndex}/{totalInSec}
             </span>
             <span style={{ fontSize:11, fontWeight:800, padding:'3px 8px', borderRadius:6, background:'#f8fafc', color:'#475569', border:'1px solid #cbd5e1' }}>
-              {isNumerical ? '🔢 Numerical Answer' : isMulti ? '☑️ Multi-Correct MCQ' : isMatch ? '🔗 Match the Column' : '🔘 Single Correct MCQ'}
+              {isNumerical ? <><Hash size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Numerical Answer</> : isMulti ? <><ListChecks size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> One or More Correct</> : isMatch ? <><ArrowLeftRight size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Matching</> : <><CircleDot size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Single Correct MCQ</>}
             </span>
             <div style={{ display:'flex', gap:6, alignItems:'center', flexWrap:'wrap' }}>
               <span style={{ fontSize:11, fontWeight:700, padding:'2px 7px', borderRadius:5, background:'#ecfdf5', color:'#065f46', border:'1px solid #a7f3d0' }}>
@@ -773,11 +774,11 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
               )}
               {(q.explanation?.includes('Page') || q.source_page) && (
                 <span style={{ fontSize:11, fontWeight:700, padding:'2px 7px', borderRadius:5, background:'#ede9fe', color:'#6d28d9', border:'1px solid #ddd6fe' }}>
-                  📄 {q.source_page ? `Page ${q.source_page}` : q.explanation}
+                  <FileText size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {q.source_page ? `Page ${q.source_page}` : q.explanation}
                 </span>
               )}
             </div>
-            {isMrk && <span className="tag tag-yellow">🔖 Marked for Review</span>}
+            {isMrk && <span className="tag tag-yellow"><Bookmark size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Marked for Review</span>}
             <div style={{ flex:1, minWidth:60, height:3, background:'#f3f4f6', borderRadius:2, overflow:'hidden' }}>
               <div className="pbar-fill" style={{ height:'100%', width:`${qPct}%`, background:qPct<25?'#ef4444':qPct<50?'#f59e0b':'#6366f1', borderRadius:2 }} />
             </div>
@@ -800,7 +801,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
           {submitError && (
             <div style={{ background: '#fef2f2', border: '1.5px solid #ef4444', borderRadius: 12, padding: '12px 18px', marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, maxWidth: 880, margin: '0 auto 14px', width: '100%' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 20 }}>⚠️</span>
+                <AlertTriangle size={20} color="#dc2626" aria-hidden />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 700, color: '#991b1b' }}>Submission Error</div>
                   <div style={{ fontSize: 12, color: '#b91c1c' }}>{submitError} (Your answers remain safely stored).</div>
@@ -854,7 +855,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                 >
                   {isMatch && (
                     <div style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', marginBottom: 8, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>📊</span> Original Matching Table (from PDF)
+                      <Table2 size={14} aria-hidden /> Original Matching Table (from PDF)
                     </div>
                   )}
                   <img
@@ -874,7 +875,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                     }}
                   />
                   <span style={{ fontSize: 10, color: '#94a3b8', display: 'block', marginTop: 5 }}>
-                    🔍 Click image to enlarge full screen
+                    Tap the image to enlarge
                   </span>
                 </div>
               )}
@@ -909,7 +910,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                   </div>
                   {numErrors[cur] ? (
                     <div style={{ color: '#dc2626', fontSize: 13, fontWeight: 700, marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <span>⚠️</span> {numErrors[cur]}
+                      <AlertTriangle size={15} aria-hidden /> {numErrors[cur]}
                     </div>
                   ) : (
                     <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 10, lineHeight: 1.55 }}>
@@ -926,8 +927,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8, lineHeight: 1.5 }}>
                     • Select all options you believe are correct.<br />
-                    • Partial marks may be awarded when only a subset of correct options is selected and no wrong option is selected.<br />
-                    • Selecting even one incorrect option results in the configured negative mark (-{q.negative_marks !== undefined && q.negative_marks !== null ? q.negative_marks : 1}).
+                    • All correct options selected: full marks. Only correct options but not all of them: +1 for each correct option selected.<br />
+                    • Selecting even one incorrect option: {Number(q.negative_marks) > 0 ? `−${q.negative_marks}` : '0'} marks. Not answered: 0.
                   </div>
                   {(q.options || []).map((opt, oi) => {
                     const curAnsList = Array.isArray(answers[cur]) ? answers[cur] : []
@@ -1054,7 +1055,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                       color: isMrk ? '#92400e' : '#6b7280',
                     }}
                   >
-                    {isMrk ? '🔖 Marked' : '🏳 Mark for later'}
+                    {isMrk ? <><BookmarkCheck size={14} aria-hidden /> Marked</> : <><Bookmark size={14} aria-hidden /> Mark for later</>}
                   </button>
                   <button
                     type="button"
@@ -1076,7 +1077,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                     }}
                     title="Remove selected option or answer for this question"
                   >
-                    🗑️ Clear Response
+                    <Eraser size={14} aria-hidden /> Clear Response
                   </button>
                 </div>
                 <span style={{ fontSize: 12 }}>
@@ -1129,7 +1130,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       {confirm && (
         <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.58)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:400 }}>
           <div style={{ background:'#fff',borderRadius:20,padding:'2rem',maxWidth:380,width:'90%',boxShadow:'0 20px 60px rgba(0,0,0,.18)' }}>
-            <div style={{ fontSize:40, textAlign:'center', marginBottom:12 }}>📋</div>
+            <div style={{ textAlign:'center', marginBottom:12, color:'#6366f1' }}><ClipboardCheck size={40} aria-hidden /></div>
             <h3 style={{ margin:'0 0 9px', fontSize:19, fontWeight:800, textAlign:'center' }}>Submit quiz?</h3>
             <p style={{ color:'#6b7280', fontSize:14, textAlign:'center', margin:'0 0 5px' }}>{done}/{questions.length} answered across all sections</p>
             {questions.length - done > 0 && (
@@ -1153,7 +1154,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       {fsMode && !inFs && !tabWarningModal && !submittedRef.current && (
         <div role="alert" style={{ position:'fixed', left:'50%', bottom:18, transform:'translateX(-50%)', zIndex:450, background:'#111827', color:'#fff', borderRadius:14, padding:'10px 14px', display:'flex', gap:12, alignItems:'center', boxShadow:'0 12px 30px rgba(0,0,0,.3)', width:'min(520px, calc(100% - 24px))', boxSizing:'border-box' }}>
           <span style={{ fontSize:13, flex:1 }}>This test runs in fullscreen. Leaving it counts as a strike.</span>
-          <button className="btn-pri" style={{ fontSize:12, padding:'6px 12px', whiteSpace:'nowrap' }} onClick={returnToFullscreen}>⛶ Enter fullscreen</button>
+          <button className="btn-pri" style={{ fontSize:12, padding:'6px 12px', whiteSpace:'nowrap' }} onClick={returnToFullscreen}><Maximize size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Enter fullscreen</button>
         </div>
       )}
 
@@ -1161,7 +1162,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.75)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:500,backdropFilter:'blur(4px)' }}>
           <div style={{ background:'#fff',borderRadius:20,padding:'2rem',maxWidth:440,width:'90%',boxShadow:'0 25px 70px rgba(0,0,0,.25)',textAlign:'center' }}>
             <div style={{ fontSize:44, marginBottom:10 }}>
-              {tabWarningModal.count >= 3 ? '🚨' : '⚠️'}
+              {tabWarningModal.count >= 3 ? <Siren size={44} color="#dc2626" aria-hidden /> : <AlertTriangle size={44} color="#d97706" aria-hidden />}
             </div>
 
             {tabWarningModal.count === 1 && (

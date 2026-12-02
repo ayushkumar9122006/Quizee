@@ -18,6 +18,7 @@ body{margin:0;background:#f4f6fb;}
 .opt{display:flex;align-items:center;gap:12px;padding:11px 16px;border-radius:12px;cursor:pointer;border:2px solid #e5e7eb;background:#fff;font-size:16.5px;color:#0f172a;width:100%;text-align:left;transition:border-color .12s,background .12s,box-shadow .12s,transform .08s;min-height:50px;}
 .opt:hover{border-color:#6366f1;background:#f5f3ff;transform:translateX(2px);}
 .opt.sel{border-color:#6366f1;background:linear-gradient(135deg,#ede9fe,#e0e7ff);box-shadow:0 0 0 3px rgba(99,102,241,.15);}
+.opt:active{transform:scale(.985);}
 .obadge{min-width:32px;height:32px;border-radius:50%;border:2px solid #d1d5db;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;transition:all .12s;flex-shrink:0;color:#6b7280;}
 .sel .obadge{background:#6366f1;color:#fff;border-color:#6366f1;}
 .olabel{font-size:16.5px;line-height:1.5;color:#1e293b;}
@@ -175,6 +176,8 @@ body{margin:0;background:#f4f6fb;}
   .qf-celebrate-backdrop, .qf-celebrate-card, .qf-ring-fill, .qf-ring-glow, .qf-flame, .qf-count-roll,
   .qf-pop, .qf-day-dot, .qf-chip-bump, .qf-plus-one { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
   .qf-confetti { display: none; }
+  .opt, .obadge, .pbar-fill, .tring { transition: none !important; }
+  .opt:hover, .opt:active { transform: none !important; }
 }
 
 /* ── Phone layout: header and page buttons ── */
@@ -201,4 +204,14 @@ body{margin:0;background:#f4f6fb;}
   .student-home{padding:1.2rem .9rem !important;}
   .quiz-card-actions{width:100%;}
   .quiz-card-actions > button{flex:1;}
+}
+
+/* Import review screen on phones: one column, nothing wider than the screen */
+@media (max-width: 760px) {
+  .qr-card-grid{grid-template-columns:1fr !important;}
+  .qr-card-grid > *{min-width:0;}
+}
+@media (max-width: 480px) {
+  .qr-marks-grid{grid-template-columns:1fr 1fr !important;}
+  .qr-marks-grid > :last-child{grid-column:1 / -1;}
 }

@@ -1,8 +1,8 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuizzes } from '../../hooks/useQuizzes.js'
 import {
   createQuiz, publishQuiz, toApiFormat, uploadSolutionPdf,
-  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability
+  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability, updateQuiz, linkPapers
 } from '../../services/quizService.js'
 import SectionConfig from './SectionConfig.jsx'
 import QuestionEditor from './QuestionEditor.jsx'
@@ -11,8 +11,13 @@ import PdfUploadModal from './BulkImport/PdfUploadModal.jsx'
 import QuestionReviewScreen from './BulkImport/QuestionReviewScreen.jsx'
 import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
+import Subscribers from './Subscribers.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
+import { Users, CreditCard, Megaphone, FileUp, CalendarDays } from 'lucide-react'
+import AdminUsers from './AdminUsers.jsx'
+import TestPlannerAdmin from './TestPlannerAdmin.jsx'
+import { CATEGORIES, AUDIENCES } from '../../services/categories.js'
 import { formatMinutes } from '../../services/utils.js'
 
 function formatIST(dateStr) {
@@ -67,6 +72,12 @@ export default function AdminDashboard({ onLogout }) {
   const [saveErr, setSaveErr] = useState(null)
   const [analyticsQuiz, setAnalyticsQuiz] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  // the "Users" button lives in the top bar (App.jsx) and opens a screen here
+  useEffect(() => {
+    const open = e => setScreen(e.detail || 'dash')
+    window.addEventListener('admin:open', open)
+    return () => window.removeEventListener('admin:open', open)
+  }, [])
   const [taggingQuizId, setTaggingQuizId] = useState(null)
   const [uploadingPdfQuizId, setUploadingPdfQuizId] = useState(null)
   const [showBulkModal, setShowBulkModal] = useState(false)
@@ -231,7 +242,7 @@ export default function AdminDashboard({ onLogout }) {
                '• Multi-Correct MCQ:\n' +
                '  Select ALL options that you believe are correct.\n' +
                '  Selecting even ONE incorrect option will result in -1 mark for the question.\n' +
-               '  If you select only correct options, partial marks may be awarded according to the proportion of correct options selected.\n' +
+               '  If you select only correct options but not all of them, you get +1 for each correct option selected.\n' +
                '  Leaving the question unanswered gives 0 marks.\n\n' +
                '• Numerical Answer:\n' +
                '  Enter only the numerical value.\n' +
@@ -252,6 +263,8 @@ export default function AdminDashboard({ onLogout }) {
             : (bulkAnalysisData?.availabilityEnd || null),
           total_duration_minutes: totDurationMin,
         }, totDurationMin, timePerQMin)
+        payload.category = extraConfig?.category || bulkAnalysisData?.category || 'jee_main'
+        payload.audience = extraConfig?.audience || bulkAnalysisData?.audience || 'all'
         const newQuiz = await createQuiz(payload)
         await publishQuiz(newQuiz.id)
         targetQuiz = newQuiz
@@ -324,6 +337,18 @@ export default function AdminDashboard({ onLogout }) {
 
   if (screen === 'notices') return (
     <AdminNoticeManager onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'users') return (
+    <AdminUsers onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'planner') return (
+    <TestPlannerAdmin onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'subscribers') return (
+    <Subscribers onBack={() => setScreen('dash')} />
   )
 
   if (screen === 'batch') return (
@@ -463,21 +488,35 @@ export default function AdminDashboard({ onLogout }) {
             style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff', fontWeight: 800 }}
             onClick={() => setScreen('batch')}
           >
-            👥 Students & Progress
+            <Users size={16} aria-hidden /> Students & Progress
+          </button>
+          <button
+            className="btn-sec"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            onClick={() => setScreen('subscribers')}
+          >
+            <CreditCard size={16} aria-hidden /> Subscribers
+          </button>
+          <button
+            className="btn-sec"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            onClick={() => setScreen('planner')}
+          >
+            <CalendarDays size={16} aria-hidden /> Test Planner
           </button>
           <button
             className="btn-sec"
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => setScreen('notices')}
           >
-            📢 Notice Board
+            <Megaphone size={16} aria-hidden /> Notice Board
           </button>
           <button
             className="btn-pri"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => { setBulkTargetQuizId(null); setShowBulkModal(true) }}
           >
-            ⚡ Bulk Import PDF
+            <FileUp size={16} aria-hidden /> Bulk Import PDF
           </button>
           <button className="btn-pri" onClick={() => setScreen('config')}>+ New Quiz</button>
         </div>
@@ -637,6 +676,50 @@ export default function AdminDashboard({ onLogout }) {
                 >
                   📊 Analytics
                 </button>
+                <select
+                  className="inp-sm"
+                  title="Category: decides which plan unlocks this test (JEE Advanced needs the Main + Advanced plan)"
+                  value={quiz.category || 'jee_main'}
+                  onChange={async e => {
+                    try { await updateQuiz(quiz.id, { category: e.target.value }); reload() }
+                    catch (err) { alert(err?.response?.data?.detail || 'Could not change the category.') }
+                  }}
+                  style={{ fontSize: 12, padding: '5px 8px' }}
+                >
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+                <select
+                  className="inp-sm"
+                  title="Which students see this test"
+                  value={quiz.audience || 'all'}
+                  onChange={async e => {
+                    try { await updateQuiz(quiz.id, { audience: e.target.value }); reload() }
+                    catch (err) { alert(err?.response?.data?.detail || 'Could not change who sees this test.') }
+                  }}
+                  style={{ fontSize: 12, padding: '5px 8px' }}
+                >
+                  {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.id === 'all' ? 'Visible: all students' : `Visible: ${a.label}`}</option>)}
+                </select>
+                {quiz.category === 'jee_advanced' && (() => {
+                  // Paper 1 + Paper 2 → combined score and rank for students
+                  const partner = quiz.paper_group ? quizzes.find(o => o.paper_group === quiz.paper_group && o.id !== quiz.id) : null
+                  const others = quizzes.filter(o => o.id !== quiz.id && o.category === 'jee_advanced')
+                  return (
+                    <select
+                      className="inp-sm"
+                      title="Link JEE Advanced Paper 1 and Paper 2: students get a combined score and rank"
+                      value={partner ? partner.id : ''}
+                      onChange={async e => {
+                        try { await linkPapers(quiz.id, e.target.value || null); reload() }
+                        catch (err) { alert(err?.response?.data?.detail || 'Could not link the papers.') }
+                      }}
+                      style={{ fontSize: 12, padding: '5px 8px', maxWidth: 220 }}
+                    >
+                      <option value="">{quiz.paper_no ? `Paper ${quiz.paper_no}: unlink` : 'Link with Paper 2…'}</option>
+                      {others.map(o => <option key={o.id} value={o.id}>{(partner && partner.id === o.id ? `Paper ${quiz.paper_no} + ` : 'With: ') + o.title}</option>)}
+                    </select>
+                  )
+                })()}
                 <button
                   className="btn-sec"
                   style={{ fontSize: 12, padding: '6px 11px' }}

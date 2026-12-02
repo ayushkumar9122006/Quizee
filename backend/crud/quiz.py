@@ -24,7 +24,9 @@ def tag_fields(q_data, fallback_subject: Optional[str] = None) -> dict:
         source = source if source in ("ai", "keyword", "admin") else "admin"
     else:
         source = None
-    return {"subject": subject, "chapter": chapter, "chapter_source": source}
+    conf = getattr(q_data, "chapter_confidence", None) if source in ("ai", "keyword") else None
+    tag_text = (getattr(q_data, "tag_text", None) or "").strip()[:4000] or None
+    return {"subject": subject, "chapter": chapter, "chapter_source": source, "chapter_confidence": conf, "tag_text": tag_text}
 
 
 def _new_id() -> str:
@@ -56,6 +58,8 @@ async def create_quiz(db: AsyncSession, data: QuizCreate, creator_id: str) -> Qu
         tags=data.tags,
         subject=data.subject,
         difficulty=data.difficulty,
+        category=data.category,
+        audience=data.audience,
     )
     db.add(quiz)
     await db.flush()
@@ -279,7 +283,7 @@ async def list_quiz_summaries(db: AsyncSession, *, creator_id: Optional[str] = N
     q = select(
         Quiz.id, Quiz.title, Quiz.description, Quiz.instructions, Quiz.status, Quiz.time_per_q_sec,
         Quiz.total_duration_minutes, Quiz.total_marks, Quiz.is_public, Quiz.tags, Quiz.subject,
-        Quiz.difficulty, Quiz.availability_start, Quiz.availability_end, Quiz.creator_id,
+        Quiz.difficulty, Quiz.category, Quiz.audience, Quiz.paper_group, Quiz.paper_no, Quiz.availability_start, Quiz.availability_end, Quiz.creator_id,
         Quiz.created_at, Quiz.updated_at, Quiz.solution_pdf_name,
         (Quiz.solution_pdf.isnot(None)).label("has_solution_pdf"),
     ).order_by(Quiz.created_at.desc())

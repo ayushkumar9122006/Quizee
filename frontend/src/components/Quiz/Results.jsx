@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { Download, FileText, Bookmark, Target, BarChart3, ListOrdered, LayoutList, Clock, Table2 } from 'lucide-react'
 import Lightbox from '../Common/Lightbox.jsx'
 import LiveLeaderboard from './LiveLeaderboard.jsx'
+import CombinedResult from './CombinedResult.jsx'
 import AttemptReport from '../Progress/AttemptReport.jsx'
 import { getExplanation } from '../../services/llmService.js'
 import { formatDuration } from '../../services/utils.js'
@@ -16,6 +18,25 @@ function signedMarks(v) {
   if (n > 0) return `+${n}`
   if (n < 0) return `−${Math.abs(n)}`
   return '0'
+}
+
+/** Counts up to a number once (about 0.9 s); shows it straight away when the phone asks for less motion. */
+function useCountUp(target, ms = 900) {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const [v, setV] = useState(reduce ? target : 0)
+  useEffect(() => {
+    if (reduce || !Number.isFinite(target)) { setV(target); return }
+    let raf, start
+    const step = t => {
+      start = start || t
+      const k = Math.min(1, (t - start) / ms)
+      setV(Math.round(target * (1 - Math.pow(1 - k, 3))))
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
+  return v
 }
 
 export default function Results({
@@ -65,6 +86,7 @@ export default function Results({
   )
 
   const pct = totalMarks > 0 ? Math.max(0, Math.round((score / totalMarks) * 100)) : 0
+  const shownPct = useCountUp(pct)
   const sc = pct >= 70 ? '#059669' : pct >= 40 ? '#d97706' : '#dc2626'
   const sbg = pct >= 70 ? '#d1fae5' : pct >= 40 ? '#fef3c7' : '#fee2e2'
 
@@ -168,7 +190,7 @@ export default function Results({
               onClick={handleDownloadResponseSheet}
               title="Download official candidate response sheet PDF"
             >
-              <span>📥</span>
+              <Download size={15} aria-hidden />
               <span>{downloadingPdf ? 'Downloading…' : 'Response Sheet PDF'}</span>
             </button>
           )}
@@ -178,7 +200,7 @@ export default function Results({
               style={{ fontSize: 13, padding: '7px 15px', color: '#059669', borderColor: '#86efac', background: '#ecfdf5', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}
               onClick={() => viewSolutionPdf(quizId)}
             >
-              <span>📄</span>
+              <FileText size={15} aria-hidden />
               <span>View Detailed Solutions</span>
             </button>
           )}
@@ -186,6 +208,8 @@ export default function Results({
           <button className="btn-pri" style={{ fontSize: 13, padding: '7px 14px' }} onClick={onHome}>Home</button>
         </div>
       </div>
+
+      <CombinedResult quizId={quiz.id || quiz.quiz_id} />
 
       {/* Score Hero Card */}
       <div style={{
@@ -197,7 +221,7 @@ export default function Results({
         border: `1.5px solid ${sc}40`,
         boxShadow: '0 10px 30px -5px rgba(0,0,0,0.05)'
       }}>
-        <div style={{ fontSize: 68, fontWeight: 900, color: sc, lineHeight: 1 }}>{pct}%</div>
+        <div style={{ fontSize: 72, fontWeight: 900, color: sc, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' }}>{shownPct}%</div>
         <div style={{ fontSize: 22, color: sc, fontWeight: 900, marginTop: 10 }}>
           {score} / {totalMarks} Marks
         </div>
@@ -220,17 +244,17 @@ export default function Results({
             — {skippedCount} Skipped
           </span>
           <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-            🔖 {markedCount} Marked for Review
+            <Bookmark size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {markedCount} Marked for Review
           </span>
           {rank && (
             <span style={{ background: '#e0e7ff', color: '#4338ca', border: '1px solid #c7d2fe', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-              🏆 Rank #{rank} of {totalParticipants}
+              Rank <span style={{ fontSize: 17 }}>#{rank}</span> of {totalParticipants}
             </span>
           )}
         </div>
 
         <div style={{ fontSize: 14, color: sc, marginTop: 12, fontWeight: 700 }}>
-          {pct >= 70 ? '🎉 Excellent performance! Well done!' : pct >= 40 ? '👍 Good attempt! Review areas for improvement below.' : '📚 Needs practice. Inspect question explanations below.'}
+          {pct >= 70 ? 'Excellent performance! Well done!' : pct >= 40 ? 'Good attempt! Review the areas for improvement below.' : 'Needs practice. Go through the explanations below.'}
         </div>
 
         {result.auto && (
@@ -260,7 +284,7 @@ export default function Results({
               disabled={downloadingPdf}
               onClick={handleDownloadResponseSheet}
             >
-              <span>📥</span>
+              <Download size={15} aria-hidden />
               <span>{downloadingPdf ? 'Generating PDF…' : 'Download Response Sheet (PDF)'}</span>
             </button>
           </div>
@@ -294,7 +318,7 @@ export default function Results({
               boxShadow: tab === 'report' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
             }}
           >
-            🎯 Rank & Mistakes
+            <Target size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Rank & Mistakes
           </button>
         )}
         <button
@@ -313,7 +337,7 @@ export default function Results({
             boxShadow: tab === 'analytics' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
           }}
         >
-          📊 Comprehensive Analysis
+          <BarChart3 size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Comprehensive Analysis
         </button>
         <button
           onClick={() => setTab('review')}
@@ -331,7 +355,7 @@ export default function Results({
             boxShadow: tab === 'review' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
           }}
         >
-          📝 Question-by-Question Review
+          <ListOrdered size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Question-by-Question Review
         </button>
       </div>
 
@@ -392,7 +416,7 @@ export default function Results({
           {/* Section-Wise Analytics Table */}
           <div className="card" style={{ marginBottom: 24, padding: '1.5rem', borderRadius: 18 }}>
             <h4 style={{ fontSize: 16, fontWeight: 800, color: '#111827', margin: '0 0 16px', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span>📑</span> Section Performance Breakdown
+              <LayoutList size={16} aria-hidden /> Section Performance Breakdown
             </h4>
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -541,22 +565,22 @@ export default function Results({
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 14, fontWeight: 900, color: '#0f172a' }}>Question {i + 1}</span>
                               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1', fontWeight: 800 }}>
-                                {q.question_type === 'numerical' ? '🔢 Numerical Answer' : q.question_type === 'multi_correct' ? '☑️ Multi-Correct MCQ' : q.question_type === 'match_column' ? '🔗 Match the Column' : '🔘 Single Correct MCQ'}
+                                {q.question_type === 'numerical' ? 'Numerical Answer' : q.question_type === 'multi_correct' ? 'One or More Correct' : q.question_type === 'match_column' ? 'Matching' : 'Single Correct MCQ'}
                               </span>
                               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 20, background: '#eff6ff', color: '#2563eb', fontWeight: 700 }}>
-                                ⏱️ {formatDuration(qTime)} spent
+                                <Clock size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> {formatDuration(qTime)} spent
                               </span>
                               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1', fontWeight: 700 }}>
                                 +{pos} / {neg > 0 ? `−${neg}` : '0'}
                               </span>
                               {isMarked && (
                                 <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', fontWeight: 800 }}>
-                                  🔖 Marked for Review
+                                  <Bookmark size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> Marked for Review
                                 </span>
                               )}
                               {(q.explanation?.includes('Page') || q.source_page) && (
                                 <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#ede9fe', color: '#6d28d9', border: '1px solid #ddd6fe', fontWeight: 700 }}>
-                                  📄 {q.source_page ? `Page ${q.source_page}` : q.explanation}
+                                  <FileText size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> {q.source_page ? `Page ${q.source_page}` : q.explanation}
                                 </span>
                               )}
                             </div>
@@ -604,7 +628,7 @@ export default function Results({
                           {q.diagram && (
                             <div style={{ marginBottom: 14, borderRadius: 10, border: '1.5px solid #e2e8f0', background: '#f8fafc', padding: 10, textAlign: 'center' }}>
                               <div style={{ fontSize: 12, fontWeight: 800, color: '#4f46e5', marginBottom: 6, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span>📊</span> Original Diagram / Matching Table (from PDF)
+                                <Table2 size={14} aria-hidden /> Original Diagram / Matching Table (from PDF)
                               </div>
                               <img
                                 src={q.diagram}
@@ -612,7 +636,7 @@ export default function Results({
                                 onClick={() => setLightbox(q.diagram)}
                                 style={{ maxWidth: '100%', maxHeight: 340, borderRadius: 8, cursor: 'zoom-in', objectFit: 'contain', display: 'block', margin: '0 auto' }}
                               />
-                              <span style={{ fontSize: 11, color: '#94a3b8', display: 'block', marginTop: 4 }}>🔍 Click image to enlarge</span>
+                              <span style={{ fontSize: 11, color: '#94a3b8', display: 'block', marginTop: 4 }}>Tap the image to enlarge</span>
                             </div>
                           )}
 

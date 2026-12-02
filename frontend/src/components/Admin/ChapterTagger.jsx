@@ -62,6 +62,7 @@ export default function ChapterTagger({ quizId, onBack }) {
       subject: x.subject || inferSubjectFromSection(x.section),
       chapter: x.chapter,
       chapter_source: x.chapter_source,
+      chapter_confidence: x.chapter_confidence,
       correct_answer: x.correct_answer,
       raw_answer: x.raw_answer,
       nOptions: (x.options || []).length,
@@ -190,7 +191,7 @@ export default function ChapterTagger({ quizId, onBack }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               <KeyEditor row={r} onChange={next => updateKey(r.id, next)} />
               <ChapterSelect compact syllabus={syllabus} value={r} onChange={next => update(r.id, next)} showBadge={false} />
-              <div style={{ minWidth: 112 }}>{r.chapter ? <SourceBadge source={r.dirty ? 'admin' : r.chapter_source} /> : <span style={{ fontSize: 10.5, fontWeight: 800, color: '#dc2626' }}>Untagged</span>}</div>
+              <div style={{ minWidth: 112 }}>{r.chapter ? <SourceBadge source={r.dirty ? 'admin' : r.chapter_source} confidence={r.dirty ? null : r.chapter_confidence} /> : <span style={{ fontSize: 10.5, fontWeight: 800, color: '#dc2626' }}>Untagged</span>}</div>
             </div>
           </div>
         ))}
