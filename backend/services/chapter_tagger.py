@@ -85,6 +85,56 @@ async def _ai_pick(text: str, a: tuple[str, str], b: tuple[str, str]) -> Optiona
     return a if m.group(0) == "1" else b
 
 
+# Vision models tried (in order) to read the text of image-only questions. Free models
+# come and go on OpenRouter, so a few are tried and the first that works is remembered.
+# OPENROUTER_VISION_MODEL puts your own choice first.
+_VISION_MODELS = [
+    "google/gemma-3-27b-it:free",
+    "qwen/qwen2.5-vl-72b-instruct:free",
+    "meta-llama/llama-3.2-11b-vision-instruct:free",
+    "mistralai/mistral-small-3.1-24b-instruct:free",
+    "google/gemini-2.0-flash-001",
+]
+_vision_working: Optional[str] = None
+_READ_PROMPT = (
+    "This image is one question from a JEE (Physics / Chemistry / Mathematics) exam paper. "
+    "Copy out the question text and its options as plain text. Write maths simply (x^2, sqrt(x), "
+    "integral, theta). Output only the text, nothing else."
+)
+
+
+def _image_ok(image: Optional[str]) -> bool:
+    return isinstance(image, str) and (image.startswith("data:image/") or image.startswith("http"))
+
+
+async def read_image_text(image: str) -> str:
+    """Plain text of an image-only question, read by a vision model ("" when not possible)."""
+    global _vision_working
+    if not settings.openrouter_api_key or not _image_ok(image):
+        return ""
+    models = [m for m in [settings.openrouter_vision_model, _vision_working] if m] + _VISION_MODELS
+    seen = set()
+    for model in models:
+        if model in seen:
+            continue
+        seen.add(model)
+        try:
+            out = await call_openrouter(
+                [{"role": "user", "content": [
+                    {"type": "text", "text": _READ_PROMPT},
+                    {"type": "image_url", "image_url": {"url": image}},
+                ]}],
+                max_tokens=500, model=model, temperature=0,
+            )
+        except Exception:
+            continue
+        out = (out or "").strip()
+        if len(out) >= 8:
+            _vision_working = model
+            return out[:4000]
+    return ""
+
+
 async def suggest_chapter(text: str, subject: Optional[str] = None, use_ai: bool = True) -> dict:
     """
     Returns {"subject", "chapter", "source", "confidence"}; chapter is None when
@@ -141,9 +191,15 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
     sem = asyncio.Semaphore(_MAX_CONCURRENCY)
 
     async def one(item: dict) -> dict:
+        read_text = None
         async with sem:
+            # image-only question: let a vision model read it first
+            if use_ai and len((item.get("text") or "").strip()) < 8 and _image_ok(item.get("image")):
+                read_text = await read_image_text(item["image"]) or None
+                if read_text:
+                    item["text"] = read_text
             res = await suggest_chapter(item.get("text", ""), item.get("subject"), use_ai=use_ai)
-        return {"key": item.get("key"), **res}
+        return {"key": item.get("key"), **res, "read_text": read_text}
 
     results = list(await asyncio.gather(*(one(i) for i in items)))
 
@@ -160,7 +216,7 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
             async def again(i: int) -> None:
                 async with sem:
                     res = await suggest_chapter(items[i].get("text", ""), top, use_ai=use_ai)
-                results[i] = {"key": items[i].get("key"), **res, "subject": top}
+                results[i] = {"key": items[i].get("key"), **res, "subject": top, "read_text": results[i].get("read_text")}
 
             await asyncio.gather(*(again(i) for i in redo))
     return results

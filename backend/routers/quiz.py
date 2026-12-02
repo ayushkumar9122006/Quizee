@@ -703,6 +703,7 @@ async def auto_tag_chapters(
             "key": q.id,
             "text": q.tag_text or question_text_for_tagging(q.text, [{"text": o.text} for o in q.options]),
             "subject": q.subject or infer_subject(q.section, quiz.subject),
+            "image": q.question_image or q.diagram,
         }
         for q in targets
     ]
@@ -712,6 +713,8 @@ async def auto_tag_chapters(
         q = by_id.get(r["key"])
         if not q:
             continue
+        if r.get("read_text") and not q.tag_text:
+            q.tag_text = r["read_text"][:4000]
         if r.get("subject") and not q.subject:
             q.subject = r["subject"]
         if r.get("chapter"):
