@@ -5,6 +5,7 @@ import AdminPage    from './pages/AdminPage.jsx'
 import StudentPage  from './pages/StudentPage.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
 import { toggleDiag } from './services/diag.js'
+import PolicyLinks from './components/Common/PolicyLinks.jsx'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -203,6 +204,8 @@ export default function App() {
           onLogout={handleLogout}
         />
       )}
+
+      {user && !inTest && <PolicyLinks />}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import PolicyLinks from '../components/Common/PolicyLinks.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { sendForgotOtp, verifyForgotOtp, resetPasswordWithOtp } from '../services/authService.js'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
@@ -501,9 +502,7 @@ export default function LoginScreen() {
           text={role === 'student' && mode === 'register' ? 'signup_with' : 'continue_with'}
         />
 
-        <p style={{ marginTop:14, fontSize:12, color:'#9ca3af', textAlign:'center' }}>
-          <a href="/privacy.html" style={{ color:'#6b7280' }}>Privacy Policy</a> · <a href="/terms.html" style={{ color:'#6b7280' }}>Terms of Use</a>
-        </p>
+        <PolicyLinks style={{ padding: '14px 0 0' }} />
       </div>
     </div>
   )
