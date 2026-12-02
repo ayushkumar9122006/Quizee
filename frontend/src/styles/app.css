@@ -205,3 +205,13 @@ body{margin:0;background:#f4f6fb;}
   .quiz-card-actions{width:100%;}
   .quiz-card-actions > button{flex:1;}
 }
+
+/* Import review screen on phones: one column, nothing wider than the screen */
+@media (max-width: 760px) {
+  .qr-card-grid{grid-template-columns:1fr !important;}
+  .qr-card-grid > *{min-width:0;}
+}
+@media (max-width: 480px) {
+  .qr-marks-grid{grid-template-columns:1fr 1fr !important;}
+  .qr-marks-grid > :last-child{grid-column:1 / -1;}
+}

@@ -610,7 +610,7 @@ export default function QuestionReviewScreen({
         </div>
 
         {showConfig && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 16 }}>
             {/* Title & Timing */}
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div>
@@ -852,7 +852,7 @@ export default function QuestionReviewScreen({
                   gap: 10,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 800, fontSize: 15, color: '#111827' }}>
                     <input
                       type="checkbox"
@@ -914,7 +914,7 @@ export default function QuestionReviewScreen({
               )}
 
               {/* Card Body: SIDE-BY-SIDE VIEW */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 0 }}>
+              <div className="qr-card-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr', gap: 0 }}>
                 {/* ── LEFT PANEL: Original PDF Source Crop ── */}
                 <div
                   style={{
@@ -1225,7 +1225,7 @@ export default function QuestionReviewScreen({
                   )}
 
                   {/* Marks & Section Row */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10, marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
+                  <div className="qr-marks-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.5fr', gap: 10, marginTop: 'auto', paddingTop: 10, borderTop: '1px solid #f1f5f9' }}>
                     <div>
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', display: 'block', marginBottom: 3 }}>
                         Positive Marks
@@ -1323,7 +1323,7 @@ export default function QuestionReviewScreen({
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: 10, flex: '1 1 260px', justifyContent: 'flex-end' }}>
+        <div style={{ display: 'flex', gap: 10, flex: '1 1 auto', justifyContent: 'flex-end', minWidth: 0, maxWidth: '100%' }}>
           <button className="btn-sec" onClick={onCancel} disabled={isImporting}>
             Cancel
           </button>

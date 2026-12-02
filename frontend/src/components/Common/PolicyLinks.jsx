@@ -11,7 +11,7 @@ const LINKS = [
 
 export default function PolicyLinks({ style }) {
   return (
-    <footer style={{ textAlign: 'center', fontSize: 12, color: '#9ca3af', lineHeight: 2, padding: '18px 12px 26px', ...style }}>
+    <footer style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', fontSize: 12, color: '#9ca3af', lineHeight: 2, padding: '18px 12px 26px', ...style }}>
       {LINKS.map(([href, label], i) => (
         <span key={href} style={{ whiteSpace: 'nowrap' }}>
           {i > 0 && <span aria-hidden style={{ margin: '0 6px' }}>·</span>}
