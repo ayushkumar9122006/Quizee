@@ -16,8 +16,12 @@ export function useSyllabus() {
   return syllabus
 }
 
-export function SourceBadge({ source }) {
+export function SourceBadge({ source, confidence = null }) {
   if (!source) return null
+  // a suggestion the tagger is unsure about: ask the admin to look
+  if (source !== 'admin' && confidence !== null && confidence !== undefined && confidence < 0.7) {
+    return <span title="The tagger is not sure about this chapter. Please check it." style={{ fontSize: 10.5, fontWeight: 800, padding: '2px 7px', borderRadius: 20, background: '#fee2e2', color: '#b91c1c', whiteSpace: 'nowrap' }}>⚠ Check chapter</span>
+  }
   const meta = {
     admin: { t: '✓ Confirmed', c: '#065f46', b: '#d1fae5' },
     ai: { t: '✨ AI suggested', c: '#6d28d9', b: '#ede9fe' },
@@ -54,7 +58,7 @@ export default function ChapterSelect({ value = {}, onChange, syllabus, compact 
         <option value="">{value.subject ? 'Chapter…' : 'Pick subject first'}</option>
         {chapters.map(c => <option key={c} value={c}>{c}</option>)}
       </select>
-      {showBadge && value.chapter && <SourceBadge source={value.chapter_source} />}
+      {showBadge && value.chapter && <SourceBadge source={value.chapter_source} confidence={value.chapter_confidence} />}
     </div>
   )
 }

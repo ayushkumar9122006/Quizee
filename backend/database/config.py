@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     openrouter_model: str = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
+    # Model used only for chapter tagging (a stronger model tags far better); falls back to OPENROUTER_MODEL
+    openrouter_tag_model: str = os.getenv("OPENROUTER_TAG_MODEL", "")
     frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
     upload_dir: str = os.getenv("UPLOAD_DIR", "uploads")
     # "Sign in with Google": OAuth Web client ID(s), comma-separated. Not a secret.

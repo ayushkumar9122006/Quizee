@@ -5,7 +5,7 @@ from database.config import settings
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
-async def call_openrouter(messages: list, max_tokens: int = 1000) -> str:
+async def call_openrouter(messages: list, max_tokens: int = 1000, model: str | None = None, temperature: float | None = None) -> str:
     if not settings.openrouter_api_key:
         raise HTTPException(status_code=500, detail="OPENROUTER_API_KEY not set in .env")
     headers = {
@@ -15,10 +15,12 @@ async def call_openrouter(messages: list, max_tokens: int = 1000) -> str:
         "X-Title": "QuiZee",
     }
     payload = {
-        "model": settings.openrouter_model,
+        "model": model or settings.openrouter_model,
         "messages": messages,
         "max_tokens": max_tokens,
     }
+    if temperature is not None:
+        payload["temperature"] = temperature
     async with httpx.AsyncClient(timeout=30) as client:
         r = await client.post(OPENROUTER_URL, headers=headers, json=payload)
         r.raise_for_status()

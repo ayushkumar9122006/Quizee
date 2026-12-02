@@ -24,7 +24,9 @@ def tag_fields(q_data, fallback_subject: Optional[str] = None) -> dict:
         source = source if source in ("ai", "keyword", "admin") else "admin"
     else:
         source = None
-    return {"subject": subject, "chapter": chapter, "chapter_source": source}
+    conf = getattr(q_data, "chapter_confidence", None) if source in ("ai", "keyword") else None
+    tag_text = (getattr(q_data, "tag_text", None) or "").strip()[:4000] or None
+    return {"subject": subject, "chapter": chapter, "chapter_source": source, "chapter_confidence": conf, "tag_text": tag_text}
 
 
 def _new_id() -> str:

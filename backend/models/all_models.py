@@ -185,6 +185,8 @@ class Question(Base):
     subject        : Mapped[str|None]     = mapped_column(String(50), nullable=True, index=True)
     chapter        : Mapped[str|None]     = mapped_column(String(120), nullable=True, index=True)
     chapter_source : Mapped[str|None]     = mapped_column(String(20), nullable=True)  # ai | keyword | admin
+    chapter_confidence: Mapped[float|None] = mapped_column(Float, nullable=True)  # of an ai / keyword suggestion; < 0.7 = "check"
+    tag_text       : Mapped[str|None]     = mapped_column(Text, nullable=True)  # plain text of an image-only statement (for tagging)
     text           : Mapped[str]          = mapped_column(Text, default="", nullable=False)
     question_image : Mapped[str|None]     = mapped_column(Text, nullable=True)  # file path OR base64 data URL
     content_type   : Mapped[ContentType]  = mapped_column(String(20), default=ContentType.text.value)

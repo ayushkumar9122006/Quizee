@@ -28,6 +28,8 @@ class QuestionCreate(BaseModel):
     subject: Optional[str] = None
     chapter: Optional[str] = None
     chapter_source: Optional[str] = None
+    chapter_confidence: Optional[float] = None
+    tag_text: Optional[str] = None
     text: str = ""
     question_image: Optional[str] = None
     content_type: ContentType = ContentType.text
@@ -50,6 +52,7 @@ class QuestionOut(BaseModel):
     subject: Optional[str] = None
     chapter: Optional[str] = None
     chapter_source: Optional[str] = None
+    chapter_confidence: Optional[float] = None
     text: str
     question_image: Optional[str] = None
     content_type: ContentType

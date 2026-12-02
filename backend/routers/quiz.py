@@ -567,6 +567,7 @@ async def update_question_chapters(
         q.subject = subject
         q.chapter = chapter
         q.chapter_source = "admin" if chapter else None
+        q.chapter_confidence = None
     if bad:
         raise HTTPException(status_code=400, detail=f"Questions not in this quiz: {', '.join(bad[:5])}")
     from services.stats_store import invalidate_quiz
@@ -602,7 +603,7 @@ async def auto_tag_chapters(
     items = [
         {
             "key": q.id,
-            "text": question_text_for_tagging(q.text, [{"text": o.text} for o in q.options]),
+            "text": q.tag_text or question_text_for_tagging(q.text, [{"text": o.text} for o in q.options]),
             "subject": q.subject or infer_subject(q.section, quiz.subject),
         }
         for q in targets
@@ -619,6 +620,7 @@ async def auto_tag_chapters(
             q.subject = r["subject"] or q.subject
             q.chapter = r["chapter"]
             q.chapter_source = r["source"]
+            q.chapter_confidence = r.get("confidence")
     from services.stats_store import invalidate_quiz
     await invalidate_quiz(db, quiz_id)   # chapter tags changed: rebuild saved progress numbers
     await db.flush()

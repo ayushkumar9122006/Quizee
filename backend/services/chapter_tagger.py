@@ -19,11 +19,12 @@ from collections import Counter
 from typing import Optional
 
 from database.config import settings
-from services.jee_syllabus import SYLLABUS, SUBJECTS, keyword_suggest, normalize_subject
+from services.jee_syllabus import SYLLABUS, SUBJECTS, keyword_scores, keyword_suggest, normalize_subject
 from utils.openrouter import call_openrouter
 
 _MAX_CONCURRENCY = 4
-_MAX_TEXT = 1200
+_MAX_TEXT = 1500
+_TOPICS_PER_CHAPTER = 7
 
 
 def _numbered_chapters(subject: Optional[str]) -> list[tuple[str, str]]:
@@ -31,48 +32,95 @@ def _numbered_chapters(subject: Optional[str]) -> list[tuple[str, str]]:
     return [(subj, ch) for subj in subjects for ch, _ in SYLLABUS[subj]]
 
 
+def _topics(subj: str, chapter: str) -> str:
+    """A few typical topics so the model knows what each chapter covers (names alone are ambiguous)."""
+    for ch, kws in SYLLABUS[subj]:
+        if ch == chapter:
+            picked = [k for k in kws if len(k) > 3 and not k.startswith("∫")][:_TOPICS_PER_CHAPTER]
+            return ", ".join(picked)
+    return ""
+
+
+async def _ask(prompt: str, max_tokens: int = 12) -> str:
+    return await call_openrouter(
+        [{"role": "system", "content": "You are an expert JEE (Physics, Chemistry, Mathematics) teacher who classifies questions by NCERT / JEE Main syllabus chapter. Answer with numbers only."},
+         {"role": "user", "content": prompt}],
+        max_tokens=max_tokens,
+        model=settings.openrouter_tag_model or None,
+        temperature=0,
+    )
+
+
 async def _ai_suggest(text: str, subject: Optional[str]) -> Optional[tuple[str, str]]:
     choices = _numbered_chapters(subject)
     listing = "\n".join(
-        f"{i + 1}. {ch}" if subject in SYLLABUS else f"{i + 1}. {subj} — {ch}"
+        (f"{i + 1}. {ch}" if subject in SYLLABUS else f"{i + 1}. {subj}: {ch}") + f"  ({_topics(subj, ch)})"
         for i, (subj, ch) in enumerate(choices)
     )
     prompt = (
-        "You classify JEE Main exam questions by syllabus chapter.\n"
-        f"{'Subject: ' + subject if subject else 'Subject: unknown (Physics, Chemistry or Mathematics)'}\n\n"
+        f"{'Subject: ' + subject if subject else 'Subject: not given (Physics, Chemistry or Mathematics)'}\n\n"
         f"Question:\n{text[:_MAX_TEXT]}\n\n"
-        f"Chapters:\n{listing}\n\n"
-        "Reply with ONLY the number of the single best-matching chapter. No words."
+        f"Chapters (typical topics in brackets):\n{listing}\n\n"
+        "Which chapter does this question test? Decide by the concept needed to SOLVE it, not by words that only "
+        "appear in the story (e.g. a rod moving in a magnetic field is electromagnetic induction; the maximum of "
+        "a sin x + b cos x is trigonometry). Reply with ONLY the chapter number."
     )
-    raw = await call_openrouter([{"role": "user", "content": prompt}], max_tokens=6)
-    m = re.search(r"\d+", raw or "")
+    m = re.search(r"\d+", await _ask(prompt) or "")
     if not m:
         return None
     idx = int(m.group(0)) - 1
-    if 0 <= idx < len(choices):
-        return choices[idx]
-    return None
+    return choices[idx] if 0 <= idx < len(choices) else None
+
+
+async def _ai_pick(text: str, a: tuple[str, str], b: tuple[str, str]) -> Optional[tuple[str, str]]:
+    """Second opinion between two candidate chapters (AI vs keywords disagreed)."""
+    prompt = (
+        f"Question:\n{text[:_MAX_TEXT]}\n\n"
+        f"1. {a[0]}: {a[1]}  ({_topics(*a)})\n2. {b[0]}: {b[1]}  ({_topics(*b)})\n\n"
+        "Which of these two chapters does the question test (the concept needed to solve it)? Reply 1 or 2 only."
+    )
+    m = re.search(r"[12]", await _ask(prompt, max_tokens=4) or "")
+    if not m:
+        return None
+    return a if m.group(0) == "1" else b
 
 
 async def suggest_chapter(text: str, subject: Optional[str] = None, use_ai: bool = True) -> dict:
     """
     Returns {"subject", "chapter", "source", "confidence"}; chapter is None when
     nothing sensible could be inferred (e.g. image-only question).
+
+    With AI: the model's choice is checked against the keyword evidence. Agreement → high
+    confidence; disagreement → the model gets a second look at just those two chapters.
+    Confidence below 0.7 means "please check" in the review screens.
     """
     subject = normalize_subject(subject)
     clean = (text or "").strip()
     if len(clean) < 8:
         return {"subject": subject, "chapter": None, "source": None, "confidence": 0.0}
 
+    ranked = keyword_scores(clean, subject)
+    kw = keyword_suggest(clean, subject)
+
     if use_ai and settings.openrouter_api_key:
         try:
             hit = await _ai_suggest(clean, subject)
             if hit:
-                return {"subject": hit[0], "chapter": hit[1], "source": "ai", "confidence": 0.8}
+                if not kw or (kw[0], kw[1]) == hit:
+                    conf = 0.95 if kw else 0.8
+                    return {"subject": hit[0], "chapter": hit[1], "source": "ai", "confidence": conf}
+                kw_top = (kw[0], kw[1])
+                kw_score = ranked[0][0] if ranked else 0
+                ai_has_evidence = any((s_, c_) == hit for _, s_, c_ in ranked)
+                pick = await _ai_pick(clean, hit, kw_top)
+                if pick:
+                    # both looks agree on one chapter → trust it; still flag when evidence is thin
+                    conf = 0.85 if pick == hit and (ai_has_evidence or kw_score < 3) else 0.7 if pick == hit else 0.75
+                    return {"subject": pick[0], "chapter": pick[1], "source": "ai", "confidence": conf}
+                return {"subject": hit[0], "chapter": hit[1], "source": "ai", "confidence": 0.6}
         except Exception:
             pass  # fall through to keywords
 
-    kw = keyword_suggest(clean, subject)
     if kw:
         return {"subject": kw[0], "chapter": kw[1], "source": "keyword", "confidence": kw[2]}
     return {"subject": subject, "chapter": None, "source": None, "confidence": 0.0}

@@ -1,4 +1,5 @@
-"""Payments + test categories: quizzes.category, users.access_until / advanced_until / reminder_sent_for, payments table
+"""Payments + test categories: quizzes.category, users.access_until / advanced_until / reminder_sent_for, payments table,
+questions.chapter_confidence / tag_text
 
 Revision ID: 0016
 Revises: 0015
@@ -24,6 +25,11 @@ def upgrade() -> None:
         op.add_column("users", sa.Column("advanced_until", sa.DateTime(), nullable=True))
     if "category" not in {c["name"] for c in insp.get_columns("quizzes")}:
         op.add_column("quizzes", sa.Column("category", sa.String(30), nullable=False, server_default="jee_main"))
+    qcols = {c["name"] for c in insp.get_columns("questions")}
+    if "chapter_confidence" not in qcols:
+        op.add_column("questions", sa.Column("chapter_confidence", sa.Float(), nullable=True))
+    if "tag_text" not in qcols:
+        op.add_column("questions", sa.Column("tag_text", sa.Text(), nullable=True))
     if "payments" not in set(insp.get_table_names()):
         op.create_table(
             "payments",
@@ -54,3 +60,7 @@ def downgrade() -> None:
             op.drop_column("users", c)
     if "category" in {c["name"] for c in insp.get_columns("quizzes")}:
         op.drop_column("quizzes", "category")
+    qcols = {c["name"] for c in insp.get_columns("questions")}
+    for c in ("tag_text", "chapter_confidence"):
+        if c in qcols:
+            op.drop_column("questions", c)

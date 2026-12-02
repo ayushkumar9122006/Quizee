@@ -109,6 +109,8 @@ export function toApiFormat(frontendQuiz, totalDurationMin = null, fallbackTimeP
         subject:        q.subject || null,
         chapter:        q.chapter || null,
         chapter_source: q.chapter ? (q.chapter_source || 'admin') : null,
+        chapter_confidence: q.chapter && q.chapter_source !== 'admin' ? (q.chapter_confidence ?? null) : null,
+        tag_text:       q.tag_text || null,
         text:           q.text || '',
         question_image: qImg,
         content_type:   qImg ? (q.text ? 'both' : 'image') : 'text',

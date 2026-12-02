@@ -111,7 +111,20 @@ _EXTRA_KEYWORDS: dict[str, dict[str, list[str]]] = {
         "Electromagnetic Induction": ["inductance", "inductor"],
         "Current Electricity": ["terminals", "battery", "potential difference across"],
         "Experimental Skills": ["zero error", "vernier scale", "main scale"],
-        "Kinematics": ["dropped from", "above the ground", "thrown up", "thrown vertically", "free fall", "freely falling"],
+        "Kinematics": ["dropped from", "above the ground", "thrown up", "thrown vertically", "free fall", "freely falling", "horizontal range", "time of flight", "maximum height", "swims", "shortest time", "shortest path"],
+        "Centre of Mass and Collisions": ["collides", "head-on", "head on", "recoil", "explodes", "bullet", "fraction of kinetic energy"],
+        "Rotational Motion": ["rolls", "without slipping", "rolling", "disc", "ring", "flywheel", "angular acceleration"],
+        "Thermodynamics": ["work done by the gas", "adiabatic expansion", "isothermal expansion", "pv diagram", "p-v diagram", "cyclic process", "first law"],
+        "Laws of Motion": ["blocks", "string", "rough", "minimum force", "lift", "elevator"],
+        "Work, Energy and Power": ["motor", "lifts", "work done by the spring", "spring force", "work-energy theorem"],
+        "Electromagnetic Waves": ["electromagnetic", "em spectrum", "microwave", "x-ray", "gamma ray", "infrared", "ultraviolet"],
+        "Wave Optics": ["single slit", "double slit", "central maximum", "coherent"],
+        "Magnetic Effects of Current": ["circular loop", "current carrying", "moving coil"],
+        "Oscillations": ["harmonic motion", "simple pendulum", "spring constant k is attached"],
+        "Fluid Mechanics": ["glycerine", "pipe", "liquid", "density of the liquid", "floats"],
+        "Thermal Properties of Matter": ["joined in series", "temperature of the junction", "black body", "heat flow"],
+        "Atoms": ["hydrogen spectrum", "ionisation energy of hydrogen", "excited state"],
+        "Nuclei": ["nucleon", "mass number", "alpha decay", "beta decay"],
     },
     "Chemistry": {
         "Ionic Equilibrium": ["sparingly soluble", "solubility", "ph of", "acidic medium"],
@@ -120,14 +133,40 @@ _EXTRA_KEYWORDS: dict[str, dict[str, list[str]]] = {
         "Alcohols, Phenols and Ethers": ["pcc", "nitrophenol", "o-nitrophenol", "p-nitrophenol", "dehydration"],
         "Principles of Practical Chemistry": ["primary standard", "titrimetric", "phenolphthalein"],
         "Coordination Compounds": ["metal carbonyl", "carbonyls", "eg orbital", "t2g"],
-        "Chemical Equilibrium": ["pressure equilibrium constant"],
+        "Chemical Equilibrium": ["pressure equilibrium constant", "kp and kc", "relation between kp"],
+        "p-Block Elements": ["phosphorus", "phosphoric", "metaphosphoric", "p-o-p", "sulphur", "sulfur", "chlorine", "nitrogen oxide", "silicon", "silicate", "borax", "diborane", "aluminium"],
+        "Coordination Compounds": ["octahedral complex", "tetrahedral complex", "square planar", "strong field", "weak field", "spectrochemical"],
+        "Principles of Practical Chemistry": ["titration of", "indicator used", "end point", "oxalic acid against"],
+        "Haloalkanes and Haloarenes": ["alkyl halide", "sn2 reaction", "sn1 reaction", "halide"],
+        "Alcohols, Phenols and Ethers": ["salicylaldehyde", "reimer-tiemann", "lucas test", "chcl3 and naoh"],
+        "Aldehydes, Ketones and Carboxylic Acids": ["iodoform", "silver mirror", "benzaldehyde", "concentrated naoh", "acetaldehyde", "acetone"],
+        "Amines and Nitrogen Compounds": ["nano2", "nitrous acid", "hinsberg's reagent", "benzenediazonium"],
+        "Biomolecules": ["scurvy", "deficiency", "fructose", "sucrose", "starch", "cellulose", "nucleotide"],
+        "Hydrocarbons": ["propene", "butene", "ethyne", "peroxide effect", "anti-markovnikov"],
+        "Chemical Thermodynamics": ["delta h", "delta s", "gibbs energy", "free energy"],
+        "Solutions": ["freezing point", "boiling point", "molal", "positive deviation", "negative deviation", "azeotrope"],
+        "Some Basic Concepts of Chemistry": ["empirical formula", "molecular formula", "moles of", "grams of"],
+        "Chemical Kinetics": ["order of reaction", "rate doubles", "rate of a reaction"],
+        "Electrochemistry": ["faradays", "faraday", "deposit", "molar conductivity", "limiting molar"],
     },
     "Mathematics": {
         "Matrices and Determinants": ["system of linear equations", "infinitely many solutions", "consistent", "adj("],
         "Straight Lines": ["orthocentre", "orthocenter", "centroid", "equilateral triangle", "vertex p"],
         "Three Dimensional Geometry": ["distance of the point", "point of intersection of the lines", "lines r", "from the line"],
         "Definite Integration": ["value of the integral", "∫0", "∫π"],
-        "Sequences and Series": ["∑", "sum of the first", "terms of an a.p."],
+        "Sequences and Series": ["∑", "sum of the first", "terms of an a.p.", "in gp", "in ap", "in a.p.", "in g.p.", "common ratio", "common difference", "the ap", "the gp", "arithmetic mean", "geometric mean"],
+        "Matrices and Determinants": ["system of equations", "no solution", "unique solution", "adj(a)", "|a|", "2x2 matrix", "3x3 matrix"],
+        "Application of Derivatives": ["maximum value of", "minimum value of", "greatest value", "least value", "equation of the tangent", "equation of the normal", "point of inflection"],
+        "Indefinite Integration": ["integral of", "∫ e^x", "dx is", "+ c"],
+        "Definite Integration": ["from 0 to", "definite integral of", "integral from"],
+        "Straight Lines": ["equation of the line", "perpendicular to", "parallel to the line", "line passing through"],
+        "Circles": ["centre (", "touching the x-axis", "touching the y-axis"],
+        "Probability": ["at least", "heads", "tails", "defective", "drawn at random", "two dice", "dice are thrown"],
+        "Complex Numbers": ["|z", "z lies on", "cube root of unity", "w is a cube root", "ω"],
+        "Quadratic Equations": ["roots of", "x^2 -", "x² -"],
+        "Statistics": ["mean deviation", "variance of", "the data"],
+        "Differential Equations": ["dy/dx +", "solution of the differential"],
+        "Differentiation": ["x^x", "second derivative", "d2y/dx2"],
     },
 }
 for _subj, _chs in _EXTRA_KEYWORDS.items():
@@ -197,36 +236,86 @@ def infer_subject(*hints: Optional[str]) -> Optional[str]:
     return None
 
 
-def keyword_suggest(text: str, subject: Optional[str] = None) -> Optional[tuple[str, str, float]]:
-    """
-    Offline chapter guess from keywords.
-    Returns (subject, chapter, confidence 0-1) or None when nothing matches.
-    """
-    blob = f" {(text or '').lower()} "
+# Phrases that settle the chapter on their own (count 3×): a question that says "electromagnetic
+# wave" is about EM waves even though it also says "magnetic field".
+_STRONG = {
+    "electromagnetic wave", "displacement current", "moment of inertia", "angular momentum", "without slipping",
+    "coefficient of restitution", "head-on", "escape velocity", "orbital speed", "young's modulus", "terminal velocity",
+    "bernoulli", "carnot", "adiabatic", "isothermal", "rms speed", "simple harmonic", "doppler", "beats", "gauss",
+    "capacitance", "wheatstone", "kirchhoff", "biot", "bar magnet", "induced emf", "lenz", "lcr", "impedance",
+    "focal length", "minimum deviation", "fringe width", "double slit", "single slit", "work function",
+    "stopping potential", "photoelectric", "balmer", "lyman", "half-life", "half life", "radioactive", "binding energy",
+    "logic gate", "nand", "dimensional formula", "percentage error", "least count",
+    "molarity", "empirical formula", "quantum number", "radial node", "hybridisation", "hybridization", "bond order",
+    "molecular orbital", "gibbs", "raoult", "freezing point", "boiling point", "osmotic pressure", "kp and kc",
+    "solubility product", "oxidation number", "nernst", "kohlrausch", "electrolysis", "rate constant",
+    "order of reaction", "activation energy", "first order", "ionisation enthalpy", "interhalogen", "lanthanoid",
+    "crystal field", "kjeldahl", "carbocation", "optical isomerism", "chiral", "markovnikov", "ozonolysis", "sn2",
+    "sn1", "reimer", "lucas", "iodoform", "tollens", "cannizzaro", "diazonium", "hinsberg", "vitamin", "glucose",
+    "titration",
+    "cube root of unity", "argand", "discriminant", "determinant", "adjoint", "adj(", "no two", "coefficient of x",
+    "middle term", "expansion of", "common ratio", "common difference", "lim", "differentiable", "dy/dx",
+    "maximum value", "minimum value", "equation of the tangent", "integrating factor", "differential equation",
+    "definite integral", "area bounded", "eccentricity", "latus rectum", "skew lines", "direction ratios",
+    "unit vectors", "variance", "mean deviation", "bayes", "probability", "general solution", "tan^-1", "tan⁻¹",
+    "system of equations", "domain of", "relation r",
+}
+
+# Formula-shaped evidence (chemical formulas, notation) → chapter
+_PATTERNS: list[tuple[str, str, re.Pattern, float]] = [
+    ("Chemistry", "Coordination Compounds", re.compile(r"\[[A-Z][a-z]?\((?:NH3|H2O|CN|CO|en|NH₃|H₂O)\)|\[[A-Z][a-z]?(?:\(|Cl|F|Br)\w*\]"), 3.0),
+    ("Mathematics", "Indefinite Integration", re.compile(r"(?:∫|integral of)(?!.*\bfrom\b)(?!.*\bto\b)[^\n]*\bdx\b", re.IGNORECASE), 2.0),
+    ("Mathematics", "Definite Integration", re.compile(r"(?:∫|integral)[^\n]*\bfrom\b[^\n]*\bto\b", re.IGNORECASE), 3.0),
+    ("Mathematics", "Limits, Continuity and Differentiability", re.compile(r"\blim\s*(?:x|_|\()", re.IGNORECASE), 3.0),
+    ("Physics", "Current Electricity", re.compile(r"\d\s*(?:ohm|Ω)\b.*\b(?:series|parallel)\b|\b(?:series|parallel)\b.*\d\s*(?:ohm|Ω)", re.IGNORECASE), 3.0),
+]
+
+
+def _kw_hit(kw: str, blob: str) -> bool:
+    """Keyword at a word start (so 'current' ≠ 'concurrent', 'sin' ≠ 'using'); plurals / endings allowed for long words."""
+    if len(kw) <= 4 or not kw[-1].isalpha():
+        return re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z])", blob) is not None
+    return re.search(rf"(?<![a-z0-9]){re.escape(kw)}", blob) is not None
+
+
+def keyword_scores(text: str, subject: Optional[str] = None) -> list[tuple[float, str, str]]:
+    """[(score, subject, chapter)] best first, for every chapter with any evidence."""
+    raw = text or ""
+    blob = f" {raw.lower()} "
     if len(blob.strip()) < 3:
-        return None
+        return []
     subjects = [subject] if subject in SYLLABUS else SUBJECTS
-    best: tuple[float, str, str] | None = None
-    second = 0
+    out = []
     for subj in subjects:
         for chapter, kws in SYLLABUS[subj]:
             score = 0.0
             for kw in kws:
                 kw_l = kw.lower()
-                w = 0.5 if kw_l in _GENERIC else 1.0
-                # whole-word-ish match for short keywords to avoid 'sin' in 'using'
-                if len(kw_l) <= 4:
-                    if re.search(rf"(?<![a-z]){re.escape(kw_l)}(?![a-z])", blob):
-                        score += w
-                elif kw_l in blob:
-                    score += (2 if " " in kw_l else 1) * w
-            if score and (best is None or score > best[0]):
-                second = best[0] if best else 0
-                best = (score, subj, chapter)
-            elif score and score > second:
-                second = score
-    if not best:
+                if not _kw_hit(kw_l, blob):
+                    continue
+                w = 0.5 if kw_l in _GENERIC else (2.0 if " " in kw_l else 1.0)
+                if kw_l in _STRONG:
+                    w = 3.0
+                score += w
+            for p_subj, p_ch, pat, w in _PATTERNS:
+                if p_subj == subj and p_ch == chapter and pat.search(raw):
+                    score += w
+            if score:
+                out.append((score, subj, chapter))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def keyword_suggest(text: str, subject: Optional[str] = None) -> Optional[tuple[str, str, float]]:
+    """
+    Offline chapter guess from keywords.
+    Returns (subject, chapter, confidence 0-1) or None when nothing matches.
+    """
+    ranked = keyword_scores(text, subject)
+    if not ranked:
         return None
+    best = ranked[0]
+    second = ranked[1][0] if len(ranked) > 1 else 0
     score, subj, chapter = best
     margin = score - second
     confidence = min(0.85, 0.35 + 0.1 * score + 0.1 * margin)

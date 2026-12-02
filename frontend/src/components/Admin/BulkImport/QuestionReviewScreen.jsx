@@ -133,7 +133,7 @@ export default function QuestionReviewScreen({
         if (!r || !r.chapter || (q.chapter_source === 'admin' && (!forceSubject || q.subject === forceSubject))) {
           return forceSubject && q.subject !== forceSubject ? { ...q, subject: forceSubject, chapter: null, chapter_source: null } : q
         }
-        return { ...q, subject: forceSubject || r.subject || q.subject, chapter: r.chapter, chapter_source: r.source }
+        return { ...q, subject: forceSubject || r.subject || q.subject, chapter: r.chapter, chapter_source: r.source, chapter_confidence: r.confidence }
       }))
       setTagStatus({ state: 'done', done: res.filter(r => r.chapter).length, total: targets.length })
     } catch {
@@ -151,6 +151,7 @@ export default function QuestionReviewScreen({
     runChapterSuggest(true, subj)
   }
   const untaggedCount = questions.filter(q => !q.chapter).length
+  const checkCount = questions.filter(q => q.chapter && q.chapter_source !== 'admin' && q.chapter_confidence != null && q.chapter_confidence < 0.7).length
   const fileName = metadata?.filename || analysisData?.filename || 'Uploaded PDF'
 
   // Open on the questions that need a look; the ready ones stay one tap away
@@ -574,7 +575,7 @@ export default function QuestionReviewScreen({
         <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: '#4c1d95' }}>
           <b>Chapters for weak-chapter analysis.</b>{' '}
           {tagStatus.state === 'running' && `Suggesting chapters for ${tagStatus.total} questions…`}
-          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (image-only ones must be picked by hand).` : 'Every question has a chapter. Check the suggestions on each card.')}
+          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (image-only ones must be picked by hand).` : (checkCount ? `Every question has a chapter. ${checkCount} marked "⚠ Check chapter" need a quick look.` : 'Every question has a chapter. Check the suggestions on each card.'))}
           {tagStatus.state === 'error' && 'Suggestion failed. Pick chapters on each card.'}
           {tagStatus.state === 'idle' && 'Pick a chapter on each card.'}
           {syllabus && !syllabus.ai_enabled && <span style={{ color: '#92400e' }}> (No AI key on server: keyword guesses only.)</span>}
@@ -1268,7 +1269,7 @@ export default function QuestionReviewScreen({
                     <ChapterSelect
                       compact
                       syllabus={syllabus}
-                      value={{ subject: q.subject, chapter: q.chapter, chapter_source: q.chapter_source }}
+                      value={{ subject: q.subject, chapter: q.chapter, chapter_source: q.chapter_source, chapter_confidence: q.chapter_confidence }}
                       onChange={next => setQuestions(prev => prev.map(item => item.question_number === q.question_number ? { ...item, ...next } : item))}
                     />
                   </div>
