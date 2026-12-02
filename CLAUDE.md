@@ -94,6 +94,9 @@ tests_data/chapter_benchmark.py: keywords 100% tuned set / 77% held-out; AI flow
 Audience per test (quizzes.audience: all | main | advanced) and Test planner (test_plans table, routers/test_plans.py,
 file as data URL ≤ 10 MB): billing_service.viewer_plans() → None (everything: admin, payments off, trial) or the
 student's current plan (the later end date); hidden tests are filtered from /quizzes/published and 403 on open / start.
+Phase 7 rehearsal: tools/e2e/phase7_rehearsal.js runs the launch checklist on a local copy (sign up, wrong password,
+OTP reset, PDF import, notice + solution PDF, take test + reload + resume, submit + result + response sheet, progress,
+notebook, notice, 3 simultaneous submits → ranks, admin delete). 15/15 pass on desktop (Dec 2026).
 Admin "Users" (top bar button → event "admin:open") lists users, deletes students (cascades, re-ranks their tests);
 an admin can be deleted only with no tests / notices; never yourself (routers/admin_users.py). test_admin_features.py.
 JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
