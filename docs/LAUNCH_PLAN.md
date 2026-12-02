@@ -19,7 +19,7 @@ _Goal: a student can write a full 180-minute test on a phone without being wrong
 - [x] **1.10 Auto-retry on bad internet NEW** — When loading a page fails because of a network drop, the app quietly retries up to 2 times. Submit is never sent twice. _Test:_ Switch Wi-Fi off and on while opening pages: no error pop-ups.
 - [x] **1.11 Delete a test completely (admin only) EXISTS IMPROVE** — Deleting already removes the questions, attempts, answers, ranks, mistake notebook and practice data for that test (checked in the database). Two improvements: the confirmation box says how many students' results will be erased and asks you to type the test name, and the test's images are also deleted from Cloudinary. Students can never delete. _Test:_ Delete a test that 2 students wrote: it disappears from their history, progress and notebook. The student UI has no delete button.
 - [x] **1.12 Clear message for scanned PDFs FIX** — When an uploaded PDF has no text (a scan or a photo), show "This looks like a scanned PDF. Please upload the original digital PDF" instead of silently finding 0 questions. _Test:_ Upload a scanned PDF and read the message.
-- [ ] **1.13 Upgrade Render to Starter ($7/month) YOU** — quizee-backend-sg → Compute → $7, 0.5 CPU. No more 50-second wake-up and about 5× capacity. _Test:_ Open the site after 30 min idle: it loads instantly.
+- [ ] **1.13 Upgrade Render to Starter ($7/month) YOU (later: at ~20 students; a cron job keeps the free plan awake for now)** — quizee-backend-sg → Compute → $7, 0.5 CPU. No more 50-second wake-up and about 5× capacity. _Test:_ Open the site after 30 min idle: it loads instantly.
 
 ## Phase 2 · Speed (do before tests with 100+ students)
 

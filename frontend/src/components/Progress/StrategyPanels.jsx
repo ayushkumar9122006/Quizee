@@ -3,6 +3,7 @@
  * Used on the per-test report (AttemptReport) and on My Progress.
  */
 import { useState } from 'react'
+import { Hourglass, Zap } from 'lucide-react'
 import { setTarget } from '../../services/progressService.js'
 import { Panel, PctBar, SubjectDot } from './ui.jsx'
 
@@ -50,12 +51,12 @@ export function TimeStrategyPanel({ ts }) {
     <Panel title="Time strategy" icon="⏱️" right={<span style={{ fontSize: 12, color: '#94a3b8' }}>You {mmss(ts.my_total_time_sec)} · topper {mmss(ts.topper_total_time_sec)}</span>}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 18 }}>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 800, color: '#9a3412' }}>🐢 Over {ts.slow_threshold_sec / 60} min and still wrong ({ts.slow_wrong.length})</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#9a3412' }}><Hourglass size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Over {ts.slow_threshold_sec / 60} min and still wrong ({ts.slow_wrong.length})</div>
           <div style={{ fontSize: 12, color: '#64748b' }}>{ts.slow_wrong.length ? `${mmss(ts.time_on_slow_wrong_sec)} spent for −${ts.marks_lost_slow_wrong} marks. Skip and return when stuck.` : ''}</div>
           <QList items={ts.slow_wrong} empty="None. You moved on from hard questions well." accent="#c2410c" />
         </div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 800, color: '#991b1b' }}>⚡ Under {ts.rushed_threshold_sec} s and wrong ({ts.rushed_wrong.length})</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: '#991b1b' }}><Zap size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Under {ts.rushed_threshold_sec} s and wrong ({ts.rushed_wrong.length})</div>
           <div style={{ fontSize: 12, color: '#64748b' }}>{ts.rushed_wrong.length ? `−${ts.marks_lost_rushed_wrong} marks from rushing. Read the whole question first.` : ''}</div>
           <QList items={ts.rushed_wrong} empty="None. No careless rushed answers." accent="#b91c1c" />
         </div>
@@ -90,12 +91,12 @@ export function TimeStrategySummary({ ts }) {
     <Panel title="Time strategy across tests" icon="⏱️">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, marginBottom: 14 }}>
         <div style={{ padding: '10px 12px', borderRadius: 12, background: '#fff7ed', border: '1px solid #fed7aa' }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#9a3412' }}>🐢 OVER {ts.slow_threshold_sec / 60} MIN & WRONG</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#9a3412' }}>OVER {ts.slow_threshold_sec / 60} MIN & WRONG</div>
           <div style={{ fontSize: 22, fontWeight: 900, color: '#c2410c' }}>{ts.slow_wrong}</div>
           <div style={{ fontSize: 12, color: '#9a3412' }}>−{ts.marks_lost_slow_wrong} marks</div>
         </div>
         <div style={{ padding: '10px 12px', borderRadius: 12, background: '#fef2f2', border: '1px solid #fecaca' }}>
-          <div style={{ fontSize: 11, fontWeight: 800, color: '#991b1b' }}>⚡ UNDER {ts.rushed_threshold_sec} S & WRONG</div>
+          <div style={{ fontSize: 11, fontWeight: 800, color: '#991b1b' }}>UNDER {ts.rushed_threshold_sec} S & WRONG</div>
           <div style={{ fontSize: 22, fontWeight: 900, color: '#b91c1c' }}>{ts.rushed_wrong}</div>
           <div style={{ fontSize: 12, color: '#991b1b' }}>−{ts.marks_lost_rushed_wrong} marks</div>
         </div>

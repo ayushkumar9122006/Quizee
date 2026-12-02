@@ -26,7 +26,8 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Backend: Render web service `quizee-backend-sg`, region **Singapore**, https://quizee-backend-sg.onrender.com.
   Root dir `backend`, build `pip install -r requirements.txt`,
   start `alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT`, health check `/health`.
-  Plan: Free (0.1 CPU) → owner is moving to Starter ($7, 0.5 CPU).
+  Plan: Free (0.1 CPU), kept awake by an external cron job pinging it (owner, Dec 2026). Owner moves to Starter
+  ($7, 0.5 CPU) once there are about 20 active students.
   `render.yaml` in the repo is the old template (Oregon); the live service was created by hand.
 - Database: Neon project in **AWS Singapore**, Postgres 17, database `Quizee-db`, branch `production`. Backend uses the pooler URL.
 - Old US services (Render Oregon `quizforge-backend`, Neon us-east-2) are kept briefly as backup, then deleted.
@@ -104,7 +105,8 @@ JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable prese
 test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site
 jeeadv.ac.in is not reachable from the cloud session; sources disagree on matching list / numerical marks.
 Phase 6 done: lucide-react icons on student home, test screen, result page, history, notebook, nav and admin buttons
-(admin import / analytics / progress screens still have some emoji);
+(also login, progress, badges, report, notices, practice; admin import / analytics screens still have some emoji;
+streak flame, badge pictures and medals are kept on purpose);
 compact test cards; result score counts up (off with reduced motion); option tap feedback; transitions off with
 reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Megaphone, Inbox, Pin, Clock, Paperclip } from 'lucide-react'
 import { getStudentNotices, markNoticesRead } from '../../services/noticeService.js'
 
 function formatIST(dateStr) {
@@ -24,19 +25,19 @@ const PRIORITY_STYLES = {
     bg: '#fef2f2',
     color: '#dc2626',
     border: '#fca5a5',
-    label: '🚨 URGENT'
+    label: 'URGENT'
   },
   high: {
     bg: '#fffbeb',
     color: '#d97706',
     border: '#fcd34d',
-    label: '⚡ HIGH'
+    label: 'HIGH'
   },
   medium: {
     bg: '#eff6ff',
     color: '#2563eb',
     border: '#bfdbfe',
-    label: '📌 NOTICE'
+    label: 'NOTICE'
   },
   low: {
     bg: '#f8fafc',
@@ -90,7 +91,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ fontSize: 28 }}>📢</span>
+            <Megaphone size={26} color="#6366f1" aria-hidden />
             <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827' }}>
               Notice Board
             </h2>
@@ -122,7 +123,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
 
       {!loading && !error && notices.length === 0 && (
         <div style={{ textAlign: 'center', padding: '4rem 2rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
-          <div style={{ fontSize: 52, marginBottom: 14 }}>📭</div>
+          <div style={{ marginBottom: 14, color: '#94a3b8' }}><Inbox size={48} aria-hidden /></div>
           <p style={{ fontWeight: 800, fontSize: 18, margin: '0 0 6px', color: '#111827' }}>No announcements at this time</p>
           <p style={{ color: '#9ca3af', fontSize: 14, margin: 0 }}>All caught up! Check back later for official instructor announcements.</p>
         </div>
@@ -164,7 +165,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
                           alignItems: 'center',
                           gap: 4
                         }}>
-                          📌 PINNED
+                          <Pin size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> PINNED
                         </span>
                       )}
 
@@ -182,7 +183,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
                     </div>
 
                     <div style={{ fontSize: 12, color: '#9ca3af', fontWeight: 600 }}>
-                      🕒 {formatIST(notice.created_at)}
+                      <Clock size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> {formatIST(notice.created_at)}
                     </div>
                   </div>
 
@@ -234,7 +235,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
                           textDecoration: 'none'
                         }}
                       >
-                        📎 {notice.attachment_name || 'View Attachment'} ↗
+                        <Paperclip size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> {notice.attachment_name || 'View Attachment'} ↗
                       </a>
                     </div>
                   )}

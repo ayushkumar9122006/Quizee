@@ -9,6 +9,7 @@
  *   adminView — wording tweaks for the admin ("this student" vs "you")
  */
 import { useMemo, useState } from 'react'
+import { TrendingUp, Target, NotebookPen } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
@@ -219,7 +220,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
 
       {data.tests_taken === 0 ? (
         <div style={{ textAlign: 'center', padding: '3.5rem 1.5rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
-          <div style={{ fontSize: 48, marginBottom: 10 }}>📈</div>
+          <div style={{ marginBottom: 10, color: '#6366f1' }}><TrendingUp size={46} aria-hidden /></div>
           <p style={{ fontWeight: 800, fontSize: 18, margin: '0 0 6px', color: '#111827' }}>No completed tests yet</p>
           <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>After the first full-syllabus test, the score curve and chapter weaknesses will appear here.</p>
         </div>
@@ -252,13 +253,13 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 18 }}>
               {onPractice && (
                 <button onClick={onPractice} style={{ textAlign: 'left', cursor: 'pointer', padding: '14px 16px', borderRadius: 16, background: 'linear-gradient(135deg,#fff7ed,#fffbeb)', border: '1px solid #fed7aa' }}>
-                  <div style={{ fontWeight: 900, color: '#7c2d12', fontSize: 15 }}>🎯 Practice my weak chapters</div>
+                  <div style={{ fontWeight: 900, color: '#7c2d12', fontSize: 15 }}><Target size={16} aria-hidden style={{ verticalAlign: '-2px' }} /> Practice my weak chapters</div>
                   <div style={{ fontSize: 12.5, color: '#9a3412', marginTop: 3 }}>15–20 questions from {data.weak_chapters?.slice(0, 3).map(c => c.chapter).join(', ') || 'your weakest chapters'}</div>
                 </button>
               )}
               {onNotebook && (
                 <button onClick={onNotebook} style={{ textAlign: 'left', cursor: 'pointer', padding: '14px 16px', borderRadius: 16, background: 'linear-gradient(135deg,#eef2ff,#f5f3ff)', border: '1px solid #c7d2fe' }}>
-                  <div style={{ fontWeight: 900, color: '#312e81', fontSize: 15 }}>📒 Mistake notebook</div>
+                  <div style={{ fontWeight: 900, color: '#312e81', fontSize: 15 }}><NotebookPen size={16} aria-hidden style={{ verticalAlign: '-2px' }} /> Mistake notebook</div>
                   <div style={{ fontSize: 12.5, color: '#4f46e5', marginTop: 3 }}>Re-attempt every wrong or skipped question on a 3, 7, 21 day schedule</div>
                 </button>
               )}
