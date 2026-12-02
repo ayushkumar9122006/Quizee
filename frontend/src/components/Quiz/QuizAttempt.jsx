@@ -6,6 +6,7 @@ import { formatTime } from '../../services/utils.js'
 import { attemptKey, readAttempt, writeAttempt, clearAttempt } from '../../services/attemptStorage.js'
 import { restoreSavedAnswers } from '../../services/answerPayload.js'
 import { fullscreenSupported, isFullscreen, enterFullscreen, exitFullscreen } from '../../services/fullscreen.js'
+import { diag, diagOn, readDiag, clearDiag } from '../../services/diag.js'
 import { keepScreenOn, watchScreenLock, lockDetectionState, requestLockDetection } from '../../services/screenGuard.js'
 
 // Leaving the test for less than this is ignored (notifications, the OS taking focus)
@@ -138,7 +139,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     if (stop) stop()
   }, [])
   useEffect(() => {
-    stopScreenOnRef.current = keepScreenOn(setScreenMode)
+    stopScreenOnRef.current = keepScreenOn(m => { setScreenMode(m); diag('screen-on', { mode: m }) })
     return () => releaseWakeLock()
   }, [releaseWakeLock])
 
@@ -293,6 +294,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     if (curCount >= 3) return
 
     const nextCount = curCount + 1
+    diag('strike', { count: nextCount, reason })
     tabSwitchCountRef.current = nextCount
     setTabSwitchCount(nextCount)
     try {
@@ -312,13 +314,20 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
 
   // ── Leaving the test (fair rule) ──
   // A strike is counted only when the student is away for 2 s or more AND the
-  // screen was not simply locked / turned off. Leaving fullscreen on its own
+  // screen was not simply turned off / locked. Leaving fullscreen on its own
   // (Esc / back button) is also a strike, unless it happened because the page
   // was hidden (that is the same "away" event, judged by the rule above).
+  //
+  // "Screen off" signals (websites can't see the power button directly):
+  //  - the page was fullscreen and is STILL fullscreen when the student is back
+  //    (Android drops fullscreen when another app is opened, not when the screen goes off)
+  //  - Idle Detection reported a locked screen (Chrome, after "Allow")
   const awayStartRef  = useRef(0)      // when the page was hidden (0 = visible)
   const lastLockAtRef = useRef(0)      // last time the screen locked (Idle Detection)
   const lastHiddenAtRef = useRef(0)
   const permPromptAtRef = useRef(0)    // Chrome may leave fullscreen to show the permission prompt
+  const lastFsExitAtRef = useRef(0)    // last time fullscreen was dropped
+  const awayFsRef = useRef(false)      // page was fullscreen when it was hidden
 
   // Lock detection permission can also be given here (a resumed test skips the instructions screen)
   const [lockPerm, setLockPerm] = useState('unsupported')
@@ -339,15 +348,20 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   useEffect(() => {
     let stop = () => {}
     let alive = true
-    watchScreenLock(() => { lastLockAtRef.current = Date.now() }).then(fn => { if (alive) stop = fn; else fn() })
+    watchScreenLock(() => { lastLockAtRef.current = Date.now() }, (screen, user) => diag('idle', { screen, user })).then(fn => { if (alive) stop = fn; else fn() })
     return () => { alive = false; stop() }
   }, [lockWatchKey])
 
   useEffect(() => {
     let judgeTimer = null
     const onVisibilityChange = () => {
+      diag('visibility', { state: document.visibilityState, fs: isFullscreen(), focus: document.hasFocus() })
       if (document.visibilityState === 'hidden') {
-        if (!awayStartRef.current) awayStartRef.current = Date.now()
+        if (!awayStartRef.current) {
+          awayStartRef.current = Date.now()
+          // fullscreen may already have been dropped a moment before "hidden"
+          awayFsRef.current = isFullscreen() || (wasFsRef.current && Date.now() - lastFsExitAtRef.current > 1500)
+        }
         lastHiddenAtRef.current = Date.now()
         return
       }
@@ -355,18 +369,38 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       awayStartRef.current = 0
       if (!start) return
       const awayMs = Date.now() - start
-      if (awayMs < AWAY_GRACE_MS) return
+      if (awayMs < AWAY_GRACE_MS) { diag('verdict', { awayMs, result: 'ignored (< 2 s)' }); return }
+      const wasFs = awayFsRef.current
       // Wait a moment: the "screen locked" signal can arrive just after the page is shown again
       clearTimeout(judgeTimer)
       judgeTimer = setTimeout(() => {
         const lockedWhileAway = lastLockAtRef.current >= start - 3000
-        if (!lockedWhileAway) handleTabViolation('tab')
+        const fsDroppedWhileAway = lastFsExitAtRef.current >= start - 1500
+        const screenOff = wasFs && !fsDroppedWhileAway && isFullscreen()
+        const strike = !lockedWhileAway && !screenOff
+        diag('verdict', { awayMs, wasFs, fsDroppedWhileAway, fsNow: isFullscreen(), locked: lockedWhileAway, result: strike ? 'STRIKE' : 'no strike (screen off)' })
+        if (strike) handleTabViolation('tab')
       }, 2500)
     }
+    const onBlur = () => diag('blur', { vis: document.visibilityState })
+    const onFocus = () => diag('focus', { vis: document.visibilityState })
+    const onPageHide = () => diag('pagehide')
+    const onFreeze = () => diag('freeze')
+    const onResume = () => diag('resume')
     document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('pagehide', onPageHide)
+    document.addEventListener('freeze', onFreeze)
+    document.addEventListener('resume', onResume)
     return () => {
       clearTimeout(judgeTimer)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pagehide', onPageHide)
+      document.removeEventListener('freeze', onFreeze)
+      document.removeEventListener('resume', onResume)
     }
   }, [handleTabViolation])
 
@@ -377,6 +411,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     const onChange = () => {
       const now = isFullscreen()
       setInFs(now)
+      diag('fullscreen', { on: now, vis: document.visibilityState })
+      if (!now && wasFsRef.current) lastFsExitAtRef.current = Date.now()
       if (!now && wasFsRef.current && !submittedRef.current && !isSubmittingRef.current) {
         // Phones drop fullscreen when the screen locks or another app opens: judge that as "away", not here
         clearTimeout(fsTimer)
@@ -1087,6 +1123,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         </div>
       </div>
 
+      {diagOn() && <DiagPanel lockPerm={lockPerm} />}
+
       {/* ── Confirm submit modal ── */}
       {confirm && (
         <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.58)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:400 }}>
@@ -1209,6 +1247,36 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
             )}
           </div>
         </div>
+      )}
+    </div>
+  )
+}
+
+
+/** Test-screen event log (only when diagnostics are on: tap the logo 5 times). */
+function DiagPanel({ lockPerm }) {
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState(readDiag)
+  useEffect(() => {
+    const on = () => setRows(readDiag())
+    window.addEventListener('quizee-diag', on)
+    return () => window.removeEventListener('quizee-diag', on)
+  }, [])
+  const text = rows.map(r => { const { t, event, ...rest } = r; return `${t} ${event} ${JSON.stringify(rest)}` }).join('\n')
+  return (
+    <div style={{ position: 'fixed', left: 8, bottom: 8, zIndex: 420, maxWidth: 'calc(100% - 16px)' }}>
+      {open ? (
+        <div style={{ background: '#0f172a', color: '#e2e8f0', borderRadius: 10, padding: 10, width: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', boxShadow: '0 10px 30px rgba(0,0,0,.35)' }}>
+          <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center', fontSize: 11 }}>
+            <strong style={{ flex: 1 }}>Log · lock detection: {lockPerm}</strong>
+            <button type="button" onClick={() => navigator.clipboard?.writeText(text)} style={{ fontSize: 11 }}>Copy</button>
+            <button type="button" onClick={clearDiag} style={{ fontSize: 11 }}>Clear</button>
+            <button type="button" onClick={() => setOpen(false)} style={{ fontSize: 11 }}>Close</button>
+          </div>
+          <pre style={{ margin: 0, maxHeight: '45vh', overflow: 'auto', fontSize: 10.5, lineHeight: 1.45, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{text || 'No events yet'}</pre>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} style={{ fontSize: 11, padding: '5px 9px', borderRadius: 8, background: '#0f172a', color: '#fff', border: 'none', opacity: 0.85 }}>Log ({rows.length})</button>
       )}
     </div>
   )

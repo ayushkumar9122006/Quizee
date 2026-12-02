@@ -1,14 +1,16 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import LoginScreen  from './pages/LoginScreen.jsx'
 import AdminPage    from './pages/AdminPage.jsx'
 import StudentPage  from './pages/StudentPage.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
+import { toggleDiag } from './services/diag.js'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
 
   const [screen,    setScreen]    = useState('home')
+  const logoTapsRef = useRef({ n: 0, at: 0 })
   const [activeQuiz,    setActiveQuiz]     = useState(null)
   const [currentResult, setCurrentResult]  = useState(null)
   const [attempts,      setAttempts]       = useState([])
@@ -74,7 +76,16 @@ export default function App() {
       {user && (
         <nav className="app-nav" style={{ background:'#fff', borderBottom:'1px solid #f3f4f6', padding:'0 22px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:10, height:52, position:'sticky', top:0, zIndex:100 }}>
           <div
-            onClick={() => { if (!inTest) setScreen('home') }}
+            onClick={() => {
+              const now = Date.now()
+              logoTapsRef.current = now - logoTapsRef.current.at < 1500 ? { n: logoTapsRef.current.n + 1, at: now } : { n: 1, at: now }
+              if (logoTapsRef.current.n >= 5) {
+                logoTapsRef.current = { n: 0, at: 0 }
+                alert(toggleDiag() ? 'Diagnostics ON: the test screen shows a "Log" button.' : 'Diagnostics OFF.')
+                return
+              }
+              if (!inTest) setScreen('home')
+            }}
             title={inTest ? 'Finish or submit the test to leave this page' : 'Home'}
             style={{ display:'flex', alignItems:'center', gap:9, cursor: inTest ? 'default' : 'pointer', flexShrink:0 }}
           >

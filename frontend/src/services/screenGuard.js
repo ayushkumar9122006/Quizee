@@ -116,7 +116,7 @@ export async function requestLockDetection() {
  * Calls onLocked() each time the screen locks. Returns a stop() function.
  * Does nothing (and never prompts) unless permission was already granted.
  */
-export async function watchScreenLock(onLocked) {
+export async function watchScreenLock(onLocked, onChange = null) {
   if ((await lockDetectionState()) !== 'granted') return () => {}
   try {
     const ctrl = new AbortController()
@@ -125,6 +125,7 @@ export async function watchScreenLock(onLocked) {
     detector.addEventListener('change', () => {
       // "locked" is the signal; "unlocked" after a lock also proves the screen was locked
       // (on some phones the "locked" event is held back until the screen comes on again)
+      onChange?.(detector.screenState, detector.userState)
       if (detector.screenState === 'locked' || (last === 'locked' && detector.screenState === 'unlocked')) onLocked()
       last = detector.screenState
     })
