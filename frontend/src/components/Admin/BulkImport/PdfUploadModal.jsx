@@ -1,33 +1,20 @@
 import { useState, useRef, useEffect } from 'react'
 import { analyzePdfForImport } from '../../../services/quizService.js'
+import { PRESETS, MARK_TYPES, presetDuration, presetInstructions, marksFor } from '../../../services/importPresets.js'
 
 export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quizId = null }) {
   const [file, setFile] = useState(null)
   const [quizTitle, setQuizTitle] = useState('')
-  const [totalDuration, setTotalDuration] = useState('60.00')
-  const [posMarks, setPosMarks] = useState(4)
-  const [negMarks, setNegMarks] = useState(1)
-  const [sections, setSections] = useState(['Section A', 'Section B', 'Section C', 'Section D'])
+  // Category preset: fills sections, marks per question type, duration and instructions (all editable)
+  const [category, setCategory] = useState('jee_main')
+  const [marks, setMarks] = useState(PRESETS.jee_main.marks)
+  const [totalDuration, setTotalDuration] = useState('180')   // '' = work it out from the question count
+  const [instructionsEdited, setInstructionsEdited] = useState(false)
+  const posMarks = marks.single_correct[0]
+  const negMarks = marks.single_correct[1]
+  const [sections, setSections] = useState(PRESETS.jee_main.sections)
   const [newSecInput, setNewSecInput] = useState('')
-  const [instructions, setInstructions] = useState(
-    'Please read each question carefully before answering.\n\n' +
-    '• Single Correct MCQ:\n' +
-    '  Select exactly ONE option.\n\n' +
-    '• Multi-Correct MCQ:\n' +
-    '  Select ALL options that you believe are correct.\n' +
-    '  Selecting even ONE incorrect option will result in -1 mark for the question.\n' +
-    '  If you select only correct options, partial marks may be awarded according to the proportion of correct options selected.\n' +
-    '  Leaving the question unanswered gives 0 marks.\n\n' +
-    '• Numerical Answer:\n' +
-    '  Enter only the numerical value.\n' +
-    '  You may enter an integer or a decimal value with up to 2 decimal places.\n' +
-    '  Values with more than 2 decimal places are not allowed.\n' +
-    '  You may enter fewer than 2 decimal places.\n' +
-    '  Do not enter units or other text.\n\n' +
-    '• Match the Column:\n' +
-    '  Match the items according to the instructions given in the question.\n\n' +
-    '• Check your answers carefully before submitting the test.'
-  )
+  const [instructions, setInstructions] = useState(presetInstructions(PRESETS.jee_main.marks))
   const [enableWindow, setEnableWindow] = useState(false)
   const [availStart, setAvailStart] = useState('')
   const [availEnd, setAvailEnd] = useState('')
@@ -40,11 +27,34 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef(null)
 
+  const applyPreset = (cat) => {
+    const p = PRESETS[cat] || PRESETS.jee_main
+    setCategory(cat)
+    setMarks(p.marks)
+    setSections(p.sections)
+    const d = presetDuration(cat)
+    setTotalDuration(d ? String(d) : '')
+    if (!instructionsEdited) setInstructions(presetInstructions(p.marks))
+  }
+  const setMark = (type, idx, val) => {
+    setMarks(prev => {
+      const next = { ...prev, [type]: [...prev[type]] }
+      next[type][idx] = val === '' ? '' : Number(val)
+      if (!instructionsEdited) setInstructions(presetInstructions(next))
+      return next
+    })
+  }
+
   useEffect(() => {
     if (!open) {
       setFile(null)
       setQuizTitle('')
-      setTotalDuration('60.00')
+      setCategory('jee_main')
+      setMarks(PRESETS.jee_main.marks)
+      setSections(PRESETS.jee_main.sections)
+      setInstructionsEdited(false)
+      setInstructions(presetInstructions(PRESETS.jee_main.marks))
+      setTotalDuration('180')
       setSolutionPdf(null)
       setSolutionPdfName('')
       setError('')
@@ -161,9 +171,14 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
       return
     }
 
-    const parsedDur = parseFloat(totalDuration)
-    if (isNaN(parsedDur) || parsedDur <= 0) {
-      setError('Please enter a valid Total Quiz Duration greater than 0.')
+    if (!quizTitle.trim()) {
+      setError('Please enter a test title (students see it on the test card).')
+      return
+    }
+    const autoDuration = String(totalDuration).trim() === ''
+    const parsedDurInput = parseFloat(totalDuration)
+    if (!autoDuration && (isNaN(parsedDurInput) || parsedDurInput <= 0)) {
+      setError('Please enter a valid Total Quiz Duration greater than 0, or leave it empty to work it out from the number of questions.')
       return
     }
     const parts = String(totalDuration).split('.')
@@ -192,16 +207,24 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
 
     try {
       const data = await analyzePdfForImport(file, {
-        defaultPosMarks: Number(posMarks) || 4,
-        defaultNegMarks: Number(negMarks) || 1,
+        defaultPosMarks: Number(posMarks) || 0,
+        defaultNegMarks: Number(negMarks) || 0,
         defaultSection: sections[0] || 'Section A',
       })
       clearInterval(interval)
       setAnalyzing(false)
       const qCount = data?.total_questions || data?.questions?.length || 10
+      const parsedDur = autoDuration ? presetDuration(category, qCount) : parsedDurInput
       const perQMin = Number((parsedDur / qCount).toFixed(2))
+      // Marking from the preset, per question type (the admin can still change any question)
+      const questions = (data?.questions || []).map(q => {
+        const [p, n] = marksFor(marks, q.question_type || 'single_correct')
+        return { ...q, positive_marks: Number(p) || 0, negative_marks: Number(n) || 0, marks: Number(p) || 0 }
+      })
       onAnalysisComplete({
         ...data,
+        questions,
+        category,
         title: quizTitle.trim() || (file ? file.name.replace(/\.pdf$/i, '').replace(/_/g, ' ') : 'Imported Quiz'),
         totalDurationMinutes: Number(Number(parsedDur).toFixed(2)),
         timePerQMin: perQMin,
@@ -314,6 +337,25 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
           )}
         </div>
 
+        {/* Test category: sets sections, marking and duration below (all editable) */}
+        <div style={{ marginBottom: 14 }}>
+          <label style={{ fontSize: 12, fontWeight: 800, color: '#374151', display: 'block', marginBottom: 6 }}>Test category</label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+            {Object.entries(PRESETS).map(([id, p]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={analyzing}
+                onClick={() => applyPreset(id)}
+                style={{ textAlign: 'left', padding: '9px 11px', borderRadius: 10, cursor: 'pointer', border: `1.5px solid ${category === id ? '#6366f1' : '#e2e8f0'}`, background: category === id ? '#eef2ff' : '#fff' }}
+              >
+                <div style={{ fontWeight: 800, fontSize: 13, color: category === id ? '#3730a3' : '#111827' }}>{p.label}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{ fontSize: 11.5, color: '#6366f1', marginTop: 6 }}>{PRESETS[category].hint}{category === 'jee_advanced' ? ' · needs the JEE Main + Advanced plan' : ''}</div>
+        </div>
+
         {/* Quiz Title & Minutes per Question */}
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 12, marginBottom: 14 }}>
           <div>
@@ -342,44 +384,26 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
               value={totalDuration}
               onChange={(e) => setTotalDuration(e.target.value)}
               disabled={analyzing}
-              placeholder="e.g. 60.00"
+              placeholder="auto"
               style={{ width: '100%' }}
             />
+            {String(totalDuration).trim() === '' && (
+              <div style={{ fontSize: 10.5, color: '#64748b', marginTop: 3 }}>Auto: {PRESETS[category].duration.perQuestion} min × number of questions</div>
+            )}
           </div>
         </div>
 
-        {/* Marks Scheme */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 14 }}>
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#374151', display: 'block', marginBottom: 4 }}>
-              Default Positive Marks
-            </label>
-            <input
-              type="number"
-              min="0.5"
-              step="0.5"
-              className="inp"
-              value={posMarks}
-              onChange={(e) => setPosMarks(e.target.value)}
-              disabled={analyzing}
-              style={{ width: '100%' }}
-            />
-          </div>
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700, color: '#374151', display: 'block', marginBottom: 4 }}>
-              Default Negative Marks
-            </label>
-            <input
-              type="number"
-              min="0"
-              step="0.5"
-              className="inp"
-              value={negMarks}
-              onChange={(e) => setNegMarks(e.target.value)}
-              disabled={analyzing}
-              style={{ width: '100%' }}
-            />
-          </div>
+        {/* Marking per question type */}
+        <div style={{ marginBottom: 14, border: '1px solid #e2e8f0', borderRadius: 12, padding: '10px 12px' }}>
+          <label style={{ fontSize: 12, fontWeight: 800, color: '#374151', display: 'block', marginBottom: 6 }}>Marking (per question type)</label>
+          {MARK_TYPES.map(([type, label]) => (
+            <div key={type} style={{ display: 'grid', gridTemplateColumns: '1fr 80px 80px', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: 12.5, color: '#334155' }}>{label}</span>
+              <input type="number" min="0" step="0.5" className="inp" title="Marks for a correct answer" value={marks[type][0]} onChange={e => setMark(type, 0, e.target.value)} disabled={analyzing} style={{ width: '100%', fontSize: 12, padding: '5px 8px' }} />
+              <input type="number" min="0" step="0.5" className="inp" title="Marks taken away for a wrong answer" value={marks[type][1]} onChange={e => setMark(type, 1, e.target.value)} disabled={analyzing} style={{ width: '100%', fontSize: 12, padding: '5px 8px' }} />
+            </div>
+          ))}
+          <div style={{ fontSize: 10.5, color: '#94a3b8' }}>First box: marks for correct · second box: minus for wrong (0 = no negative)</div>
         </div>
 
         {/* Sections Configuration */}
@@ -454,7 +478,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
             className="inp"
             rows={3}
             value={instructions}
-            onChange={e => setInstructions(e.target.value)}
+            onChange={e => { setInstructions(e.target.value); setInstructionsEdited(true) }}
             disabled={analyzing}
             placeholder="Enter test instructions for students..."
             style={{ width: '100%', fontSize: 12, lineHeight: 1.5, boxSizing: 'border-box' }}

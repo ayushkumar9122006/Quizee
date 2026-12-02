@@ -70,7 +70,12 @@ verify checks the HMAC signature; webhook + verify add days once per order; admi
 "2 days left" email once; receipt email. Not tested with real Razorpay keys yet (needs KYC, 5.1).
 Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
 Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both. quizzes.category
-(default jee_main) is set per test on the admin card; Phase 3 import presets should set it too.
+(default jee_main) is set per test on the admin card and by the import category.
+Phase 3 done (frontend only, services/importPresets.js): "Bulk Import PDF" starts with a category (JEE Main, Part syllabus,
+JEE Advanced, Formula) that fills sections, marks per question type, duration (fixed 180 or 2.4 / 1 min per question,
+worked out after reading the PDF when left empty) and instructions; all editable. Review screen opens on "Needs review",
+has a category select, and the test is saved with that category. Not done from 3.4: paragraph / matching-list question
+types and Paper 1 + Paper 2 as linked tests.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";

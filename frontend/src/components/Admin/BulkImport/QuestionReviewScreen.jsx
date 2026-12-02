@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import ChapterSelect, { useSyllabus } from '../../Progress/ChapterSelect.jsx'
 import { suggestChapters, questionTextForTagging, inferSubjectFromSection } from '../../../services/progressService.js'
+import { CATEGORIES } from '../../../services/categories.js'
 
 function parseToISTIso(val) {
   if (!val) return null
@@ -152,7 +153,9 @@ export default function QuestionReviewScreen({
   const untaggedCount = questions.filter(q => !q.chapter).length
   const fileName = metadata?.filename || analysisData?.filename || 'Uploaded PDF'
 
-  const [filter, setFilter] = useState('all') // 'all' | 'ready' | 'needs_review'
+  // Open on the questions that need a look; the ready ones stay one tap away
+  const [filter, setFilter] = useState(() => (rawQuestions.some(q => q.needs_review) ? 'needs_review' : 'all')) // 'all' | 'ready' | 'needs_review'
+  const [category, setCategory] = useState(analysisData?.category || 'jee_main')
   const [lightboxImg, setLightboxImg] = useState(null)
 
   const totalCount = questions.length
@@ -335,6 +338,7 @@ export default function QuestionReviewScreen({
       availability_start: startIso,
       availability_end: endIso,
       sections,
+      category,
     }
 
     const fn = onConfirmImport || onConfirm
@@ -606,6 +610,14 @@ export default function QuestionReviewScreen({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
             {/* Title & Timing */}
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  🏷️ Category <span style={{ fontWeight: 600, color: '#94a3b8' }}>(decides which plan unlocks it)</span>
+                </label>
+                <select className="inp" value={category} onChange={e => setCategory(e.target.value)} style={{ width: '100%' }}>
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
                   📋 Quiz Title

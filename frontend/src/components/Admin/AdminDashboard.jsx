@@ -254,6 +254,7 @@ export default function AdminDashboard({ onLogout }) {
             : (bulkAnalysisData?.availabilityEnd || null),
           total_duration_minutes: totDurationMin,
         }, totDurationMin, timePerQMin)
+        payload.category = extraConfig?.category || bulkAnalysisData?.category || 'jee_main'
         const newQuiz = await createQuiz(payload)
         await publishQuiz(newQuiz.id)
         targetQuiz = newQuiz
