@@ -75,7 +75,14 @@ def _section_kind(rest: str) -> Optional[str]:
 
 
 def _png_data_url(pix: pymupdf.Pixmap) -> str:
-    return "data:image/png;base64," + base64.b64encode(pix.tobytes("png")).decode("ascii")
+    """Crop → data URL. Clean digital text stays PNG; crops of scanned / photo-like
+    pictures are much smaller as JPEG (same look), so the smaller one is used."""
+    png = pix.tobytes("png")
+    if not pix.alpha and len(png) > 20_000:
+        jpg = pix.tobytes("jpg", jpg_quality=90)
+        if len(jpg) < len(png) * 0.7:
+            return "data:image/jpeg;base64," + base64.b64encode(jpg).decode("ascii")
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
 
 class _Item:
@@ -95,18 +102,23 @@ class _Item:
         return self.kind == "span" and bool(MATH_FONT_RE.search(self.font or ""))
 
 
+_TEXT_FLAGS = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+
+
 def _collect(doc) -> List[_Item]:
     items: List[_Item] = []
     for p_idx, page in enumerate(doc):
         pw = page.rect.width
-        for b in page.get_text("dict")["blocks"]:
+        # text only: the default flags also copy every picture's bytes (huge for
+        # papers where each question is an image)
+        for b in page.get_text("dict", flags=_TEXT_FLAGS)["blocks"]:
             if b.get("type") != 0:
                 continue
             for line in b.get("lines", []):
                 for s in line.get("spans", []):
                     if s["text"].strip():
                         items.append(_Item("span", p_idx, s["bbox"], s["text"], s.get("font", ""), s.get("size", 0)))
-        for info in page.get_image_info(xrefs=True):
+        for info in page.get_image_info():  # positions only; xrefs=True loads every picture
             r = pymupdf.Rect(info["bbox"])
             if r.width > 4 and r.height > 4:
                 items.append(_Item("image", p_idx, r))
@@ -222,6 +234,8 @@ def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[floa
         if rect.is_empty or rect.width < 2 or rect.height < 2:
             continue
         parts.append(page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=rect, alpha=False))
+        # drop decoded pictures from MuPDF's cache (up to 256 MB) as we go
+        pymupdf.TOOLS.store_shrink(100)
     return parts
 
 

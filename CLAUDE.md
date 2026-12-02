@@ -17,6 +17,8 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
+  Runs in a worker thread (keeps /health answering on the small Render plan); crops use JPEG when much smaller;
+  MuPDF image cache trimmed as it goes (21 MB image-heavy paper: peak ~190 MB, reply ~8 MB).
 - Images: Cloudinary (moved in a background task after import). `backend/migrate_images_to_cloudinary.py` moves any base64 images left in the DB.
 - Email OTP: Brevo. Google sign-in: `GOOGLE_CLIENT_ID` on the backend only (`/auth/google`, `/auth/google/config`).
 

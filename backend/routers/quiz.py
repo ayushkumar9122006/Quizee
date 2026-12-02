@@ -566,15 +566,27 @@ async def import_analyze_pdf(
     if problem:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
 
+    # The parser is pure CPU work. Run it in a worker thread so the server keeps
+    # answering (Render restarts the service when /health stops replying, which
+    # broke big imports on the small plan with a 502).
+    import asyncio
+    import gc
+
+    def _run():
+        try:
+            return asyncio.run(analyze_pdf(
+                file_bytes=file_bytes,
+                filename=file.filename,
+                default_pos_marks=default_pos_marks,
+                default_neg_marks=default_neg_marks,
+                default_section=default_section,
+                default_subject=default_subject or None,
+            ))
+        finally:
+            gc.collect()
+
     try:
-        response = await analyze_pdf(
-            file_bytes=file_bytes,
-            filename=file.filename,
-            default_pos_marks=default_pos_marks,
-            default_neg_marks=default_neg_marks,
-            default_section=default_section,
-            default_subject=default_subject or None,
-        )
+        response = await asyncio.to_thread(_run)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
