@@ -74,8 +74,11 @@ Separate end dates users.access_until (Main) / users.advanced_until (Main + Adva
 Phase 3 done (frontend only, services/importPresets.js): "Bulk Import PDF" starts with a category (JEE Main, Part syllabus,
 JEE Advanced, Formula) that fills sections, marks per question type, duration (fixed 180 or 2.4 / 1 min per question,
 worked out after reading the PDF when left empty) and instructions; all editable. Review screen opens on "Needs review",
-has a category select, and the test is saved with that category. Not done from 3.4: paragraph / matching-list question
-types and Paper 1 + Paper 2 as linked tests.
+has a category select, and the test is saved with that category. Paragraph questions (JEE Advanced) are handled by the
+layout parser: "PARAGRAPH I" / "Passage" / "Paragraph for Questions 15 and 16" / "Question Stem for …" headers end the
+previous question and the paragraph is attached to each of its questions (text, or one image of paragraph + question
+when there is maths / a figure); test_paragraph_questions.py. Only for papers with "Q15."-style headers (layout path).
+Not done from 3.4: Paper 1 + Paper 2 as linked tests.
 JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
 +4 full, +1 per correct option chosen if no wrong one, −2 any wrong, 0 blank (crud/session.py evaluate_answer,
 test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site

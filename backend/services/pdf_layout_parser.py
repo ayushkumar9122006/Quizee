@@ -43,6 +43,13 @@ BANNER_RE = re.compile(
     r"(?:SECTION|PART)\s*[-–]?\s*([A-H1-8])\b\s*[:\-–—.]?\s*(.*)$",
     re.IGNORECASE,
 )
+# Paragraph / comprehension headers (JEE Advanced): "PARAGRAPH I", "Paragraph for Questions 15 and 16",
+# "Passage 2", "Comprehension", "Question Stem for Question Nos. 15 and 16"
+PARA_RE = re.compile(
+    r"^(?:(?:PARAGRAPH|PASSAGE|COMPREHENSION)(?:\s*[-–:#]?\s*(?:[IVX]{1,4}|\d{1,2}|[A-D]))?\b|QUESTION\s+STEM\b)"
+    r"(?P<rest>.{0,90})$",
+    re.IGNORECASE,
+)
 SUBJECT_ONLY_RE = re.compile(r"^(?:(?:PART|SUBJECT)\s*[-–:]?\s*[A-C1-3]?\s*[-–:.]?\s*)?(MATHEMATICS|MATHS|PHYSICS|CHEMISTRY)\s*$", re.IGNORECASE)
 
 
@@ -189,9 +196,14 @@ def _text_of(spans: List[_Item]) -> str:
 
 def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0) -> Optional[str]:
     """Render the content inside [g0, g1] (global y) as one PNG, stitched across pages."""
+    return _stitch(_crop_parts(doc, items, g0, g1, x0, pad))
+
+
+def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0) -> list:
+    """Pixmaps (one per page) of the content inside [g0, g1]."""
     inside = [it for it in items if g0 <= it.gcy < g1]
     if not inside:
-        return None
+        return []
     parts = []
     for p_idx in sorted({it.page for it in inside}):
         on = [it for it in inside if it.page == p_idx]
@@ -204,6 +216,11 @@ def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = N
         if rect.is_empty or rect.width < 2 or rect.height < 2:
             continue
         parts.append(page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=rect, alpha=False))
+    return parts
+
+
+def _stitch(parts: list) -> Optional[str]:
+    """Stack pixmaps top to bottom on a white canvas → one PNG data URL."""
     if not parts:
         return None
     if len(parts) == 1:
@@ -237,6 +254,7 @@ def parse_layout(doc) -> Dict[str, Any]:
     # question headers and banners as boundaries
     heads: List[Tuple[float, float, int]] = []      # (gy0, gy1, number)
     banners: List[Tuple[float, Optional[str], Optional[str], Optional[str]]] = []  # (gy0, subject, letter, kind)
+    paras: List[Tuple[float, float, str, str]] = []  # (gy0, gy1, header text, rest of header)
     seen = set()
     for row in rows:
         txt = _row_text(row)
@@ -246,6 +264,10 @@ def parse_layout(doc) -> Dict[str, Any]:
             seen.add(int(m.group(1)))
             hs = row[0]
             heads.append((hs.gy0, hs.gy1, int(m.group(1))))
+            continue
+        pm = PARA_RE.match(txt) if len(txt) <= 120 else None
+        if pm and x0 <= min((r[0].rect.x0 for r in rows), default=x0) + 60:
+            paras.append((min(s.gy0 for s in row), max(s.gy1 for s in row), txt, pm.group("rest") or ""))
             continue
         if len(txt) <= 140:
             bm = BANNER_RE.match(txt)
@@ -259,8 +281,33 @@ def parse_layout(doc) -> Dict[str, Any]:
     if len(heads) < 2:
         return {"questions": {}, "sections": []}
 
-    boundaries = sorted([h[0] for h in heads] + [b[0] for b in banners])
+    boundaries = sorted([h[0] for h in heads] + [b[0] for b in banners] + [p[0] for p in paras])
     questions: Dict[int, Dict[str, Any]] = {}
+
+    # Paragraphs: the text from the header to the next question / banner, shared by its questions
+    para_of: Dict[int, Dict[str, Any]] = {}
+    for i, (pgy0, pgy1, ptxt, prest) in enumerate(paras):
+        p_end = next((b for b in boundaries if b > pgy0 + 1), float("inf"))
+        p_items = [it for it in items if pgy1 + 0.5 < it.gcy < p_end - 0.5]
+        info = {
+            "label": ptxt.strip(),
+            "text": _text_of([it for it in p_items if it.kind == "span"]),
+            "visual": _visual(p_items),
+            "g0": pgy0 - 0.5,
+            "g1": p_end - 0.5,
+        }
+        # "for Questions 15 and 16" / "Q. 15 to 17" / "15–16" → exactly those questions
+        nums = [int(n) for n in re.findall(r"\d{1,3}", prest)]
+        if re.search(r"\bto\b|[-–]", prest) and len(nums) == 2 and nums[0] < nums[1] <= nums[0] + 6:
+            nums = list(range(nums[0], nums[1] + 1))
+        if nums and any(h[2] in nums for h in heads):
+            targets = [n for n in nums if any(h[2] == n for h in heads)]
+        else:
+            # every question after it until the next paragraph or section banner
+            stop = min([p[0] for p in paras[i + 1:]] + [b[0] for b in banners if b[0] > pgy0] + [float("inf")])
+            targets = [h[2] for h in heads if pgy0 < h[0] < stop]
+        for n in targets:
+            para_of.setdefault(n, info)
     section_order: List[str] = []
 
     for gy0, gy1, num in heads:
@@ -362,7 +409,17 @@ def parse_layout(doc) -> Dict[str, Any]:
                 image = _crop(doc, o_items, top, bottom, pad=2)
             options.append({"label": lab, "text": "" if image else o_text, "image": image, "tag_text": o_text})
 
-        tag_text = "\n".join([stmt_text] + [o["tag_text"] for o in options if o["tag_text"]]).strip()
+        own_text = stmt_text   # the question alone (type detection must not read the paragraph)
+        para = para_of.get(num)
+        if para:
+            if para["visual"] or statement_image:
+                # maths / tables / pictures: paragraph + this question's statement as one image, as printed
+                parts = _crop_parts(doc, items, para["g0"], para["g1"])
+                parts += _crop_parts(doc, items, gy0 - 0.5, stmt_end) if (statement_image or stmt_items) else []
+                statement_image = _stitch(parts) or statement_image
+            else:
+                stmt_text = f"{para['label']}\n{para['text']}\n\n{stmt_text}".strip()
+        tag_text = "\n".join(([para["text"]] if para else []) + [stmt_text] + [o["tag_text"] for o in options if o["tag_text"]]).strip()
         questions[num] = {
             "text": "" if statement_image else stmt_text,
             "tag_text": tag_text or stmt_text,
@@ -374,6 +431,7 @@ def parse_layout(doc) -> Dict[str, Any]:
             "section": section,
             "section_kind": kind,
             "subject": subj,
-            "raw_text": stmt_text + "\n" + "\n".join(f"({o['label'].lower()}) {o['tag_text']}" for o in options),
+            "raw_text": own_text + "\n" + "\n".join(f"({o['label'].lower()}) {o['tag_text']}" for o in options),
+            "paragraph": para["label"] if para else None,
         }
     return {"questions": questions, "sections": section_order}
