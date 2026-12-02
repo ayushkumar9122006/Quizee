@@ -104,12 +104,13 @@ def evaluate_answer(q, sel_opt, resp_text) -> dict:
         if not correct_set and q.correct_answer is not None:
             correct_set.add(q.correct_answer)
         if selected_set - correct_set:
-            # any wrong option selected
-            return {"kind": "wrong", "is_correct": False, "marks": -(neg if neg > 0 else 1.0)}
-        tot_corr = len(correct_set) if correct_set else 1
-        marks = float(math.floor(pos * len(selected_set & correct_set) / tot_corr))
+            # any wrong option selected: the question's negative mark (0 when the test has none)
+            return {"kind": "wrong", "is_correct": False, "marks": -neg}
         if selected_set == correct_set:
-            return {"kind": "correct", "is_correct": True, "marks": marks}
+            return {"kind": "correct", "is_correct": True, "marks": pos}
+        # JEE Advanced partial marking: only correct options chosen, but not all of them →
+        # +1 for each correct option chosen (with full marks 4: +3, +2 or +1). Other full marks scale.
+        marks = round(pos * len(selected_set) / 4.0, 2)
         return {"kind": "partial", "is_correct": False, "marks": marks}
 
     # single correct, match the column, assertion-reason

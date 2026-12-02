@@ -926,8 +926,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                   </div>
                   <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8, lineHeight: 1.5 }}>
                     • Select all options you believe are correct.<br />
-                    • Partial marks may be awarded when only a subset of correct options is selected and no wrong option is selected.<br />
-                    • Selecting even one incorrect option results in the configured negative mark (-{q.negative_marks !== undefined && q.negative_marks !== null ? q.negative_marks : 1}).
+                    • All correct options selected: full marks. Only correct options but not all of them: +1 for each correct option selected.<br />
+                    • Selecting even one incorrect option: {Number(q.negative_marks) > 0 ? `−${q.negative_marks}` : '0'} marks. Not answered: 0.
                   </div>
                   {(q.options || []).map((opt, oi) => {
                     const curAnsList = Array.isArray(answers[cur]) ? answers[cur] : []

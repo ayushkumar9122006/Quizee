@@ -14,7 +14,7 @@ export default function SectionConfig({ onDone, onBack, onBulkImportClick }) {
     '• Multi-Correct MCQ:\n' +
     '  Select ALL options that you believe are correct.\n' +
     '  Selecting even ONE incorrect option will result in -1 mark for the question.\n' +
-    '  If you select only correct options, partial marks may be awarded according to the proportion of correct options selected.\n' +
+    '  If you select only correct options but not all of them, you get +1 for each correct option selected.\n' +
     '  Leaving the question unanswered gives 0 marks.\n\n' +
     '• Numerical Answer:\n' +
     '  Enter only the numerical value.\n' +
