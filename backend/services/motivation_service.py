@@ -214,7 +214,8 @@ async def badges_for(db: AsyncSession, user: User, cohorts: Optional[Cohorts] = 
             select(QuizSession.quiz_id).join(Attempt, Attempt.session_id == QuizSession.id)
             .where(Attempt.student_id == sid, Attempt.status.in_(DONE))
         )).scalars().all()
-        cohorts = Cohorts(await _load(db, quiz_ids))
+        from services.stats_store import load_cohorts
+        cohorts = await load_cohorts(db, quiz_ids, student_id=sid)
     mine = sorted((s for s in cohorts.by_attempt.values() if s["student_id"] == sid), key=lambda s: s["date"] or datetime.min)
 
     out = []
@@ -268,7 +269,8 @@ async def badges_for(db: AsyncSession, user: User, cohorts: Optional[Cohorts] = 
 # ── most improved ─────────────────────────────────────────────────────────────
 
 async def most_improved(db: AsyncSession, viewer: User, limit: int = 10) -> dict:
-    cohorts = Cohorts(await _load(db))
+    from services.stats_store import load_cohorts
+    cohorts = await load_cohorts(db, None, need_quiz_stats=False)
     sizes = [len(c) for c in cohorts.by_quiz.values()]
     big_share = (sum(1 for n in sizes if n >= MIN_COHORT_FOR_PERCENTILE) / len(sizes)) if sizes else 0
     metric = "percentile" if big_share >= 0.5 else "score_pct"
@@ -285,7 +287,7 @@ async def most_improved(db: AsyncSession, viewer: User, limit: int = 10) -> dict
             atts = [s for s in atts if len(cohorts.by_quiz[s["quiz_id"]]) >= MIN_COHORT_FOR_PERCENTILE]
         if len(atts) < 2:
             continue
-        vals = [(cohorts.standing(s)["percentile"] or 0.0) if metric == "percentile" else s["score_pct"] for s in atts]
+        vals = [(cohorts.ranks(s["quiz_id"])[s["attempt_id"]][1] or 0.0) if metric == "percentile" else s["score_pct"] for s in atts]
         recent = vals[-IMPROVE_WINDOW:]
         before = vals[-2 * IMPROVE_WINDOW:-IMPROVE_WINDOW] or vals[:1]
         if len(vals) <= IMPROVE_WINDOW:          # only 2 tests: compare last vs first
@@ -299,7 +301,7 @@ async def most_improved(db: AsyncSession, viewer: User, limit: int = 10) -> dict
             "before": _r(b), "after": _r(a), "change": _r(a - b),
             "tests": len(atts),
             "last_test": cohorts.quiz_title(last["quiz_id"]),
-            "last_rank": cohorts.standing(last)["rank"],
+            "last_rank": cohorts.ranks(last["quiz_id"])[last["attempt_id"]][0],
             "spark": [_r(v) for v in vals[-6:]],
         })
     rows.sort(key=lambda r: (-r["change"], -r["after"], r["name"]))

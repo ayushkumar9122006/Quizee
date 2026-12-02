@@ -5,9 +5,9 @@
  *   • per-test batch average curve
  * Clicking a student opens their full progress dashboard.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { getBatchInsights, getMostImproved } from '../../services/progressService.js'
+import { getBatchInsights, getMostImproved, getStudentsProgress } from '../../services/progressService.js'
 import MyProgress from '../Progress/MyProgress.jsx'
 import { MostImprovedPanel } from '../Progress/Motivation.jsx'
 import { Panel, PctBar, SubjectDot, Sparkline, StatCard, TrendBadge, Loading, ErrorBox, shortTitle, fmtDate } from '../Progress/ui.jsx'
@@ -22,19 +22,37 @@ export default function BatchInsights({ onBack }) {
   const [subject, setSubject] = useState('All')
   const [improved, setImproved] = useState(null)
 
+  // Student list comes from the server 50 at a time (search and trend filter run there too)
+  const [list, setList] = useState(null)       // { students, page, pages, total }
+  const [page, setPage] = useState(1)
+  const [listLoading, setListLoading] = useState(false)
+  const firstLoad = useRef(true)
+
   const load = async () => {
     setError(null)
-    try { setData(await getBatchInsights()) } catch (e) { setError(e?.response?.data?.detail || 'Could not load batch insights.') }
+    try {
+      const d = await getBatchInsights()
+      setData(d)
+      setList({ students: d.students, page: d.page, pages: d.pages, total: d.total })
+    } catch (e) { setError(e?.response?.data?.detail || 'Could not load batch insights.') }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (firstLoad.current) { firstLoad.current = false; return }
+    const t = setTimeout(async () => {
+      setListLoading(true)
+      try {
+        setList(await getStudentsProgress({ page, q: query.trim(), trend: trendFilter === 'all' ? '' : trendFilter }))
+      } catch { /* keep the current page */ }
+      setListLoading(false)
+    }, query ? 300 : 0)
+    return () => clearTimeout(t)
+  }, [page, query, trendFilter])
   useEffect(() => {
     if (tab === 'improved' && !improved) getMostImproved(50).then(setImproved).catch(() => setImproved({ entries: [], rule: 'Could not load.' }))
   }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const students = useMemo(() => (data?.students || []).filter(s =>
-    (trendFilter === 'all' || s.trend === trendFilter) &&
-    (!query || `${s.name} ${s.email || ''}`.toLowerCase().includes(query.toLowerCase()))
-  ), [data, query, trendFilter])
+  const students = list?.students || []
 
   if (student) return <MyProgress studentId={student.student_id} onBack={() => setStudent(null)} />
   if (error) return <div style={{ maxWidth: 900, margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
@@ -58,7 +76,7 @@ export default function BatchInsights({ onBack }) {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 18 }}>
-        <StatCard label="Students" value={data.students.length} sub={`${data.tests.length} test${data.tests.length !== 1 ? 's' : ''} analysed`} accent="#6366f1" />
+        <StatCard label="Students" value={data.student_count ?? list?.total ?? 0} sub={`${data.tests.length} test${data.tests.length !== 1 ? 's' : ''} analysed`} accent="#6366f1" />
         <StatCard label="Improving" value={tc.improving || 0} color="#047857" accent="#10b981" />
         <StatCard label="Steady" value={tc.steady || 0} color="#1d4ed8" accent="#3b82f6" />
         <StatCard label="Declining" value={tc.declining || 0} color="#b91c1c" accent="#ef4444" />
@@ -87,8 +105,8 @@ export default function BatchInsights({ onBack }) {
           icon="👥"
           right={
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <input className="inp-sm" placeholder="Search name or email" value={query} onChange={e => setQuery(e.target.value)} style={{ minWidth: 190 }} />
-              <select className="inp-sm" value={trendFilter} onChange={e => setTrendFilter(e.target.value)}>
+              <input className="inp-sm" placeholder="Search name or email" value={query} onChange={e => { setQuery(e.target.value); setPage(1) }} style={{ minWidth: 190 }} />
+              <select className="inp-sm" value={trendFilter} onChange={e => { setTrendFilter(e.target.value); setPage(1) }}>
                 <option value="all">All trends</option>
                 <option value="improving">Improving</option>
                 <option value="steady">Steady</option>
@@ -129,6 +147,13 @@ export default function BatchInsights({ onBack }) {
             </table>
             {students.length === 0 && <p style={{ textAlign: 'center', color: '#94a3b8', padding: '1.5rem', fontSize: 14 }}>No students match.</p>}
           </div>
+          {list && list.pages > 1 && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 12, fontSize: 13, color: '#475569' }}>
+              <button className="btn-sec" style={{ padding: '6px 12px', fontSize: 12 }} disabled={list.page <= 1 || listLoading} onClick={() => setPage(p => Math.max(1, p - 1))}>← Prev</button>
+              <span>Page <b>{list.page}</b> of {list.pages} · {list.total} students{listLoading ? ' · loading…' : ''}</span>
+              <button className="btn-sec" style={{ padding: '6px 12px', fontSize: 12 }} disabled={list.page >= list.pages || listLoading} onClick={() => setPage(p => p + 1)}>Next →</button>
+            </div>
+          )}
         </Panel>
       )}
 

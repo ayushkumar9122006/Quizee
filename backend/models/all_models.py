@@ -488,3 +488,41 @@ class PracticeAnswer(Base):
     __table_args__ = (
         UniqueConstraint("set_id", "question_id", name="uq_practice_set_question"),
     )
+
+
+# ── Saved analytics (Phase 2: progress pages read these instead of every answer) ─
+
+class AttemptStats(Base):
+    """
+    Per-attempt summary saved when the attempt is submitted (rebuilt on demand if
+    missing or out of date). Small columns are what other students' pages need
+    (rank, percentile, subject comparison); `data` holds this attempt's own
+    totals / chapter / question-type buckets as compact JSON.
+    """
+    __tablename__ = "attempt_stats"
+
+    attempt_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("attempts.id", ondelete="CASCADE"), primary_key=True)
+    quiz_id        : Mapped[str]           = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    session_id     : Mapped[str]           = mapped_column(String(36), nullable=False)
+    version        : Mapped[int]           = mapped_column(Integer, nullable=False, default=1)
+    submitted_at   : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
+    score          : Mapped[float]         = mapped_column(Float, nullable=False, default=0.0)
+    total_marks    : Mapped[float]         = mapped_column(Float, nullable=False, default=0.0)
+    score_pct      : Mapped[float]         = mapped_column(Float, nullable=False, default=0.0)
+    time_taken_sec : Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
+    auto_submitted : Mapped[bool]          = mapped_column(Boolean, nullable=False, default=False)
+    subjects       : Mapped[str]           = mapped_column(Text, nullable=False, default="{}")   # {subject: bucket}
+    data           : Mapped[str]           = mapped_column(Text, nullable=False, default="{}")   # totals, chapters, question types
+    computed_at    : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class QuizStats(Base):
+    """Per-test batch numbers (question difficulty, chapter accuracy), cached and refreshed when stale."""
+    __tablename__ = "quiz_stats"
+
+    quiz_id     : Mapped[str]      = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="CASCADE"), primary_key=True)
+    version     : Mapped[int]      = mapped_column(Integer, nullable=False, default=1)
+    attempts    : Mapped[int]      = mapped_column(Integer, nullable=False, default=0)
+    data        : Mapped[str]      = mapped_column(Text, nullable=False, default="{}")
+    computed_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)

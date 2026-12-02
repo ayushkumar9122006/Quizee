@@ -16,7 +16,13 @@ from routers import auth, quiz, session, llm, notice, progress, notebook, motiva
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    # Build any missing saved progress numbers in the background (first deploy of
+    # Phase 2, or after answer keys / chapters changed), so no page waits for it.
+    import asyncio
+    from services.stats_store import backfill
+    task = asyncio.create_task(backfill())
     yield
+    task.cancel()
 
 
 # Ensure upload directories exist BEFORE StaticFiles mounts below — StaticFiles

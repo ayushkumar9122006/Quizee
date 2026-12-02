@@ -350,6 +350,9 @@ async def submit_attempt(
     # Recompute all ranks for this session with deterministic tie breaking
     await _recompute_ranks(db, attempt.session_id)
     await db.commit()
+    # Saved analytics for the progress pages (never blocks or fails the submission)
+    from services.stats_store import record_submission
+    await record_submission(db, attempt.id)
     return attempt, answer_results
 
 
@@ -716,4 +719,6 @@ async def rescore_quiz(db: AsyncSession, quiz_id: str) -> int:
     await db.flush()
     for sid in sessions:
         await _recompute_ranks(db, sid)
+    from services.stats_store import invalidate_quiz
+    await invalidate_quiz(db, quiz_id)   # saved progress numbers are rebuilt with the new scores
     return len(attempts)
