@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import ChapterSelect, { useSyllabus } from '../Progress/ChapterSelect.jsx'
-import { suggestChapters, questionTextForTagging, inferSubjectFromSection } from '../../services/progressService.js'
+import { suggestChapters, questionTextForTagging, inferSubjectFromSection, tagImageFor } from '../../services/progressService.js'
 import QuestionImagePanel from '../OCR/QuestionImagePanel.jsx'
 import CropFromSource     from '../OCR/CropFromSource.jsx'
 
@@ -178,11 +178,12 @@ export default function QuestionEditor({
   }))
   const suggestForCurrent = async () => {
     const text = questionTextForTagging(q)
-    if (text.length < 8) { alert('Type the question text first. Image-only questions need a manual chapter.'); return }
+    const image = tagImageFor(q)
+    if (text.length < 8 && !image) { alert('Type the question text first, or add the question picture.'); return }
     setSuggesting(true)
     try {
-      const [res] = await suggestChapters([{ key: String(q.id), text, subject: q.subject || inferSubjectFromSection(q.section) }])
-      if (res?.chapter) setTag({ subject: res.subject, chapter: res.chapter, chapter_source: res.source })
+      const [res] = await suggestChapters([{ key: String(q.id), text, image, subject: q.subject || inferSubjectFromSection(q.section) }])
+      if (res?.chapter) setTag({ subject: res.subject, chapter: res.chapter, chapter_source: res.source, ...(res.read_text && !q.tag_text ? { tag_text: res.read_text } : {}) })
       else alert('No confident suggestion. Please pick the chapter.')
     } catch { alert('Suggestion failed. Please pick the chapter manually.') }
     finally { setSuggesting(false) }

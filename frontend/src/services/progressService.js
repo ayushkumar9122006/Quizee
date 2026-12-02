@@ -39,14 +39,25 @@ export async function getBatchInsights() {
 }
 
 /** items: [{ key, text, subject }] → [{ key, subject, chapter, source, confidence }] */
-export async function suggestChapters(items, useAi = true) {
+export async function suggestChapters(items, useAi = true, onProgress = null) {
   const out = []
-  // backend caps a request at 60 items
-  for (let i = 0; i < items.length; i += 40) {
-    const { data } = await api.post('/progress/chapters/suggest', { items: items.slice(i, i + 40), use_ai: useAi }, { timeout: 120000 })
+  // backend caps a request at 60 items; picture questions are read by AI first, so send fewer
+  const size = items.some(it => it.image) ? 8 : 40
+  for (let i = 0; i < items.length; i += size) {
+    const { data } = await api.post('/progress/chapters/suggest', { items: items.slice(i, i + size), use_ai: useAi }, { timeout: 180000 })
     out.push(...data)
+    if (onProgress) onProgress(out.length, items.length)
   }
   return out
+}
+
+/** Statement picture to send when a question has no text (AI reads it before tagging). */
+export function tagImageFor(q) {
+  if (questionTextForTagging(q).length >= 8) return null
+  for (const v of [q.question_image, q.questionImage, q.image, q.diagram]) {
+    if (typeof v === 'string' && (v.startsWith('data:image/') || v.startsWith('http'))) return v
+  }
+  return null
 }
 
 export async function saveQuizChapters(quizId, updates) {

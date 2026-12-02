@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import ChapterSelect, { useSyllabus } from '../../Progress/ChapterSelect.jsx'
-import { suggestChapters, questionTextForTagging, inferSubjectFromSection } from '../../../services/progressService.js'
+import { suggestChapters, questionTextForTagging, inferSubjectFromSection, tagImageFor } from '../../../services/progressService.js'
 import { CATEGORIES, AUDIENCES } from '../../../services/categories.js'
 
 function parseToISTIso(val) {
@@ -122,14 +122,19 @@ export default function QuestionReviewScreen({
   const autoRan = useRef(false)
   const runChapterSuggest = async (onlyMissing = true, forceSubject = null) => {
     const pool = forceSubject ? questions.map(q => ({ ...q, subject: forceSubject, ...(q.chapter_source === 'admin' && q.subject === forceSubject ? {} : { chapter: null, chapter_source: null }) })) : questions
-    const targets = pool.filter(q => (onlyMissing ? !q.chapter : q.chapter_source !== 'admin') && questionTextForTagging(q).length >= 8)
+    const targets = pool.filter(q => (onlyMissing ? !q.chapter : q.chapter_source !== 'admin') && (questionTextForTagging(q).length >= 8 || tagImageFor(q)))
     if (!targets.length) { setTagStatus({ state: 'done', done: 0, total: 0 }); return }
     setTagStatus({ state: 'running', done: 0, total: targets.length })
     try {
-      const res = await suggestChapters(targets.map(q => ({ key: String(q.question_number), text: questionTextForTagging(q), subject: forceSubject || q.subject || inferSubjectFromSection(q.section) })))
+      const res = await suggestChapters(
+        targets.map(q => ({ key: String(q.question_number), text: questionTextForTagging(q), image: tagImageFor(q), subject: forceSubject || q.subject || inferSubjectFromSection(q.section) })),
+        true,
+        done => setTagStatus(st => ({ ...st, done })),
+      )
       const byKey = Object.fromEntries(res.map(r => [r.key, r]))
       setQuestions(prev => prev.map(q => {
-        const r = byKey[String(q.question_number)]
+        let r = byKey[String(q.question_number)]
+        if (r?.read_text && !q.tag_text) q = { ...q, tag_text: r.read_text }
         if (!r || !r.chapter || (q.chapter_source === 'admin' && (!forceSubject || q.subject === forceSubject))) {
           return forceSubject && q.subject !== forceSubject ? { ...q, subject: forceSubject, chapter: null, chapter_source: null } : q
         }
@@ -576,8 +581,8 @@ export default function QuestionReviewScreen({
         <span style={{ fontSize: 18 }} aria-hidden>🏷</span>
         <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: '#4c1d95' }}>
           <b>Chapters for weak-chapter analysis.</b>{' '}
-          {tagStatus.state === 'running' && `Suggesting chapters for ${tagStatus.total} questions…`}
-          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (image-only ones must be picked by hand).` : (checkCount ? `Every question has a chapter. ${checkCount} marked "⚠ Check chapter" need a quick look.` : 'Every question has a chapter. Check the suggestions on each card.'))}
+          {tagStatus.state === 'running' && `Suggesting chapters… ${tagStatus.done} of ${tagStatus.total} (picture questions are read by AI first, about 1 min per 10)`}
+          {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (pick these by hand; picture questions are read by AI only when the AI key is set).` : (checkCount ? `Every question has a chapter. ${checkCount} marked "⚠ Check chapter" need a quick look.` : 'Every question has a chapter. Check the suggestions on each card.'))}
           {tagStatus.state === 'error' && 'Suggestion failed. Pick chapters on each card.'}
           {tagStatus.state === 'idle' && 'Pick a chapter on each card.'}
           {syllabus && !syllabus.ai_enabled && <span style={{ color: '#92400e' }}> (No AI key on server: keyword guesses only.)</span>}

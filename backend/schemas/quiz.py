@@ -418,10 +418,11 @@ class ChapterSuggestItem(BaseModel):
     key: str                      # caller-defined id (question id or import index)
     text: str = ""
     subject: Optional[str] = None
+    image: Optional[str] = None   # statement picture (data URL or http) when there is no text
 
 
 class ChapterSuggestRequest(BaseModel):
-    items: List[ChapterSuggestItem] = Field(default_factory=list, max_length=60)
+    items: List[ChapterSuggestItem] = Field(default_factory=list, max_length=60)  # keep image batches small (≈10)
     use_ai: bool = True
 
 
@@ -431,6 +432,7 @@ class ChapterSuggestion(BaseModel):
     chapter: Optional[str] = None
     source: Optional[str] = None
     confidence: float = 0.0
+    read_text: Optional[str] = None  # text the AI read from the picture (save it as tag_text)
 
 
 class QuestionChapterUpdate(BaseModel):

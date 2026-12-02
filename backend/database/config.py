@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     openrouter_model: str = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.1-8b-instruct:free")
     # Model used only for chapter tagging (a stronger model tags far better); falls back to OPENROUTER_MODEL
     openrouter_tag_model: str = os.getenv("OPENROUTER_TAG_MODEL", "")
+    # Vision model that reads image-only questions before tagging (optional; free models are tried otherwise)
+    openrouter_vision_model: str = os.getenv("OPENROUTER_VISION_MODEL", "")
     frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173")
     upload_dir: str = os.getenv("UPLOAD_DIR", "uploads")
     # "Sign in with Google": OAuth Web client ID(s), comma-separated. Not a secret.
