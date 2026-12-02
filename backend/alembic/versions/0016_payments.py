@@ -1,5 +1,5 @@
 """Payments + test categories: quizzes.category, users.access_until / advanced_until / reminder_sent_for, payments table,
-questions.chapter_confidence / tag_text, quizzes.audience, test_plans
+questions.chapter_confidence / tag_text, quizzes.audience / paper_group / paper_no, test_plans
 
 Revision ID: 0016
 Revises: 0015
@@ -27,6 +27,10 @@ def upgrade() -> None:
         op.add_column("quizzes", sa.Column("category", sa.String(30), nullable=False, server_default="jee_main"))
     if "audience" not in {c["name"] for c in insp.get_columns("quizzes")}:
         op.add_column("quizzes", sa.Column("audience", sa.String(20), nullable=False, server_default="all"))
+    if "paper_group" not in {c["name"] for c in insp.get_columns("quizzes")}:
+        op.add_column("quizzes", sa.Column("paper_group", sa.String(36), nullable=True))
+        op.add_column("quizzes", sa.Column("paper_no", sa.Integer(), nullable=True))
+        op.create_index("ix_quizzes_paper_group", "quizzes", ["paper_group"])
     if "test_plans" not in set(insp.get_table_names()):
         op.create_table(
             "test_plans",
@@ -76,7 +80,7 @@ def downgrade() -> None:
             op.drop_column("users", c)
     if "test_plans" in set(insp.get_table_names()):
         op.drop_table("test_plans")
-    for c in ("audience", "category"):
+    for c in ("paper_no", "paper_group", "audience", "category"):
         if c in {x["name"] for x in insp.get_columns("quizzes")}:
             op.drop_column("quizzes", c)
     qcols = {c["name"] for c in insp.get_columns("questions")}

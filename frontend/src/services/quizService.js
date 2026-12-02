@@ -329,3 +329,15 @@ export async function getDeleteInfo(quizId) {
   const { data } = await api.get(`/quizzes/${quizId}/delete-info`)
   return data
 }
+
+/** JEE Advanced: link a test (Paper 1) with another (Paper 2); partnerId null unlinks. */
+export async function linkPapers(quizId, partnerId) {
+  const { data } = await api.put(`/quizzes/${quizId}/paper-link`, { partner_id: partnerId || null })
+  return data
+}
+
+/** Paper 1 + Paper 2 together for the current student: { linked, complete, score, total_marks, rank, ... } */
+export async function getCombinedResult(quizId) {
+  const { data } = await api.get(`/quizzes/${quizId}/combined-result`)
+  return data
+}

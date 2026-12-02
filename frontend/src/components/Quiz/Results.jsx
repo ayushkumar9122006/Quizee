@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import Lightbox from '../Common/Lightbox.jsx'
 import LiveLeaderboard from './LiveLeaderboard.jsx'
+import CombinedResult from './CombinedResult.jsx'
 import AttemptReport from '../Progress/AttemptReport.jsx'
 import { getExplanation } from '../../services/llmService.js'
 import { formatDuration } from '../../services/utils.js'
@@ -206,6 +207,8 @@ export default function Results({
           <button className="btn-pri" style={{ fontSize: 13, padding: '7px 14px' }} onClick={onHome}>Home</button>
         </div>
       </div>
+
+      <CombinedResult quizId={quiz.id || quiz.quiz_id} />
 
       {/* Score Hero Card */}
       <div style={{

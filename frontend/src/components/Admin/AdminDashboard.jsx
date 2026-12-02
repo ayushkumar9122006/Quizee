@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useQuizzes } from '../../hooks/useQuizzes.js'
 import {
   createQuiz, publishQuiz, toApiFormat, uploadSolutionPdf,
-  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability, updateQuiz
+  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability, updateQuiz, linkPapers
 } from '../../services/quizService.js'
 import SectionConfig from './SectionConfig.jsx'
 import QuestionEditor from './QuestionEditor.jsx'
@@ -700,6 +700,26 @@ export default function AdminDashboard({ onLogout }) {
                 >
                   {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.id === 'all' ? 'Visible: all students' : `Visible: ${a.label}`}</option>)}
                 </select>
+                {quiz.category === 'jee_advanced' && (() => {
+                  // Paper 1 + Paper 2 → combined score and rank for students
+                  const partner = quiz.paper_group ? quizzes.find(o => o.paper_group === quiz.paper_group && o.id !== quiz.id) : null
+                  const others = quizzes.filter(o => o.id !== quiz.id && o.category === 'jee_advanced')
+                  return (
+                    <select
+                      className="inp-sm"
+                      title="Link JEE Advanced Paper 1 and Paper 2: students get a combined score and rank"
+                      value={partner ? partner.id : ''}
+                      onChange={async e => {
+                        try { await linkPapers(quiz.id, e.target.value || null); reload() }
+                        catch (err) { alert(err?.response?.data?.detail || 'Could not link the papers.') }
+                      }}
+                      style={{ fontSize: 12, padding: '5px 8px', maxWidth: 220 }}
+                    >
+                      <option value="">{quiz.paper_no ? `Paper ${quiz.paper_no}: unlink` : 'Link with Paper 2…'}</option>
+                      {others.map(o => <option key={o.id} value={o.id}>{(partner && partner.id === o.id ? `Paper ${quiz.paper_no} + ` : 'With: ') + o.title}</option>)}
+                    </select>
+                  )
+                })()}
                 <button
                   className="btn-sec"
                   style={{ fontSize: 12, padding: '6px 11px' }}

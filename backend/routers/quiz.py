@@ -1,3 +1,5 @@
+from pydantic import BaseModel
+from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +19,7 @@ from crud.quiz import (
 )
 from services.pdf_importer_service import analyze_pdf
 from utils.dependencies import require_admin, get_current_user
-from models.all_models import User, UserRole, QuizStatus, SessionStatus, AttemptStatus, QuizSession, Attempt
+from models.all_models import User, UserRole, QuizStatus, SessionStatus, AttemptStatus, QuizSession, Attempt, Quiz
 from typing import List
 from datetime import datetime, timezone, timedelta
 import zoneinfo
@@ -72,6 +74,81 @@ async def published_quizzes(
     for c in cards:
         c["in_progress"] = c["id"] in open_ids
     return cards
+
+
+class PaperLinkIn(BaseModel):
+    partner_id: Optional[str] = None   # None = unlink
+
+
+@router.put("/{quiz_id}/paper-link")
+async def link_papers(quiz_id: str, data: PaperLinkIn, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    """JEE Advanced: link this test (Paper 1) with another (Paper 2) for a combined score and rank; partner None unlinks."""
+    import uuid
+    quiz = (await db.execute(select(Quiz).where(Quiz.id == quiz_id))).scalar_one_or_none()
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    # leave any old group first
+    if quiz.paper_group:
+        for q in (await db.execute(select(Quiz).where(Quiz.paper_group == quiz.paper_group))).scalars().all():
+            q.paper_group, q.paper_no = None, None
+    if data.partner_id:
+        partner = (await db.execute(select(Quiz).where(Quiz.id == data.partner_id))).scalar_one_or_none()
+        if not partner or partner.id == quiz.id:
+            raise HTTPException(status_code=400, detail="Choose another test as Paper 2.")
+        if partner.paper_group:
+            for q in (await db.execute(select(Quiz).where(Quiz.paper_group == partner.paper_group))).scalars().all():
+                q.paper_group, q.paper_no = None, None
+        group = str(uuid.uuid4())
+        quiz.paper_group, quiz.paper_no = group, 1
+        partner.paper_group, partner.paper_no = group, 2
+    await db.flush()
+    return {"ok": True, "paper_group": quiz.paper_group}
+
+
+@router.get("/{quiz_id}/combined-result")
+async def combined_result(quiz_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """
+    Paper 1 + Paper 2 together, like the real JEE Advanced: the student's total, and rank / percentile
+    among students who wrote both papers (ties: less total time first).
+    """
+    quiz = (await db.execute(select(Quiz).where(Quiz.id == quiz_id))).scalar_one_or_none()
+    if not quiz or not quiz.paper_group:
+        return {"linked": False}
+    papers = (await db.execute(
+        select(Quiz.id, Quiz.title, Quiz.paper_no, Quiz.total_marks).where(Quiz.paper_group == quiz.paper_group).order_by(Quiz.paper_no)
+    )).all()
+    ids = [p.id for p in papers]
+    rows = (await db.execute(
+        select(Attempt.student_id, QuizSession.quiz_id, Attempt.score, Attempt.total_marks, Attempt.time_taken_sec)
+        .join(QuizSession, Attempt.session_id == QuizSession.id)
+        .where(QuizSession.quiz_id.in_(ids), Attempt.status.in_([AttemptStatus.submitted.value, AttemptStatus.auto_submitted.value]))
+    )).all()
+    per: dict = {}
+    for r in rows:
+        per.setdefault(r.student_id, {})[r.quiz_id] = r
+    both = {sid: v for sid, v in per.items() if len(v) == len(ids)}
+    mine = per.get(user.id, {})
+    out = {
+        "linked": True,
+        "papers": [{"quiz_id": p.id, "title": p.title, "paper_no": p.paper_no,
+                    "score": mine[p.id].score if p.id in mine else None,
+                    "total_marks": (mine[p.id].total_marks if p.id in mine else p.total_marks)} for p in papers],
+        "complete": user.id in both,
+        "participants": len(both),
+    }
+    if user.id in both:
+        totals = sorted(((sum(a.score for a in v.values()), sum(a.time_taken_sec or 0 for a in v.values()), sid) for sid, v in both.items()),
+                        key=lambda x: (-x[0], x[1]))
+        my_score = sum(a.score for a in both[user.id].values())
+        rank = next(i for i, t in enumerate(totals, 1) if t[2] == user.id)
+        out.update({
+            "score": round(my_score, 2),
+            "total_marks": round(sum(a.total_marks for a in both[user.id].values()), 2),
+            "rank": rank,
+            "percentile": round(100.0 * sum(1 for t in totals if t[0] <= my_score) / len(totals), 2),
+            "topper_score": round(totals[0][0], 2),
+        })
+    return out
 
 
 @router.get("/{quiz_id}")

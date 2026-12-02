@@ -192,6 +192,8 @@ class QuizOut(BaseModel):
     difficulty: Optional[str] = None
     category: str = "jee_main"
     audience: str = "all"
+    paper_group: Optional[str] = None
+    paper_no: Optional[int] = None
     creator_id: str
     created_at: datetime
     updated_at: datetime
@@ -339,6 +341,8 @@ class QuizSummaryOut(BaseModel):
     difficulty: Optional[str] = None
     category: str = "jee_main"
     audience: str = "all"
+    paper_group: Optional[str] = None
+    paper_no: Optional[int] = None
     availability_start: Optional[datetime] = None
     availability_end: Optional[datetime] = None
     creator_id: str

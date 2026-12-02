@@ -79,7 +79,8 @@ has a category select, and the test is saved with that category. Paragraph quest
 layout parser: "PARAGRAPH I" / "Passage" / "Paragraph for Questions 15 and 16" / "Question Stem for …" headers end the
 previous question and the paragraph is attached to each of its questions (text, or one image of paragraph + question
 when there is maths / a figure); test_paragraph_questions.py. Only for papers with "Q15."-style headers (layout path).
-Not done from 3.4: Paper 1 + Paper 2 as linked tests.
+Paper 1 + Paper 2: quizzes.paper_group / paper_no, PUT /quizzes/{id}/paper-link, GET /quizzes/{id}/combined-result (rank
+among students who wrote both); admin links on the JEE Advanced test card; result page shows CombinedResult.
 PDF format guide for the owner: docs/pdf-format/PDF_FORMAT_GUIDE.md (+ .pdf) and sample papers per category
 (backend/tools/make_sample_papers.py writes docs/pdf-format/sample_*.pdf). test_pdf_formats.py imports every sample and
 checks type / key / options / section / statement (0 needs-review). Importer reads the section type from the

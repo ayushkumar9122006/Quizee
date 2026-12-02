@@ -283,7 +283,7 @@ async def list_quiz_summaries(db: AsyncSession, *, creator_id: Optional[str] = N
     q = select(
         Quiz.id, Quiz.title, Quiz.description, Quiz.instructions, Quiz.status, Quiz.time_per_q_sec,
         Quiz.total_duration_minutes, Quiz.total_marks, Quiz.is_public, Quiz.tags, Quiz.subject,
-        Quiz.difficulty, Quiz.category, Quiz.audience, Quiz.availability_start, Quiz.availability_end, Quiz.creator_id,
+        Quiz.difficulty, Quiz.category, Quiz.audience, Quiz.paper_group, Quiz.paper_no, Quiz.availability_start, Quiz.availability_end, Quiz.creator_id,
         Quiz.created_at, Quiz.updated_at, Quiz.solution_pdf_name,
         (Quiz.solution_pdf.isnot(None)).label("has_solution_pdf"),
     ).order_by(Quiz.created_at.desc())
