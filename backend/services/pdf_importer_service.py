@@ -30,16 +30,16 @@ def _image_to_base64_data_url(img_bytes: bytes, ext: str = "png") -> str:
 
 
 def _pixmap_to_base64_data_url(pix: pymupdf.Pixmap) -> str:
-    """Convert PyMuPDF pixmap to base64 PNG data URL."""
-    png_bytes = pix.tobytes("png")
-    return _image_to_base64_data_url(png_bytes, "png")
+    """Convert PyMuPDF pixmap to a data URL (PNG, or JPEG when that is much smaller)."""
+    from services.pdf_layout_parser import _png_data_url
+    return _png_data_url(pix)
 
 
 def _stitch_images_vertically(images_bytes: List[bytes]) -> str:
     """Stitch multiple PNG images vertically into one seamless source preview."""
     if not images_bytes:
         return ""
-    if len(images_bytes) == 1:
+    if len(images_bytes) == 1 and len(images_bytes[0]) < 60_000:
         return _image_to_base64_data_url(images_bytes[0], "png")
 
     pil_images = [Image.open(io.BytesIO(b)) for b in images_bytes]
@@ -54,9 +54,29 @@ def _stitch_images_vertically(images_bytes: List[bytes]) -> str:
         stitched.paste(img, (x_offset, y_offset))
         y_offset += img.height + 10
 
+    # Admin-only "source preview": JPEG keeps it small (the reply was ~10 MB of PNG
+    # previews for an image-heavy paper, too much for a small server).
     buf = io.BytesIO()
-    stitched.save(buf, format="PNG")
-    return _image_to_base64_data_url(buf.getvalue(), "png")
+    stitched.convert("RGB").save(buf, format="JPEG", quality=80)
+    return _image_to_base64_data_url(buf.getvalue(), "jpeg")
+
+
+def _release_memory() -> None:
+    """Give freed memory back to the OS after a big PDF (small servers have 512 MB)."""
+    try:
+        pymupdf.TOOLS.store_shrink(100)
+    except Exception:
+        pass
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
+def _layout_usable(lq) -> bool:
+    """The layout parser's result is used for this question (not for match-the-column)."""
+    return bool(lq) and not re.search(r"Column\s*[-–]?\s*I\b|MATCH THE COLUMN", lq.get("raw_text", ""), re.IGNORECASE)
 
 
 def _clean_text(text: str) -> str:
@@ -420,6 +440,7 @@ async def analyze_pdf(
         layout = parse_layout(doc)
     except Exception:
         layout = {"questions": {}, "sections": []}
+    _release_memory()
     layout_qs = layout.get("questions", {})
 
     # ── 1b. Subject headings (e.g. "PART A – PHYSICS", "CHEMISTRY") ────────────
@@ -494,7 +515,8 @@ async def analyze_pdf(
     # q_num -> list of base64 PNG data URLs
     q_extracted_images: Dict[int, List[str]] = {s[2]: [] for s in question_starts}
 
-    for p_idx in range(total_pages):
+    need_embedded = any(not _layout_usable(layout_qs.get(s[2])) for s in question_starts)
+    for p_idx in (range(total_pages) if need_embedded else []):
         page = doc[p_idx]
         page_imgs = page.get_images()
         for img_tuple in page_imgs:
@@ -511,7 +533,9 @@ async def analyze_pdf(
                             matched_q = q_num
                             break
 
-                if matched_q:
+                # Questions read by the layout parser use its own crops; pulling
+                # every embedded picture out for them only cost memory.
+                if matched_q and not _layout_usable(layout_qs.get(matched_q)):
                     try:
                         extracted = doc.extract_image(xref)
                         if extracted and "image" in extracted:
@@ -525,6 +549,7 @@ async def analyze_pdf(
     # q_num -> base64 PNG data URL
     q_source_crops: Dict[int, str] = {}
     zoom_mat = pymupdf.Matrix(2.0, 2.0)  # 144 DPI high resolution
+    preview_mat = pymupdf.Matrix(1.5, 1.5)  # admin side-by-side preview only
 
     for q_num, spans in q_page_spans.items():
         crop_bytes_list = []
@@ -536,9 +561,11 @@ async def analyze_pdf(
             clip_ymin = max(0, ymin - 6)
             clip_ymax = min(ph, ymax + 6)
             clip_rect = pymupdf.Rect(20, clip_ymin, pw - 20, clip_ymax)
-            pix = page.get_pixmap(matrix=zoom_mat, clip=clip_rect)
+            pix = page.get_pixmap(matrix=preview_mat, clip=clip_rect, alpha=False)
             crop_bytes_list.append(pix.tobytes("png"))
+            pix = None
 
+        pymupdf.TOOLS.store_shrink(100)
         if crop_bytes_list:
             q_source_crops[q_num] = _stitch_images_vertically(crop_bytes_list)
 
@@ -581,7 +608,7 @@ async def analyze_pdf(
         q_subject = _subject_for(p_start, y_start)
 
         lq = layout_qs.get(q_num)
-        use_layout = bool(lq) and not re.search(r"Column\s*[-–]?\s*I\b|MATCH THE COLUMN", lq.get("raw_text", ""), re.IGNORECASE)
+        use_layout = _layout_usable(lq)
         tag_text = None
         statement_is_image = False
         if use_layout:
@@ -841,6 +868,7 @@ async def analyze_pdf(
         questions_out.append(item)
 
     doc.close()
+    _release_memory()
 
     return BulkImportAnalyzeResponse(
         filename=filename,

@@ -254,7 +254,7 @@ export async function analyzePdfForImport(file, { defaultPosMarks = 4, defaultNe
 
   const { data } = await api.post('/quizzes/import/analyze-pdf', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 120000, // 2 minutes for processing large PDFs
+    timeout: 300000, // 5 minutes: big image-heavy PDFs on the small server
   })
   return data
 }
@@ -295,7 +295,7 @@ export async function confirmBulkImport(quizId, questions) {
       }
     }),
   }
-  const { data } = await api.post(`/quizzes/${quizId}/import/confirm`, payload)
+  const { data } = await api.post(`/quizzes/${quizId}/import/confirm`, payload, { timeout: 180000 })
   return data
 }
 
