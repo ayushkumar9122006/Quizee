@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 import re
 from database.config import get_db
 from schemas.session import (
-    AutosaveOut,
+    AutosaveOut, StrikesIn, StrikesOut,
     AttemptSubmit, AttemptResultOut, AnswerResultOut, LeaderboardEntryOut,
     StudentAttemptHistoryItemOut
 )
@@ -58,6 +58,27 @@ async def autosave(
         raise HTTPException(status_code=409, detail="Time is over for this test.")
     saved = await autosave_attempt(db, attempt, data, {q.id for q in quiz.questions})
     return AutosaveOut(saved=saved, saved_at=datetime.now(timezone.utc))
+
+
+@router.put("/{session_id}/strikes", response_model=StrikesOut)
+async def record_strikes(
+    session_id: str,
+    data: StrikesIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """
+    Save the student's tab-switch strike count. The client sends its own count;
+    the server keeps the highest value seen (max 3), so retries are safe and a
+    refresh or a new device can never reset it.
+    """
+    attempt = await get_attempt(db, session_id, user.id)
+    if not attempt:
+        raise HTTPException(status_code=404, detail="No attempt for this test")
+    if attempt.status == AttemptStatus.in_progress:
+        attempt.tab_switches = min(3, max(attempt.tab_switches or 0, data.count))
+        await db.flush()
+    return StrikesOut(tab_switches=attempt.tab_switches or 0)
 
 
 LATE_GRACE = timedelta(seconds=90)   # network / clock slack for the client's own deadline submit

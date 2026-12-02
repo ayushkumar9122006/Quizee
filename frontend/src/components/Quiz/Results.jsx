@@ -9,6 +9,15 @@ import { downloadResponseSheetPdf } from '../../services/sessionService.js'
 
 const LABELS = ['A', 'B', 'C', 'D', 'E', 'F']
 
+
+/** "+4", "−1", "0" — never "−0" or "+0". */
+function signedMarks(v) {
+  const n = Math.round((Number(v) || 0) * 100) / 100
+  if (n > 0) return `+${n}`
+  if (n < 0) return `−${Math.abs(n)}`
+  return '0'
+}
+
 export default function Results({
   quiz = {},
   result = {},
@@ -141,7 +150,7 @@ export default function Results({
   }
 
   return (
-    <div style={{ maxWidth: 840, margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 840, margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
       <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
 
       {/* Top Header */}
@@ -150,7 +159,7 @@ export default function Results({
           <h2 style={{ fontSize: 24, fontWeight: 900, margin: '0 0 4px', color: '#111827' }}>Quiz Results & Analytics</h2>
           <p style={{ color: '#6b7280', fontSize: 13, margin: 0, fontWeight: 600 }}>{quiz.title || result.quizTitle || 'Quiz Result'}</p>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="page-actions" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {(result.id || result.attempt_id) && (
             <button
               className="btn-sec"
@@ -504,6 +513,8 @@ export default function Results({
                     const neg = Number(q.negative_marks ?? 0)
                     const marksAwarded = q.marks_awarded !== undefined ? q.marks_awarded : (q.marksAwarded !== undefined ? q.marksAwarded : (isRight ? pos : (isAttempted ? -neg : 0)))
                     const isPartial = !isRight && marksAwarded > 0
+                    // marks for a wrong answer: the awarded value, else the penalty (never shown as "−0")
+                    const wrongMarks = marksAwarded < 0 ? marksAwarded : -neg
 
                     return (
                       <div
@@ -536,7 +547,7 @@ export default function Results({
                                 ⏱️ {formatDuration(qTime)} spent
                               </span>
                               <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1', fontWeight: 700 }}>
-                                +{pos} / -{neg}
+                                +{pos} / {neg > 0 ? `−${neg}` : '0'}
                               </span>
                               {isMarked && (
                                 <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', fontWeight: 800 }}>
@@ -559,7 +570,7 @@ export default function Results({
                                 color: isRight ? '#065f46' : isPartial ? '#5b21b6' : isAttempted ? '#b91c1c' : '#64748b',
                                 border: `1px solid ${isRight ? '#a7f3d0' : isPartial ? '#c7d2fe' : isAttempted ? '#fecaca' : '#e2e8f0'}`
                               }}>
-                                {isRight ? `+${pos} marks` : isPartial ? `+${marksAwarded} marks (partial)` : isAttempted ? `${marksAwarded < 0 ? marksAwarded : `-${neg}`} marks` : '0 marks'}
+                                {isRight ? `+${pos} marks` : isPartial ? `+${marksAwarded} marks (partial)` : isAttempted ? `${signedMarks(wrongMarks)} marks` : '0 marks'}
                               </span>
                               <span style={{
                                 fontSize: 12,
@@ -625,7 +636,7 @@ export default function Results({
                                   {isRight && <span style={{ fontSize: 11, fontWeight: 800, background: '#d1fae5', color: '#065f46', padding: '2px 8px', borderRadius: 4 }}>CORRECT</span>}
                                 </div>
                                 <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>
-                                  Marks: <strong style={{ color: isRight ? '#059669' : (isAttempted ? '#dc2626' : '#64748b') }}>{marksAwarded > 0 ? `+${marksAwarded}` : marksAwarded} / {pos}</strong>
+                                  Marks: <strong style={{ color: isRight ? '#059669' : (isAttempted ? '#dc2626' : '#64748b') }}>{signedMarks(marksAwarded)} / {pos}</strong>
                                 </div>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14.5, borderTop: '1px dashed #cbd5e1', paddingTop: 10 }}>
@@ -734,7 +745,7 @@ export default function Results({
                                       <strong style={{ color: '#059669' }}>{corrLetters.join(', ')}</strong>
                                     </div>
                                     <div style={{ fontWeight: 800, color: isRight ? '#059669' : (isPartial ? '#5b21b6' : (isAttempted ? '#dc2626' : '#64748b')) }}>
-                                      {isRight ? `Full marks (+${pos})` : isPartial ? `Partial integer credit (+${marksAwarded} of ${pos})` : isAttempted ? `Incorrect (-${neg} mark penalty)` : '0 marks (Skipped)'}
+                                      {isRight ? `Full marks (+${pos})` : isPartial ? `Partial integer credit (+${marksAwarded} of ${pos})` : isAttempted ? (neg > 0 ? `Incorrect (−${neg} mark penalty)` : 'Incorrect (0 marks)') : '0 marks (Skipped)'}
                                     </div>
                                   </div>
                                 </div>
@@ -787,15 +798,9 @@ export default function Results({
                                   </strong>
                                 </div>
                                 <div style={{ fontWeight: 800, color: isRight ? '#059669' : (isAttempted ? '#dc2626' : '#64748b') }}>
-                                  {isRight ? `+${pos} marks` : (isAttempted ? `-${neg} marks` : '0 marks')}
+                                  {isRight ? `+${pos} marks` : (isAttempted ? `${signedMarks(wrongMarks)} marks` : '0 marks')}
                                 </div>
                               </div>
-                            </div>
-                          )}
-
-                          {!isAttempted && (
-                            <div style={{ marginTop: 8, fontSize: 12, color: '#64748b', fontWeight: 600, fontStyle: 'italic' }}>
-                              — You did not submit an answer for this question.
                             </div>
                           )}
 

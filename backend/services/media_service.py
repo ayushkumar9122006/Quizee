@@ -135,3 +135,79 @@ async def move_quiz_images_to_cloudinary(quiz_id: str) -> int:
     except Exception as e:   # never let a background job crash the server
         print(f"[media] Background image move failed for quiz {quiz_id[:8]}: {e}")
         return 0
+
+
+# ── Deleting a quiz's images ──────────────────────────────────────────────────
+
+_QUESTION_IMAGE_ATTRS = ("question_image", "diagram", "explanation_image")
+
+
+def quiz_image_urls(quiz) -> set[str]:
+    """All Cloudinary image URLs used by a quiz's questions and options."""
+    urls = set()
+    for q in quiz.questions or []:
+        for attr in _QUESTION_IMAGE_ATTRS:
+            v = getattr(q, attr, None)
+            if isinstance(v, str) and "res.cloudinary.com/" in v:
+                urls.add(v)
+        for o in getattr(q, "options", None) or []:
+            v = getattr(o, "image", None)
+            if isinstance(v, str) and "res.cloudinary.com/" in v:
+                urls.add(v)
+    return urls
+
+
+def public_id_from_url(url: str) -> Optional[str]:
+    """
+    https://res.cloudinary.com/<cloud>/image/upload/f_auto,q_auto/v123/quizee/abc.png → "quizee/abc"
+    Returns None for URLs that aren't plain image uploads on our cloud.
+    """
+    creds = _credentials()
+    try:
+        p = urlparse(url)
+    except Exception:
+        return None
+    parts = [x for x in p.path.split("/") if x]
+    if len(parts) < 4 or parts[1:3] != ["image", "upload"]:
+        return None
+    if creds and parts[0] != creds[0]:
+        return None
+    rest = parts[3:]
+    # drop transformation segments ("f_auto,q_auto", "w_400") and the version ("v1712345")
+    while rest and ("," in rest[0] or (len(rest[0]) > 2 and rest[0][1] == "_" and rest[0][0].isalpha())):
+        rest = rest[1:]
+    if rest and rest[0].startswith("v") and rest[0][1:].isdigit():
+        rest = rest[1:]
+    if not rest:
+        return None
+    last = rest[-1].rsplit(".", 1)[0]
+    return "/".join(rest[:-1] + [last])
+
+
+async def delete_images(urls) -> int:
+    """
+    Background job after a quiz is deleted: remove its images from Cloudinary.
+    Uses the Admin API (100 per call). Failures are only logged.
+    """
+    creds = _credentials()
+    if not creds:
+        return 0
+    cloud, key, secret = creds
+    ids = sorted({pid for pid in (public_id_from_url(u) for u in urls) if pid})
+    if not ids:
+        return 0
+    deleted = 0
+    try:
+        async with httpx.AsyncClient(timeout=30, auth=(key, secret)) as client:
+            for i in range(0, len(ids), 100):
+                chunk = ids[i:i + 100]
+                r = await client.delete(
+                    f"https://api.cloudinary.com/v1_1/{cloud}/resources/image/upload",
+                    params=[("public_ids[]", pid) for pid in chunk],
+                )
+                r.raise_for_status()
+                deleted += sum(1 for v in (r.json().get("deleted") or {}).values() if v == "deleted")
+        print(f"[media] Deleted {deleted} of {len(ids)} Cloudinary image(s)")
+    except Exception as e:
+        print(f"[media] Cloudinary delete failed: {e}")
+    return deleted

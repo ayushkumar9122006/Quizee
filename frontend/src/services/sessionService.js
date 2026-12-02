@@ -50,3 +50,9 @@ export async function downloadResponseSheetPdf(attemptId, quizTitle = 'quiz') {
     }
   }, 100)
 }
+
+/** Save the tab-switch strike count; the server keeps the highest value (max 3). */
+export async function saveStrikes(sessionId, count) {
+  const { data } = await api.put(`/sessions/${sessionId}/strikes`, { count }, { timeout: 15000 })
+  return data
+}

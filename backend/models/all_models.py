@@ -277,6 +277,7 @@ class Attempt(Base):
     submitted_at   : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
     time_taken_sec : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)
     rank           : Mapped[int|None]      = mapped_column(Integer, nullable=True)  # computed after all submit
+    tab_switches   : Mapped[int]           = mapped_column(Integer, default=0, server_default="0", nullable=False)  # strikes (max 3)
 
     # relationships
     session  : Mapped["QuizSession"]  = relationship("QuizSession", back_populates="attempts")

@@ -321,3 +321,9 @@ export async function updateQuizAvailability(quizId, startOrObj, maybeEnd) {
 
 
 
+
+/** What deleting a test will erase: { title, questions, attempts, students, images } */
+export async function getDeleteInfo(quizId) {
+  const { data } = await api.get(`/quizzes/${quizId}/delete-info`)
+  return data
+}

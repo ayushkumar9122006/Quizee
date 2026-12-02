@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional, List
 from models.all_models import SessionStatus, AttemptStatus
@@ -135,6 +135,16 @@ class StartQuizResponse(BaseModel):
     effective_deadline: Optional[datetime] = None
     # answers autosaved to the server (lets a student resume on another device)
     saved_answers: List[SavedAnswerOut] = []
+    # tab-switch strikes already recorded on the server for this attempt
+    tab_switches: int = 0
+
+
+class StrikesIn(BaseModel):
+    count: int = Field(ge=0, le=3)
+
+
+class StrikesOut(BaseModel):
+    tab_switches: int
 
 
 class AutosaveOut(BaseModel):

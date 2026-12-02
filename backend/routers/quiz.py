@@ -264,18 +264,67 @@ async def start_quiz_attempt(
         started_at=attempt.started_at,
         resumed=resumed,
         effective_deadline=effective_deadline,
+        tab_switches=attempt.tab_switches or 0,
     )
+
+
+@router.get("/{quiz_id}/delete-info")
+async def delete_info(
+    quiz_id: str,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(require_admin),
+):
+    """What deleting this test will erase (shown in the admin's confirmation box)."""
+    from sqlalchemy import func
+    from services.media_service import quiz_image_urls
+    quiz = await get_quiz(db, quiz_id)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    row = (await db.execute(
+        select(func.count(Attempt.id), func.count(func.distinct(Attempt.student_id)))
+        .join(QuizSession, Attempt.session_id == QuizSession.id)
+        .where(QuizSession.quiz_id == quiz_id)
+    )).one()
+    return {
+        "title": quiz.title,
+        "questions": len(quiz.questions or []),
+        "attempts": row[0],
+        "students": row[1],
+        "images": len(quiz_image_urls(quiz)),
+    }
 
 
 @router.delete("/{quiz_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(
     quiz_id: str,
+    background: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     admin: User = Depends(require_admin),
 ):
+    from services.media_service import quiz_image_urls, delete_images
+    from models.all_models import Question, Option
+    quiz = await get_quiz(db, quiz_id)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    urls = quiz_image_urls(quiz)
+    if urls:
+        # keep any image another test still uses (e.g. a copied question)
+        url_list = list(urls)
+        cols = (Question.question_image, Question.diagram, Question.explanation_image)
+        for col in cols:
+            used = (await db.execute(select(col).where(Question.quiz_id != quiz_id, col.in_(url_list)))).scalars().all()
+            urls.difference_update(used)
+        used = (await db.execute(
+            select(Option.image).join(Question, Option.question_id == Question.id)
+            .where(Question.quiz_id != quiz_id, Option.image.in_(url_list))
+        )).scalars().all()
+        urls.difference_update(used)
     deleted = await delete_quiz(db, quiz_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    if urls:
+        await db.commit()   # images go only after the test is really gone
+        background.add_task(delete_images, list(urls))
 
 
 @router.get("/{quiz_id}/analytics")
@@ -412,6 +461,11 @@ async def import_analyze_pdf(
             detail="PDF size exceeds 50MB limit."
         )
 
+    from services.pdf_importer_service import pdf_text_check
+    problem = pdf_text_check(file_bytes)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
+
     try:
         response = await analyze_pdf(
             file_bytes=file_bytes,
@@ -421,12 +475,18 @@ async def import_analyze_pdf(
             default_section=default_section,
             default_subject=default_subject or None,
         )
-        return response
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to analyze PDF: {str(e)}"
         )
+    if response.total_questions == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No questions were found in this PDF. Questions should be numbered like \"Q1.\" or \"1.\". "
+                   "If this is a scanned copy, please upload the original digital PDF.",
+        )
+    return response
 
 
 @router.post("/{quiz_id}/import/confirm", response_model=QuizOut)

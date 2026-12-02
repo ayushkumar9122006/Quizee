@@ -50,10 +50,36 @@ function handleAuthFailure(error) {
   }
 }
 
+// ── Quiet retry for page loads on a bad connection ───────────────────────────
+// Only GET requests (never submit / autosave / anything that changes data),
+// at most 2 retries, when there was no response at all (network drop, timeout)
+// or the server was briefly unavailable (502/503/504 while it wakes up).
+const MAX_GET_RETRIES = 2
+function shouldRetry(err) {
+  const cfg = err.config
+  if (!cfg || (cfg.method || 'get').toLowerCase() !== 'get') return false
+  if (cfg.responseType === 'blob' && err.response) return false
+  if (axios.isCancel?.(err) || err.code === 'ERR_CANCELED') return false
+  if ((cfg._retryCount || 0) >= MAX_GET_RETRIES) return false
+  const st = err.response?.status
+  return !err.response || st === 502 || st === 503 || st === 504
+}
+
 api.interceptors.response.use(
   res => res,
   async err => {
     const original = err.config
+
+    if (shouldRetry(err)) {
+      original._retryCount = (original._retryCount || 0) + 1
+      // wait a little longer each time: ~0.8 s, then ~1.6 s (sooner if the connection comes back)
+      await new Promise(resolve => {
+        const t = setTimeout(done, 800 * original._retryCount)
+        function done() { clearTimeout(t); window.removeEventListener('online', done); resolve() }
+        window.addEventListener('online', done)
+      })
+      return api(original)
+    }
 
     // Only handle 401 that isn't already a retry or an auth endpoint
     if (

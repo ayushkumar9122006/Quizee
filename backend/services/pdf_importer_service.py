@@ -321,6 +321,37 @@ def detect_question_type(text: str, options: List[Dict], raw_answer: Optional[st
     return "single_correct"
 
 
+SCANNED_PDF_MESSAGE = (
+    "This looks like a scanned PDF (the pages are pictures, with no text to read). "
+    "Please upload the original digital PDF."
+)
+
+
+def pdf_text_check(file_bytes: bytes) -> Optional[str]:
+    """
+    Quick check before parsing. Returns an error message for PDFs we can't read
+    (broken / password-protected / scanned), or None when the PDF has real text.
+    A page counts as "text" when it has at least 40 non-space characters.
+    """
+    try:
+        doc = pymupdf.open(stream=file_bytes, filetype="pdf")
+    except Exception:
+        return "This file could not be opened as a PDF. Please check the file and try again."
+    if doc.needs_pass:
+        return "This PDF is password-protected. Please upload a copy without a password."
+    pages = len(doc)
+    if pages == 0:
+        return "This PDF has no pages."
+    text_pages = 0
+    for page in doc:
+        if len("".join(page.get_text("text").split())) >= 40:
+            text_pages += 1
+    # most pages are pictures → scanned / photographed paper
+    if text_pages == 0 or text_pages < pages * 0.3:
+        return SCANNED_PDF_MESSAGE
+    return None
+
+
 async def analyze_pdf(
     file_bytes: bytes,
     filename: str = "questions.pdf",

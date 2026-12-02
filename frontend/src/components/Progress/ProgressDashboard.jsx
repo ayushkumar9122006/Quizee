@@ -204,7 +204,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
   const you = adminView ? 'this student' : 'you'
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 1000, margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
         {onBack && <button className="btn-ghost" onClick={onBack}>← Back</button>}
         <div style={{ flex: 1, minWidth: 220 }}>
