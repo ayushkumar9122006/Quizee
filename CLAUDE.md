@@ -64,8 +64,8 @@ list is paged (50) with server search. Bench (2,000 students × 10 tests, local 
 badges 17 s → 0.6 s, most improved 229 s → 0.5 s, report 1.5 s → 0.06 s, batch ~1.3 s then cached 2 min.
 `test_progress_stats.py` checks the saved numbers equal the old raw-answer numbers. Next: 2.3 load test (owner).
 Phase 4 pages written (about/contact/pricing/refund/disclaimer + new terms/privacy in frontend/public; generated from
-one template). Name "Ayush Kumar" filled; [[EMAIL]] [[PHONE]] [[ADDRESS]] [[CITY_STATE]] still placeholders: owner sends
-them, unsent ones are removed; do not merge to main while `grep -l '\[\[' frontend/public/*.html` finds any.
+one template). Name "Ayush Kumar" and support email filled (Dec 2026); phone / address / city left out at the
+owner's choice (add them to contact.html / about.html if Razorpay asks).
 Phase 5 code done (services/billing_service.py, routers/billing.py, migration 0016, test_billing.py): trial starts on the
 first check after payments are switched on; start-attempt returns 402 for NEW tests without access (resume always allowed);
 verify checks the HMAC signature; webhook + verify add days once per order; admin "Subscribers" screen + free days;
