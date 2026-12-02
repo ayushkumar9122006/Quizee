@@ -12,6 +12,7 @@ import QuestionReviewScreen from './BulkImport/QuestionReviewScreen.jsx'
 import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
+import DeleteQuizModal from './DeleteQuizModal.jsx'
 import { formatMinutes } from '../../services/utils.js'
 
 function formatIST(dateStr) {
@@ -65,6 +66,7 @@ export default function AdminDashboard({ onLogout }) {
   const [saving, setSaving] = useState(false)
   const [saveErr, setSaveErr] = useState(null)
   const [analyticsQuiz, setAnalyticsQuiz] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [taggingQuizId, setTaggingQuizId] = useState(null)
   const [uploadingPdfQuizId, setUploadingPdfQuizId] = useState(null)
   const [showBulkModal, setShowBulkModal] = useState(false)
@@ -642,12 +644,19 @@ export default function AdminDashboard({ onLogout }) {
                 >
                   {quiz.status === 'published' ? 'Unpublish' : 'Publish'}
                 </button>
-                <button className="btn-danger" onClick={() => remove(quiz.id)}>Delete</button>
+                <button className="btn-danger" onClick={() => setDeleteTarget(quiz)}>Delete</button>
               </div>
             </div>
           )
         })}
       </div>
+      {deleteTarget && (
+        <DeleteQuizModal
+          quiz={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={async () => { await remove(deleteTarget.id); setDeleteTarget(null) }}
+        />
+      )}
     </div>
   )
 }
