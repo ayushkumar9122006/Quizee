@@ -9,6 +9,7 @@ import NoticeBoard from '../components/Notice/NoticeBoard.jsx'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
 import { submitAttempt, autosaveAttempt, saveStrikes, getLeaderboard, getMyAttempts } from '../services/sessionService.js'
 import { lockDetectionState, requestLockDetection } from '../services/screenGuard.js'
+import { SubscribeButton } from '../components/Billing/AccessBanner.jsx'
 import { buildAnswerPayload } from '../services/answerPayload.js'
 import { startQuizAttempt, getQuiz, fromApiFormat } from '../services/quizService.js'
 import MyProgress from '../components/Progress/MyProgress.jsx'
@@ -53,6 +54,7 @@ export default function StudentPage({
   const [instructionTarget, setInstructionTarget] = useState(null)
   const [startingAttempt, setStartingAttempt] = useState(false)
   const [startError, setStartError] = useState(null)
+  const [needsPass, setNeedsPass] = useState(false)   // 402: trial / pass ended
   // Chrome on Android / desktop can tell a locked screen apart from switching apps (one-time permission)
   const [lockPerm, setLockPerm] = useState('unsupported')
   useEffect(() => {
@@ -217,6 +219,7 @@ export default function StudentPage({
     } catch (err) {
       console.error('Failed to start attempt:', err)
       exitFullscreen()
+      setNeedsPass(err?.response?.status === 402)
       setStartError(err?.response?.data?.detail || 'Failed to start quiz attempt. Please check availability window.')
       // Test already finished/closed on the server → forget the stale local copy
       if ([400, 403, 404].includes(err?.response?.status)) clearAttempt(user?.id, target.id)
@@ -471,6 +474,11 @@ export default function StudentPage({
         {startError && (
           <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10, fontSize: 13, color: '#dc2626', marginBottom: 16 }}>
             ⚠ {startError}
+            {needsPass && (
+              <div style={{ marginTop: 10 }}>
+                <SubscribeButton status={null} onDone={() => { setNeedsPass(false); setStartError(null) }} />
+              </div>
+            )}
           </div>
         )}
 

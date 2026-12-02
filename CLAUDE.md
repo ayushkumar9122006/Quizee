@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0015), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0016), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -33,6 +33,9 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Google OAuth: authorized JavaScript origins must include every frontend URL students use.
 - Backend env var names (values only in Render): DATABASE_URL, SECRET_KEY, FRONTEND_URL, ENVIRONMENT, GOOGLE_CLIENT_ID,
   BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), plus the defaults in render.yaml.
+- Payments (Phase 5, off until set): PAYMENTS_ENABLED=true, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET;
+  optional PASS_PRICE_PAISE (10000), PASS_DAYS (30), TRIAL_DAYS (10). Razorpay webhook URL: <backend>/billing/webhook
+  (events payment.captured, order.paid, payment.failed).
 
 ## Local development
 - Postgres 16 locally, then: `cd backend && python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
@@ -58,6 +61,13 @@ submit, rebuilt on demand and by a startup backfill; invalidate_quiz() on key/ch
 list is paged (50) with server search. Bench (2,000 students × 10 tests, local Postgres): My Progress 18 s → 0.5 s,
 badges 17 s → 0.6 s, most improved 229 s → 0.5 s, report 1.5 s → 0.06 s, batch ~1.3 s then cached 2 min.
 `test_progress_stats.py` checks the saved numbers equal the old raw-answer numbers. Next: 2.3 load test (owner).
+Phase 4 pages written (about/contact/pricing/refund/disclaimer + new terms/privacy in frontend/public; generated from
+one template). Name "Ayush Kumar" filled; [[EMAIL]] [[PHONE]] [[ADDRESS]] [[CITY_STATE]] still placeholders: owner sends
+them, unsent ones are removed; do not merge to main while `grep -l '\[\[' frontend/public/*.html` finds any.
+Phase 5 code done (services/billing_service.py, routers/billing.py, migration 0016, test_billing.py): trial starts on the
+first check after payments are switched on; start-attempt returns 402 for NEW tests without access (resume always allowed);
+verify checks the HMAC signature; webhook + verify add days once per order; admin "Subscribers" screen + free days;
+"2 days left" email once; receipt email. Not tested with real Razorpay keys yet (needs KYC, 5.1).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";

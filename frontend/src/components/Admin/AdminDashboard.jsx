@@ -11,6 +11,7 @@ import PdfUploadModal from './BulkImport/PdfUploadModal.jsx'
 import QuestionReviewScreen from './BulkImport/QuestionReviewScreen.jsx'
 import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
+import Subscribers from './Subscribers.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
 import { formatMinutes } from '../../services/utils.js'
@@ -326,6 +327,10 @@ export default function AdminDashboard({ onLogout }) {
     <AdminNoticeManager onBack={() => setScreen('dash')} />
   )
 
+  if (screen === 'subscribers') return (
+    <Subscribers onBack={() => setScreen('dash')} />
+  )
+
   if (screen === 'batch') return (
     <BatchInsights onBack={() => setScreen('dash')} />
   )
@@ -464,6 +469,13 @@ export default function AdminDashboard({ onLogout }) {
             onClick={() => setScreen('batch')}
           >
             👥 Students & Progress
+          </button>
+          <button
+            className="btn-sec"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            onClick={() => setScreen('subscribers')}
+          >
+            💳 Subscribers
           </button>
           <button
             className="btn-sec"

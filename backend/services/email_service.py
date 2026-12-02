@@ -317,3 +317,39 @@ If you did not request this, you can safely ignore this email.
     print(f"Expires in: {expire_min} minutes")
     print(f"{'='*70}\n")
     return True
+
+
+async def send_email(to_email: str, name: str, subject: str, text_body: str, html_body: str) -> bool:
+    """Any other email (payment receipts, reminders): Brevo → Resend → SMTP; console print when none is set up locally."""
+    masked = _mask_email(to_email)
+    providers = []
+    if settings.brevo_api_key:
+        providers.append(lambda: _send_brevo_async(to_email, name, subject, text_body, html_body))
+    if settings.resend_api_key:
+        providers.append(lambda: _send_resend_async(to_email, subject, text_body, html_body))
+    if settings.smtp_host:
+        async def _smtp():
+            return await asyncio.to_thread(_send_smtp_sync, to_email, subject, text_body, html_body)
+        providers.append(_smtp)
+    for send in providers:
+        ok, _ = await send()
+        if ok:
+            return True
+    if providers or settings.is_production:
+        print(f"[EMAIL SERVICE] Could not send '{subject}' to {masked}")
+        return False
+    print(f"[EMAIL SERVICE - DEV] To: {to_email} | {subject}\n{text_body}")
+    return True
+
+
+def simple_email_html(title: str, lines: list[str]) -> str:
+    """Plain branded HTML for short notices (escaped text lines)."""
+    import html as _h
+    body = "".join(f'<p style="color:#334155;font-size:14px;line-height:1.6;margin:0 0 12px">{_h.escape(l)}</p>' for l in lines)
+    return (
+        '<!DOCTYPE html><html><body style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f8fafc;margin:0;padding:24px 10px">'
+        '<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;border:1px solid #e2e8f0;overflow:hidden">'
+        '<div style="background:linear-gradient(135deg,#6366f1,#8b5cf6);padding:22px 24px;text-align:center">'
+        f'<h1 style="color:#fff;margin:0;font-size:22px">QuiZee</h1><p style="color:#e0e7ff;margin:4px 0 0;font-size:13px">{_h.escape(title)}</p></div>'
+        f'<div style="padding:24px 26px">{body}</div></div></body></html>'
+    )

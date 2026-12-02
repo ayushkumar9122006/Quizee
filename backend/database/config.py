@@ -71,6 +71,18 @@ class Settings(BaseSettings):
     cloudinary_api_secret: str = os.getenv("CLOUDINARY_API_SECRET", "")
     cloudinary_folder: str = os.getenv("CLOUDINARY_FOLDER", "quizforge")
     environment: str = os.getenv("ENVIRONMENT", os.getenv("APP_ENV", "development"))
+    # Payments (Razorpay). Off until PAYMENTS_ENABLED=true AND keys are set: nobody is locked out before that.
+    payments_enabled_flag: bool = os.getenv("PAYMENTS_ENABLED", "false").lower() in ("true", "1", "yes")
+    razorpay_key_id: str = os.getenv("RAZORPAY_KEY_ID", "")
+    razorpay_key_secret: str = os.getenv("RAZORPAY_KEY_SECRET", "")
+    razorpay_webhook_secret: str = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+    pass_price_paise: int = int(os.getenv("PASS_PRICE_PAISE", "10000"))   # ₹100
+    pass_days: int = int(os.getenv("PASS_DAYS", "30"))
+    trial_days: int = int(os.getenv("TRIAL_DAYS", "10"))
+
+    @property
+    def payments_enabled(self) -> bool:
+        return self.payments_enabled_flag and bool(self.razorpay_key_id and self.razorpay_key_secret)
 
     @property
     def is_production(self) -> bool:

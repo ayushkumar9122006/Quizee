@@ -3,6 +3,7 @@ import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { resumableSeconds } from '../../services/attemptStorage.js'
 import InstallAppButton from '../Common/InstallAppButton.jsx'
+import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 
 function formatIST(dateStr) {
@@ -40,6 +41,7 @@ export default function StudentHome({
   const { quizzes, loading, error, reload } = usePublishedQuizzes()
   const [streak] = useStreak(Boolean(onNotebook))
   const [showCompleted, setShowCompleted] = useState(false)
+  const [billing, , setBilling] = useBilling()
 
   // Map of completed quiz IDs
   const completedMap = {}
@@ -342,6 +344,8 @@ export default function StudentHome({
           <p style={{ color: '#9ca3af', fontSize: 14 }}>Your instructor has not scheduled any quizzes at this time.</p>
         </div>
       )}
+
+      <AccessBanner status={billing} onChange={setBilling} />
 
       {/* Resume banner: an unfinished test always comes first */}
       {resumable.length > 0 && (

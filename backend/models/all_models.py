@@ -67,6 +67,8 @@ class User(Base):
     avatar_url  : Mapped[str|None] = mapped_column(String(500), nullable=True)
     target_marks: Mapped[float|None] = mapped_column(Float, nullable=True)  # student's JEE goal, out of 300
     daily_goal  : Mapped[int]   = mapped_column(Integer, default=10, server_default="10", nullable=False)  # questions to revise per day (streak)
+    access_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # trial / paid access ends (UTC); set on first check
+    reminder_sent_for: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # access_until the "2 days left" email was sent for
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -526,3 +528,26 @@ class QuizStats(Base):
     attempts    : Mapped[int]      = mapped_column(Integer, nullable=False, default=0)
     data        : Mapped[str]      = mapped_column(Text, nullable=False, default="{}")
     computed_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+# ── Payments (Razorpay 30-day passes) ─────────────────────────────────────────
+
+class Payment(Base):
+    """
+    One Razorpay order (and its payment), or a free-days grant by the admin
+    (status "granted", amount 0). Access is extended only once per row.
+    """
+    __tablename__ = "payments"
+
+    id                  : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id             : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    razorpay_order_id   : Mapped[str|None]      = mapped_column(String(64), nullable=True, unique=True)
+    razorpay_payment_id : Mapped[str|None]      = mapped_column(String(64), nullable=True, unique=True)
+    amount_paise        : Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
+    currency            : Mapped[str]           = mapped_column(String(8), nullable=False, default="INR")
+    days                : Mapped[int]           = mapped_column(Integer, nullable=False, default=30)
+    status              : Mapped[str]           = mapped_column(String(20), nullable=False, default="created")  # created | paid | failed | granted
+    note                : Mapped[str|None]      = mapped_column(String(255), nullable=True)
+    access_until        : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)   # access end after this payment
+    created_at          : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    paid_at             : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)

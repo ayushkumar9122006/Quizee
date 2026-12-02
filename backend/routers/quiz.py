@@ -2,7 +2,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, 
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from database.config import get_db
+from database.config import get_db, settings
 from schemas.quiz import (
     QuizCreate, QuizUpdate, QuizOut, QuizStudentOut, QuizSummaryOut,
     QuizAvailabilityUpdate,
@@ -210,6 +210,14 @@ async def start_quiz_attempt(
     )
     attempt = attempt_res.scalar_one_or_none()
     resumed = False
+    if not attempt and user.role != UserRole.admin:
+        # Trial / pass check only for NEW tests: a test already started is never blocked
+        from services.billing_service import has_access
+        if not await has_access(db, user):
+            raise HTTPException(
+                status_code=402,
+                detail=f"Your free trial or pass has ended. Subscribe for ₹{settings.pass_price_paise // 100} to continue writing tests.",
+            )
     if attempt:
         resumed = True
     else:
