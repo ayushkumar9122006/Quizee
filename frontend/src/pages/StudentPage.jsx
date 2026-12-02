@@ -7,7 +7,8 @@ import AnalyticsDashboard from '../components/Admin/Analytics/AnalyticsDashboard
 import CelebrationOverlay from '../components/Quiz/CelebrationOverlay.jsx'
 import NoticeBoard from '../components/Notice/NoticeBoard.jsx'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
-import { submitAttempt, autosaveAttempt, getLeaderboard, getMyAttempts } from '../services/sessionService.js'
+import { submitAttempt, autosaveAttempt, saveStrikes, getLeaderboard, getMyAttempts } from '../services/sessionService.js'
+import { lockDetectionState, requestLockDetection } from '../services/screenGuard.js'
 import { buildAnswerPayload } from '../services/answerPayload.js'
 import { startQuizAttempt, getQuiz, fromApiFormat } from '../services/quizService.js'
 import MyProgress from '../components/Progress/MyProgress.jsx'
@@ -51,6 +52,11 @@ export default function StudentPage({
   const [instructionTarget, setInstructionTarget] = useState(null)
   const [startingAttempt, setStartingAttempt] = useState(false)
   const [startError, setStartError] = useState(null)
+  // Chrome on Android / desktop can tell a locked screen apart from switching apps (one-time permission)
+  const [lockPerm, setLockPerm] = useState('unsupported')
+  useEffect(() => {
+    if (instructionTarget) lockDetectionState().then(setLockPerm)
+  }, [instructionTarget])
 
   // Celebration overlay state
   const [celebrationResult, setCelebrationResult] = useState(null)
@@ -198,6 +204,7 @@ export default function StudentPage({
         ...target,
         ...full,
         savedAnswers: resp.saved_answers || [],
+        savedTabSwitches: resp.tab_switches || 0,
         effectiveDurationSec: resp.duration_sec,
         effectiveDeadline: resp.effective_deadline,
         timePerQ: Math.max(1, Math.round(resp.duration_sec / (full.questions?.length || 1))),
@@ -224,6 +231,12 @@ export default function StudentPage({
     const payload = buildAnswerPayload(activeQuiz.questions || [], answers, marked, questionTimes)
     return autosaveAttempt(session.id, payload, totalTimeSpent)
   }, [activeQuiz, session])
+
+  // Strike count → server (keeps the highest value, so refresh / new device can't reset it)
+  const handleStrike = useCallback(async (count) => {
+    if (!session) return null
+    return saveStrikes(session.id, count)
+  }, [session])
 
   // Submit attempt from QuizAttempt component
   const handleSubmit = async (answers, auto, marked = new Set(), questionTimes = {}, totalTimeSpent = 0) => {
@@ -413,7 +426,7 @@ export default function StudentPage({
           <div style={{ fontWeight: 800, color: '#0f172a', marginBottom: 8, fontSize: 14 }}>Rules & Guidelines:</div>
           <ul style={{ margin: 0, paddingLeft: 18 }}>
             <li><strong>Timer starts immediately</strong> upon clicking "Start Test Now".</li>
-            <li><strong>Fullscreen:</strong> the test opens in fullscreen. Leaving fullscreen or switching tabs counts as a strike; <strong>3 strikes auto-submit</strong>.</li>
+            <li><strong>Fullscreen:</strong> the test opens in fullscreen and the screen stays on. Leaving fullscreen or switching to another app or tab for more than 2 seconds counts as a strike; <strong>3 strikes auto-submit</strong>. Locking the phone screen is not a strike{lockPerm === 'granted' ? '' : ' (on iPhone, avoid locking the screen)'}.</li>
             <li><strong>Autosave:</strong> answers are saved on this device instantly and to the server every 30 seconds. If your connection drops, keep going.</li>
             <li><strong>Clear Response:</strong> Use the "Clear Response" button anytime to deselect an answer without affecting your "Mark for Review" status.</li>
             <li><strong>Mark for Review:</strong> You can mark questions for later review and return to them using the question palette.</li>
@@ -437,6 +450,22 @@ export default function StudentPage({
             </div>
           )}
         </div>
+
+        {lockPerm === 'prompt' && (
+          <div style={{ padding: '10px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: 12.5, color: '#166534', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, minWidth: 200 }}>
+              <strong>Recommended:</strong> allow QuiZee to notice when your screen is locked, so locking your phone is never counted as a tab switch.
+            </span>
+            <button
+              type="button"
+              className="btn-sec"
+              style={{ fontSize: 12, padding: '6px 12px', whiteSpace: 'nowrap' }}
+              onClick={() => requestLockDetection().then(r => setLockPerm(r === 'granted' ? 'granted' : 'denied'))}
+            >
+              Allow
+            </button>
+          </div>
+        )}
 
         {startError && (
           <div style={{ padding: '10px 14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: 10, fontSize: 13, color: '#dc2626', marginBottom: 16 }}>
@@ -523,7 +552,7 @@ export default function StudentPage({
 
   if (screen === 'quiz' && activeQuiz) return (
     <>
-      <QuizAttempt quiz={activeQuiz} userName={user?.name} userId={user?.id} onSubmit={handleSubmit} onAutosave={handleAutosave} />
+      <QuizAttempt quiz={activeQuiz} userName={user?.name} userId={user?.id} onSubmit={handleSubmit} onAutosave={handleAutosave} onStrike={handleStrike} />
       {celebrationResult && (
         <CelebrationOverlay result={celebrationResult} onDone={handleFinishCelebration} />
       )}

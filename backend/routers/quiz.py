@@ -264,6 +264,7 @@ async def start_quiz_attempt(
         started_at=attempt.started_at,
         resumed=resumed,
         effective_deadline=effective_deadline,
+        tab_switches=attempt.tab_switches or 0,
     )
 
 

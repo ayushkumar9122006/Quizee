@@ -6,10 +6,14 @@ import { formatTime } from '../../services/utils.js'
 import { attemptKey, readAttempt, writeAttempt, clearAttempt } from '../../services/attemptStorage.js'
 import { restoreSavedAnswers } from '../../services/answerPayload.js'
 import { fullscreenSupported, isFullscreen, enterFullscreen, exitFullscreen } from '../../services/fullscreen.js'
+import { requestWakeLock, watchScreenLock } from '../../services/screenGuard.js'
+
+// Leaving the test for less than this is ignored (notifications, the OS taking focus)
+const AWAY_GRACE_MS = 2000
 
 const LABELS = ['A','B','C','D','E','F']
 
-export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null }) {
+export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null, onStrike = null }) {
   const questions = quiz.questions || []
   const perQ      = Math.max(1, Math.round(Number(quiz.timePerQ) || 300))
   const totalTime = Math.max(1, Math.round(quiz.effectiveDurationSec || (questions.length * perQ)))
@@ -71,11 +75,13 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const [numErrors,    setNumErrors]    = useState({})
 
   // ── Tab Switch / Strike Monitoring (3 violations max) ──
+  // Highest of this device's count and the server's count, so a refresh or a new device can't reset it
   const [tabSwitchCount, setTabSwitchCount] = useState(() => {
+    const server = Math.min(3, Math.max(0, Number(quiz.savedTabSwitches) || 0))
     try {
       const saved = localStorage.getItem(storageTabSwitchesKey)
-      return saved ? Math.min(3, Math.max(0, parseInt(saved, 10) || 0)) : 0
-    } catch { return 0 }
+      return Math.max(server, saved ? Math.min(3, Math.max(0, parseInt(saved, 10) || 0)) : 0)
+    } catch { return server }
   })
   const [tabWarningModal, setTabWarningModal] = useState(null)
 
@@ -93,7 +99,6 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const tabSwitchCountRef   = useRef(tabSwitchCount)
   const lastViolationTimeRef = useRef(0)
   const isMountedRef        = useRef(false)
-  const hasLeftRef          = useRef(false)
 
   useEffect(() => {
     answersRef.current = answers
@@ -109,6 +114,46 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       localStorage.setItem(storageTabSwitchesKey, String(tabSwitchCount))
     } catch {}
   }, [tabSwitchCount, storageTabSwitchesKey])
+
+  // Send the strike count to the server; retried with autosave / when back online if it fails
+  const strikesSyncedRef = useRef(Math.min(3, Math.max(0, Number(quiz.savedTabSwitches) || 0)))
+  const syncStrikes = useCallback(async () => {
+    if (!onStrike) return
+    const count = tabSwitchCountRef.current
+    if (count <= strikesSyncedRef.current) return
+    try {
+      await onStrike(count)
+      strikesSyncedRef.current = Math.max(strikesSyncedRef.current, count)
+    } catch {}
+  }, [onStrike])
+  useEffect(() => { if (tabSwitchCount > 0) syncStrikes() }, [tabSwitchCount, syncStrikes])
+
+  // ── Keep the screen on for the whole test (Screen Wake Lock), re-taken when the student comes back ──
+  const wakeLockRef = useRef(null)
+  const releaseWakeLock = useCallback(() => {
+    const l = wakeLockRef.current
+    wakeLockRef.current = null
+    if (l) l.release().catch(() => {})
+  }, [])
+  useEffect(() => {
+    let alive = true
+    const acquire = async () => {
+      if (submittedRef.current || wakeLockRef.current) return
+      const lock = await requestWakeLock()
+      if (!lock) return
+      if (!alive || submittedRef.current) { lock.release().catch(() => {}); return }
+      wakeLockRef.current = lock
+      lock.addEventListener('release', () => { if (wakeLockRef.current === lock) wakeLockRef.current = null })
+    }
+    acquire()
+    const onVis = () => { if (document.visibilityState === 'visible') acquire() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVis)
+      releaseWakeLock()
+    }
+  }, [releaseWakeLock])
 
   // Prevent false-positive tab switches during initial component mount/hydration
   useEffect(() => {
@@ -151,6 +196,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     savingRef.current = true
     dirtyRef.current = false
     setSaveState(s => ({ ...s, status: 'saving' }))
+    syncStrikes()
     try {
       await onAutosave(answersRef.current, markedRef.current, qTimesRef.current, totalSpentRef.current)
       setSaveState({ status: 'saved', at: new Date() })
@@ -161,7 +207,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     } finally {
       savingRef.current = false
     }
-  }, [onAutosave])
+  }, [onAutosave, syncStrikes])
   useEffect(() => {
     const t = setInterval(() => saveNow(false), 30000)
     const onHidden = () => { if (document.visibilityState === 'hidden') saveNow(false) }
@@ -224,6 +270,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         )
         // Mark as submitted and clean up storage only after confirmed success
         submittedRef.current = true
+        releaseWakeLock()
         clearAttempt(userId, quiz.id)
         exitFullscreen()
         try {
@@ -243,7 +290,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         setSubmitError(msg)
       }
     },
-    [onSubmit, storageDeadlineKey, storageAnswersKey, storageTabSwitchesKey]
+    [onSubmit, storageDeadlineKey, storageAnswersKey, storageTabSwitchesKey, releaseWakeLock]
   )
 
   // ── Centralized Tab-Switch Violation Handler ──
@@ -276,59 +323,74 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     }
   }, [doSubmit, storageTabSwitchesKey])
 
-  // ── Browser Visibility & Focus Monitoring ──
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        if (!hasLeftRef.current) {
-          hasLeftRef.current = true
-          handleTabViolation()
-        }
-      } else if (document.visibilityState === 'visible') {
-        hasLeftRef.current = false
-      }
-    }
-
-    const onWindowBlur = () => {
-      // Blur alone only counts if document actually became hidden
-      if (document.visibilityState === 'hidden') {
-        if (!hasLeftRef.current) {
-          hasLeftRef.current = true
-          handleTabViolation()
-        }
-      }
-    }
-
-    const onWindowFocus = () => {
-      hasLeftRef.current = false
-    }
-
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('blur', onWindowBlur)
-    window.addEventListener('focus', onWindowFocus)
-
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('blur', onWindowBlur)
-      window.removeEventListener('focus', onWindowFocus)
-    }
-  }, [handleTabViolation])
-
-  // ── Fullscreen test mode: leaving fullscreen counts as a strike (same 3-strike rule) ──
+  // ── Leaving the test (fair rule) ──
+  // A strike is counted only when the student is away for 2 s or more AND the
+  // screen was not simply locked / turned off. Leaving fullscreen on its own
+  // (Esc / back button) is also a strike, unless it happened because the page
+  // was hidden (that is the same "away" event, judged by the rule above).
+  const awayStartRef  = useRef(0)      // when the page was hidden (0 = visible)
+  const lastLockAtRef = useRef(0)      // last time the screen locked (Idle Detection)
+  const lastHiddenAtRef = useRef(0)
   const fsMode = fullscreenSupported()
   const [inFs, setInFs] = useState(() => isFullscreen())
   const wasFsRef = useRef(isFullscreen())
+
+  useEffect(() => {
+    let stop = () => {}
+    let alive = true
+    watchScreenLock(() => { lastLockAtRef.current = Date.now() }).then(fn => { if (alive) stop = fn; else fn() })
+    return () => { alive = false; stop() }
+  }, [])
+
+  useEffect(() => {
+    let judgeTimer = null
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        if (!awayStartRef.current) awayStartRef.current = Date.now()
+        lastHiddenAtRef.current = Date.now()
+        return
+      }
+      const start = awayStartRef.current
+      awayStartRef.current = 0
+      if (!start) return
+      const awayMs = Date.now() - start
+      if (awayMs < AWAY_GRACE_MS) return
+      // Wait a moment: the "screen locked" signal can arrive just after the page is shown again
+      clearTimeout(judgeTimer)
+      judgeTimer = setTimeout(() => {
+        const lockedWhileAway = lastLockAtRef.current >= start - 3000
+        if (!lockedWhileAway) handleTabViolation('tab')
+      }, 1200)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      clearTimeout(judgeTimer)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [handleTabViolation])
+
+  // ── Fullscreen test mode: leaving fullscreen while staying on the page counts as a strike ──
   useEffect(() => {
     if (!fsMode) return
+    let fsTimer = null
     const onChange = () => {
       const now = isFullscreen()
       setInFs(now)
-      if (!now && wasFsRef.current && !submittedRef.current && !isSubmittingRef.current) handleTabViolation('fullscreen')
+      if (!now && wasFsRef.current && !submittedRef.current && !isSubmittingRef.current) {
+        // Phones drop fullscreen when the screen locks or another app opens: judge that as "away", not here
+        clearTimeout(fsTimer)
+        fsTimer = setTimeout(() => {
+          const hiddenRecently = document.visibilityState === 'hidden' || Date.now() - lastHiddenAtRef.current < 4000
+          const lockedRecently = Date.now() - lastLockAtRef.current < 4000
+          if (!hiddenRecently && !lockedRecently && !isFullscreen()) handleTabViolation('fullscreen')
+        }, 1500)
+      }
       wasFsRef.current = now
     }
     document.addEventListener('fullscreenchange', onChange)
     document.addEventListener('webkitfullscreenchange', onChange)
     return () => {
+      clearTimeout(fsTimer)
       document.removeEventListener('fullscreenchange', onChange)
       document.removeEventListener('webkitfullscreenchange', onChange)
     }
@@ -508,62 +570,55 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       )}
       <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
 
-      {/* ── Sub-bar ── */}
+      {/* ── Top bar: row 1 = palette · timer · strikes · Submit (always visible); row 2 = answered · saved · time bar ── */}
       <div className="qa-subbar">
-        {/* Palette trigger */}
-        <button
-          onClick={() => setPalette(true)}
-          style={{ display:'flex',alignItems:'center',gap:7,padding:'6px 13px',borderRadius:9,border:'1.5px solid #d1d5db',background:'#fff',cursor:'pointer',fontSize:13,fontWeight:700,color:'#374151',flexShrink:0 }}
-          onMouseEnter={e => { e.currentTarget.style.borderColor='#6366f1'; e.currentTarget.style.color='#6366f1' }}
-          onMouseLeave={e => { e.currentTarget.style.borderColor='#d1d5db'; e.currentTarget.style.color='#374151' }}
-        >
-          <span style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:2,width:11 }}>
-            {[0,1,2,3].map(i => <div key={i} style={{ width:4,height:4,borderRadius:1,background:'currentColor',opacity:.7 }} />)}
-          </span>
-          Questions Palette
-        </button>
+        <div className="qa-bar-row">
+          <button type="button" className="qa-palette-btn" onClick={() => setPalette(true)} aria-label="Questions palette">
+            <span style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:2,width:11 }}>
+              {[0,1,2,3].map(i => <div key={i} style={{ width:4,height:4,borderRadius:1,background:'currentColor',opacity:.7 }} />)}
+            </span>
+            <span className="qa-hide-sm">Questions Palette</span>
+            <span className="qa-show-sm">Q{cur + 1}</span>
+          </button>
 
-        {/* Progress */}
-        <div style={{ flex:1, minWidth:0 }}>
-          <div style={{ display:'flex', justifyContent:'space-between', fontSize:11, color:'#9ca3af', marginBottom:3 }}>
-            <span>{done}/{questions.length} answered</span>
-            {onAutosave && (
-              <span
-                aria-live="polite"
-                title="Answers are saved on this device instantly and to the server every 30 seconds"
-                style={{ fontWeight: 700, color: saveState.status === 'offline' ? '#b45309' : saveState.status === 'closed' ? '#b91c1c' : '#059669' }}
-              >
-                {saveState.status === 'saving' && 'Saving…'}
-                {saveState.status === 'saved' && `✓ Saved ${saveState.at ? saveState.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}`}
-                {saveState.status === 'offline' && '⚠ Offline: answers saved on this device'}
-                {saveState.status === 'closed' && 'Time is over: submitting…'}
-                {saveState.status === 'idle' && '✓ Saved on this device'}
-              </span>
-            )}
+          <div className="qa-timer" title="Time left for the whole test">
+            <CircularTimer value={totLeft} max={totalTime} size={30} />
+            <span className="timer-display" style={{ color:totLeft<60?'#ef4444':totLeft<120?'#f59e0b':'#111827' }}>
+              {formatTime(totLeft)}
+            </span>
           </div>
-          <div style={{ height:4, background:'#f3f4f6', borderRadius:2 }}>
+
+          {tabSwitchCount > 0 && (
+            <div className="qa-strikes" title="Times you left the test (3 = auto-submit)" style={{ background:tabSwitchCount>=2?'#fee2e2':'#fef3c7',color:tabSwitchCount>=2?'#991b1b':'#92400e',border:`1px solid ${tabSwitchCount>=2?'#fca5a5':'#fde68a'}` }}>
+              ⚠ {tabSwitchCount}/3
+            </div>
+          )}
+
+          <button className="btn-danger qa-submit-btn" onClick={() => setConfirm(true)} disabled={isSubmitting}>
+            {isSubmitting ? 'Submitting…' : 'Submit'}
+          </button>
+        </div>
+
+        <div className="qa-bar-row2">
+          <span>{done}/{questions.length} answered</span>
+          {onAutosave && (
+            <span
+              aria-live="polite"
+              title="Answers are saved on this device instantly and to the server every 30 seconds"
+              className="qa-save"
+              style={{ color: saveState.status === 'offline' ? '#b45309' : saveState.status === 'closed' ? '#b91c1c' : '#059669' }}
+            >
+              {saveState.status === 'saving' && 'Saving…'}
+              {saveState.status === 'saved' && `✓ Saved ${saveState.at ? saveState.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}`}
+              {saveState.status === 'offline' && '⚠ Offline · saved on device'}
+              {saveState.status === 'closed' && 'Time is over: submitting…'}
+              {saveState.status === 'idle' && '✓ Saved on device'}
+            </span>
+          )}
+          <div className="qa-timebar">
             <div className="pbar-fill" style={{ height:'100%', width:`${totPct}%`, background:totLeft<60?'#ef4444':'linear-gradient(90deg,#6366f1,#8b5cf6)', borderRadius:2 }} />
           </div>
         </div>
-
-        {/* Bold total timer */}
-        <div style={{ display:'flex', alignItems:'center', gap:6, flexShrink:0 }}>
-          <CircularTimer value={totLeft} max={totalTime} size={36} />
-          <span className="timer-display" style={{ color:totLeft<60?'#ef4444':totLeft<120?'#f59e0b':'#111827' }}>
-            {formatTime(totLeft)}
-          </span>
-        </div>
-
-        {tabSwitchCount > 0 && (
-          <div style={{ display:'flex',alignItems:'center',gap:5,padding:'4px 10px',borderRadius:8,background:tabSwitchCount>=2?'#fee2e2':'#fef3c7',color:tabSwitchCount>=2?'#991b1b':'#92400e',fontSize:11,fontWeight:800,flexShrink:0,border:`1px solid ${tabSwitchCount>=2?'#fca5a5':'#fde68a'}` }}>
-            <span>⚠️</span>
-            <span title="Tab switches and leaving fullscreen">Strikes: {tabSwitchCount}/3</span>
-          </div>
-        )}
-
-        <button className="btn-danger" style={{ padding:'7px 15px', flexShrink:0 }} onClick={() => setConfirm(true)}>
-          Submit Test
-        </button>
       </div>
 
       {/* ── Section Navigation Bar (ISSUE 2) ── */}
@@ -577,11 +632,14 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
             alignItems: 'center',
             gap: 8,
             overflowX: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            scrollbarWidth: 'none',
             flexShrink: 0,
             zIndex: 40,
           }}
+          className="qa-sections"
         >
-          <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.05em', whiteSpace: 'nowrap', marginRight: 4 }}>
+          <span className="qa-hide-sm" style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.05em', whiteSpace: 'nowrap', marginRight: 4 }}>
             Sections:
           </span>
           {sectionsList.map((sec) => {
@@ -604,6 +662,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                   fontSize: 12,
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
+                  flexShrink: 0,
                   transition: 'all .14s ease',
                   boxShadow: isActive ? '0 2px 8px rgba(99, 102, 241, 0.15)' : 'none',
                 }}
@@ -661,10 +720,10 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
             <div style={{ flex:1, minWidth:60, height:3, background:'#f3f4f6', borderRadius:2, overflow:'hidden' }}>
               <div className="pbar-fill" style={{ height:'100%', width:`${qPct}%`, background:qPct<25?'#ef4444':qPct<50?'#f59e0b':'#6366f1', borderRadius:2 }} />
             </div>
-            <div style={{ position:'relative', flexShrink:0 }} title={`Remaining question time: ${Math.round(qTime)}s (${(qTime / 60).toFixed(2)}m)`}>
-              <CircularTimer value={Math.round(qTime)} max={perQ} size={36} />
-              <div style={{ position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',fontSize:8.5,fontWeight:800,color:qPct<25?'#dc2626':'#374151' }}>
-                {Math.round(qTime) < 60 ? `${Math.round(qTime)}s` : `${(qTime / 60).toFixed(2)}m`}
+            <div style={{ position:'relative', flexShrink:0 }} title={`Suggested time left for this question: ${formatTime(Math.round(qTime))}`}>
+              <CircularTimer value={Math.round(qTime)} max={perQ} size={40} />
+              <div style={{ position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',fontSize:Math.round(qTime) >= 600 ? 10 : 9.5,fontWeight:800,letterSpacing:'-.02em',fontVariantNumeric:'tabular-nums',color:qPct<25?'#dc2626':'#374151' }}>
+                {Math.round(qTime) < 60 ? `${Math.round(qTime)}s` : Math.round(qTime) < 600 ? `${Math.floor(Math.round(qTime) / 60)}:${String(Math.round(qTime) % 60).padStart(2, '0')}` : `${Math.round(qTime / 60)}m`}
               </div>
             </div>
           </div>
@@ -1044,7 +1103,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                   {tabWarningModal.reason === 'fullscreen' ? 'You Left Fullscreen' : 'Tab Switch Detected'}
                 </h3>
                 <p style={{ color:'#4b5563', fontSize:14, margin:'0 0 20px', lineHeight:1.55 }}>
-                  {tabWarningModal.reason === 'fullscreen' ? 'Leaving fullscreen during the test counts as a violation.' : 'You navigated away from the quiz window.'} This is your <strong>1st warning</strong>.<br/>
+                  {tabWarningModal.reason === 'fullscreen' ? 'Leaving fullscreen during the test counts as a violation.' : 'You left the test for more than 2 seconds (another app or tab).'} This is your <strong>1st warning</strong>.<br/>
                   After <strong>2 more</strong> (tab switches or leaving fullscreen), your quiz will be <strong>automatically submitted</strong> immediately.
                 </p>
                 <button
