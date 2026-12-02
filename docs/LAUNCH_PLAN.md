@@ -70,10 +70,10 @@ _Goal: a new student gets 10 days of full access, then pays ₹100 for each mont
 
 ## Phase 6 · Look and feel
 
-- [ ] **6.1 One icon set** — Replace emoji icons (📈📒📢🗂) with clean line icons (Lucide), so the app looks the same on every phone.
-- [ ] **6.2 Compact test cards** — "3 subjects · 6 sections · 75 questions · 180 min" instead of six long section tags per card.
-- [ ] **6.3 Type and numbers** — Keep the current clean font; bolder headings; large score and rank numbers on the result and progress pages.
-- [ ] **6.4 Small, useful animations** — Option highlight on tap, smooth slide between questions, score counting up on the result page. Nothing moving during the test itself. All switched off for students who turn off animations on their phone.
+- [x] **6.1 One icon set** — Replace emoji icons (📈📒📢🗂) with clean line icons (Lucide), so the app looks the same on every phone.
+- [x] **6.2 Compact test cards** — "3 subjects · 6 sections · 75 questions · 180 min" instead of six long section tags per card.
+- [x] **6.3 Type and numbers** — Keep the current clean font; bolder headings; large score and rank numbers on the result and progress pages.
+- [x] **6.4 Small, useful animations** — Option highlight on tap, smooth slide between questions, score counting up on the result page. Nothing moving during the test itself. All switched off for students who turn off animations on their phone.
 
 ## Phase 7 · Final check before announcing (about 30 minutes, on the live site)
 

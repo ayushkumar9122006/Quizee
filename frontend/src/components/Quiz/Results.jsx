@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Lightbox from '../Common/Lightbox.jsx'
 import LiveLeaderboard from './LiveLeaderboard.jsx'
 import AttemptReport from '../Progress/AttemptReport.jsx'
@@ -16,6 +16,25 @@ function signedMarks(v) {
   if (n > 0) return `+${n}`
   if (n < 0) return `−${Math.abs(n)}`
   return '0'
+}
+
+/** Counts up to a number once (about 0.9 s); shows it straight away when the phone asks for less motion. */
+function useCountUp(target, ms = 900) {
+  const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const [v, setV] = useState(reduce ? target : 0)
+  useEffect(() => {
+    if (reduce || !Number.isFinite(target)) { setV(target); return }
+    let raf, start
+    const step = t => {
+      start = start || t
+      const k = Math.min(1, (t - start) / ms)
+      setV(Math.round(target * (1 - Math.pow(1 - k, 3))))
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target]) // eslint-disable-line react-hooks/exhaustive-deps
+  return v
 }
 
 export default function Results({
@@ -65,6 +84,7 @@ export default function Results({
   )
 
   const pct = totalMarks > 0 ? Math.max(0, Math.round((score / totalMarks) * 100)) : 0
+  const shownPct = useCountUp(pct)
   const sc = pct >= 70 ? '#059669' : pct >= 40 ? '#d97706' : '#dc2626'
   const sbg = pct >= 70 ? '#d1fae5' : pct >= 40 ? '#fef3c7' : '#fee2e2'
 
@@ -197,7 +217,7 @@ export default function Results({
         border: `1.5px solid ${sc}40`,
         boxShadow: '0 10px 30px -5px rgba(0,0,0,0.05)'
       }}>
-        <div style={{ fontSize: 68, fontWeight: 900, color: sc, lineHeight: 1 }}>{pct}%</div>
+        <div style={{ fontSize: 72, fontWeight: 900, color: sc, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' }}>{shownPct}%</div>
         <div style={{ fontSize: 22, color: sc, fontWeight: 900, marginTop: 10 }}>
           {score} / {totalMarks} Marks
         </div>
@@ -224,7 +244,7 @@ export default function Results({
           </span>
           {rank && (
             <span style={{ background: '#e0e7ff', color: '#4338ca', border: '1px solid #c7d2fe', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-              🏆 Rank #{rank} of {totalParticipants}
+              Rank <span style={{ fontSize: 17 }}>#{rank}</span> of {totalParticipants}
             </span>
           )}
         </div>

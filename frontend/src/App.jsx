@@ -6,6 +6,7 @@ import StudentPage  from './pages/StudentPage.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
 import { toggleDiag } from './services/diag.js'
 import PolicyLinks from './components/Common/PolicyLinks.jsx'
+import { Bell } from 'lucide-react'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -123,7 +124,7 @@ export default function App() {
                 }}
                 title={unreadNoticesCount > 0 ? `${unreadNoticesCount} unread notices` : "Notice Board"}
               >
-                🔔
+                <Bell size={17} aria-hidden />
                 {unreadNoticesCount > 0 && (
                   <span
                     id="navbar-notice-badge"

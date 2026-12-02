@@ -14,6 +14,7 @@ import BatchInsights from './BatchInsights.jsx'
 import Subscribers from './Subscribers.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
+import { Users, CreditCard, Megaphone, FileUp } from 'lucide-react'
 import { CATEGORIES } from '../../services/categories.js'
 import { formatMinutes } from '../../services/utils.js'
 
@@ -470,28 +471,28 @@ export default function AdminDashboard({ onLogout }) {
             style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff', fontWeight: 800 }}
             onClick={() => setScreen('batch')}
           >
-            👥 Students & Progress
+            <Users size={16} aria-hidden /> Students & Progress
           </button>
           <button
             className="btn-sec"
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => setScreen('subscribers')}
           >
-            💳 Subscribers
+            <CreditCard size={16} aria-hidden /> Subscribers
           </button>
           <button
             className="btn-sec"
             style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => setScreen('notices')}
           >
-            📢 Notice Board
+            <Megaphone size={16} aria-hidden /> Notice Board
           </button>
           <button
             className="btn-pri"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => { setBulkTargetQuizId(null); setShowBulkModal(true) }}
           >
-            ⚡ Bulk Import PDF
+            <FileUp size={16} aria-hidden /> Bulk Import PDF
           </button>
           <button className="btn-pri" onClick={() => setScreen('config')}>+ New Quiz</button>
         </div>

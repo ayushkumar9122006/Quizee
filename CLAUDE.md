@@ -76,6 +76,9 @@ JEE Advanced, Formula) that fills sections, marks per question type, duration (f
 worked out after reading the PDF when left empty) and instructions; all editable. Review screen opens on "Needs review",
 has a category select, and the test is saved with that category. Not done from 3.4: paragraph / matching-list question
 types and Paper 1 + Paper 2 as linked tests.
+Phase 6 done: lucide-react icons on student home, nav and admin buttons (other screens still have some emoji);
+compact test cards; result score counts up (off with reduced motion); option tap feedback; transitions off with
+reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";

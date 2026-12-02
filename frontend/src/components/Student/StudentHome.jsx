@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TrendingUp, NotebookPen, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -56,7 +57,7 @@ export default function StudentHome({
     if (completedAttempt) {
       return {
         status: 'completed',
-        label: '✓ Completed',
+        label: <><CheckCircle2 size={12} aria-hidden /> Completed</>,
         badgeBg: '#d1fae5',
         badgeColor: '#059669',
         badgeBorder: '#a7f3d0',
@@ -73,7 +74,7 @@ export default function StudentHome({
       if (now < start) {
         return {
           status: 'scheduled',
-          label: '🕒 Scheduled',
+          label: <><Clock size={12} aria-hidden /> Scheduled</>,
           badgeBg: '#fef3c7',
           badgeColor: '#b45309',
           badgeBorder: '#fde68a',
@@ -88,7 +89,7 @@ export default function StudentHome({
       if (now > end) {
         return {
           status: 'closed',
-          label: '🔒 Closed',
+          label: <><Lock size={12} aria-hidden /> Closed</>,
           badgeBg: '#fee2e2',
           badgeColor: '#dc2626',
           badgeBorder: '#fecaca',
@@ -100,7 +101,7 @@ export default function StudentHome({
 
     return {
       status: 'available',
-      label: '🟢 Available Now',
+      label: <><CircleDot size={12} aria-hidden /> Available now</>,
       badgeBg: '#dcfce7',
       badgeColor: '#15803d',
       badgeBorder: '#86efac',
@@ -116,6 +117,7 @@ export default function StudentHome({
         ? quiz.total_duration_minutes
         : totalQ * ((quiz.time_per_q_sec || quiz.timePerQ || 300) / 60)
       const secs = quiz.sections?.length ? quiz.sections.map(x => x.name) : [...new Set((quiz.questions || []).map(q => q.section || 'General'))]
+      const subjectsCount = (quiz.subjects || []).length || new Set(secs.map(n => (n.match(/physics|chemistry|math/i) || [n])[0].toLowerCase())).size
 
       return (
         <div
@@ -141,9 +143,10 @@ export default function StudentHome({
               alignItems: 'center',
               justifyContent: 'center',
               fontSize: 24,
+              color: availability.status === 'available' ? '#15803d' : '#6d28d9',
               flexShrink: 0
             }}>
-              {availability.status === 'completed' ? '🏆' : availability.status === 'scheduled' ? '🕒' : '📝'}
+              {availability.status === 'completed' ? <Trophy size={24} aria-hidden /> : availability.status === 'scheduled' ? <Clock size={24} aria-hidden /> : <FileText size={24} aria-hidden />}
             </div>
 
             <div style={{ flex: 1, minWidth: 0, flexBasis: 220 }}>
@@ -159,23 +162,25 @@ export default function StudentHome({
                   color: availability.badgeColor,
                   border: `1px solid ${availability.badgeBorder}`,
                   fontSize: 11,
-                  fontWeight: 800
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4
                 }}>
                   {availability.label}
                 </span>
               </div>
 
-              <div style={{ fontSize: 12, color: '#64748b', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-                <span>📝 {totalQ} questions</span>
-                <span>⏱ {formatMinutes(mins)}</span>
-                <span style={{ color: '#4f46e5', fontWeight: 600 }}>{availability.detail}</span>
+              {/* One compact line: "3 subjects · 6 sections · 75 questions · 180 min" */}
+              <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 3 }}>
+                {[
+                  subjectsCount > 1 && `${subjectsCount} subjects`,
+                  secs.length > 1 && `${secs.length} sections`,
+                  `${totalQ} questions`,
+                  formatMinutes(mins),
+                ].filter(Boolean).join(' · ')}
               </div>
-
-              {secs.length > 1 && (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {secs.map(s => <span key={s} className="tag tag-purple">{s}</span>)}
-                </div>
-              )}
+              <div style={{ fontSize: 12, color: '#4f46e5', fontWeight: 600 }}>{availability.detail}</div>
             </div>
 
             {/* Right Action Button */}
@@ -186,7 +191,7 @@ export default function StudentHome({
                   style={{ fontSize: 12, padding: '7px 12px' }}
                   onClick={() => onAnalytics(quiz)}
                 >
-                  📊 Analytics
+                  <BarChart3 size={14} aria-hidden /> Analytics
                 </button>
               )}
 
@@ -208,7 +213,7 @@ export default function StudentHome({
                       title="Continue where you left off. Your answers are saved."
                       onClick={() => onTake(quiz)}
                     >
-                      ▶ Resume Test{left > 0 ? ` · ${Math.floor(left / 60)}m left` : ''}
+                      <Play size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> Resume Test{left > 0 ? ` · ${Math.floor(left / 60)}m left` : ''}
                     </button>
                   ) : (
                     <button
@@ -266,19 +271,19 @@ export default function StudentHome({
         <div className="page-actions" style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
           {onProgress && (
             <button className="btn-pri" onClick={onProgress} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              📈 My Progress
+              <TrendingUp size={16} aria-hidden /> My Progress
             </button>
           )}
           {onNotebook && (
             <button className="btn-sec" onClick={onNotebook} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              📒 Mistake Notebook
+              <NotebookPen size={16} aria-hidden /> Mistake Notebook
             </button>
           )}
           <button className="btn-sec" onClick={onOpenNotices} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            📢 Notices {unreadCount > 0 && <span style={{ background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 10, padding: '1px 6px' }}>{unreadCount}</span>}
+            <Megaphone size={16} aria-hidden /> Notices {unreadCount > 0 && <span style={{ background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 10, padding: '1px 6px' }}>{unreadCount}</span>}
           </button>
-          <button className="btn-sec" onClick={onHistory}>
-            🗂 My Test History ({histCount || attempts.length})
+          <button className="btn-sec" onClick={onHistory} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <History size={16} aria-hidden /> My Test History ({histCount || attempts.length})
           </button>
           <InstallAppButton />
         </div>
@@ -305,7 +310,7 @@ export default function StudentHome({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div style={{ width: 36, height: 36, borderRadius: 10, background: '#6366f1', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
-              🔔
+              <Bell size={18} aria-hidden />
             </div>
             <div>
               <strong style={{ color: '#312e81', fontSize: 14 }}>
@@ -343,7 +348,7 @@ export default function StudentHome({
 
       {!loading && quizzes.length === 0 && !error && (
         <div style={{ textAlign: 'center', padding: '4rem 2rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
-          <div style={{ fontSize: 54, marginBottom: 14 }}>📭</div>
+          <div style={{ marginBottom: 14, color: '#94a3b8' }}><Inbox size={48} aria-hidden /></div>
           <p style={{ fontWeight: 800, fontSize: 17, margin: '0 0 6px', color: '#111827' }}>No tests available right now</p>
           <p style={{ color: '#9ca3af', fontSize: 14 }}>Your instructor has not scheduled any quizzes at this time.</p>
         </div>
@@ -366,7 +371,7 @@ export default function StudentHome({
             </div>
           </div>
           <button className="btn-pri" style={{ fontWeight: 800, background: 'linear-gradient(135deg,#f59e0b,#f97316)', whiteSpace: 'nowrap' }} onClick={e => { e.stopPropagation(); onTake(resumable[0].quiz) }}>
-            ▶ Resume Test
+            <Play size={14} aria-hidden style={{ verticalAlign: '-2px' }} /> Resume Test
           </button>
         </div>
       )}
@@ -399,7 +404,7 @@ export default function StudentHome({
           role="button"
           style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 16, cursor: 'pointer', background: 'linear-gradient(135deg,#eef2ff,#f5f3ff)', border: '1px solid #c7d2fe', display: 'flex', alignItems: 'center', gap: 14 }}
         >
-          <span style={{ fontSize: 28 }} aria-hidden>🎯</span>
+          <span style={{ color: '#4338ca', display: 'flex' }} aria-hidden><Target size={28} /></span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, color: '#312e81', fontSize: 15 }}>See if you're improving</div>
             <div style={{ fontSize: 13, color: '#4f46e5' }}>Your score curve across {histCount || attempts.length} test{(histCount || attempts.length) !== 1 ? 's' : ''}, the chapters you keep getting wrong, and what to revise next.</div>
