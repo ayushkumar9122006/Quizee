@@ -6,7 +6,7 @@ import { formatTime } from '../../services/utils.js'
 import { attemptKey, readAttempt, writeAttempt, clearAttempt } from '../../services/attemptStorage.js'
 import { restoreSavedAnswers } from '../../services/answerPayload.js'
 import { fullscreenSupported, isFullscreen, enterFullscreen, exitFullscreen } from '../../services/fullscreen.js'
-import { requestWakeLock, watchScreenLock } from '../../services/screenGuard.js'
+import { keepScreenOn, watchScreenLock, lockDetectionState, requestLockDetection } from '../../services/screenGuard.js'
 
 // Leaving the test for less than this is ignored (notifications, the OS taking focus)
 const AWAY_GRACE_MS = 2000
@@ -40,7 +40,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     return calculated
   }
 
-  const deadlineMsRef = useRef(getTargetDeadlineMs())
+  const deadlineMsRef = useRef(null)
+  if (deadlineMsRef.current === null) deadlineMsRef.current = getTargetDeadlineMs()
 
   const getInitialTotLeft = () => {
     const diffSec = Math.max(0, Math.ceil((deadlineMsRef.current - Date.now()) / 1000))
@@ -128,31 +129,17 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   }, [onStrike])
   useEffect(() => { if (tabSwitchCount > 0) syncStrikes() }, [tabSwitchCount, syncStrikes])
 
-  // ── Keep the screen on for the whole test (Screen Wake Lock), re-taken when the student comes back ──
-  const wakeLockRef = useRef(null)
+  // ── Keep the screen on for the whole test (Wake Lock, or a silent video where that is refused) ──
+  const [screenMode, setScreenMode] = useState('')   // 'wakelock' | 'video' | 'none'
+  const stopScreenOnRef = useRef(null)
   const releaseWakeLock = useCallback(() => {
-    const l = wakeLockRef.current
-    wakeLockRef.current = null
-    if (l) l.release().catch(() => {})
+    const stop = stopScreenOnRef.current
+    stopScreenOnRef.current = null
+    if (stop) stop()
   }, [])
   useEffect(() => {
-    let alive = true
-    const acquire = async () => {
-      if (submittedRef.current || wakeLockRef.current) return
-      const lock = await requestWakeLock()
-      if (!lock) return
-      if (!alive || submittedRef.current) { lock.release().catch(() => {}); return }
-      wakeLockRef.current = lock
-      lock.addEventListener('release', () => { if (wakeLockRef.current === lock) wakeLockRef.current = null })
-    }
-    acquire()
-    const onVis = () => { if (document.visibilityState === 'visible') acquire() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      alive = false
-      document.removeEventListener('visibilitychange', onVis)
-      releaseWakeLock()
-    }
+    stopScreenOnRef.current = keepScreenOn(setScreenMode)
+    return () => releaseWakeLock()
   }, [releaseWakeLock])
 
   // Prevent false-positive tab switches during initial component mount/hydration
@@ -331,6 +318,20 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const awayStartRef  = useRef(0)      // when the page was hidden (0 = visible)
   const lastLockAtRef = useRef(0)      // last time the screen locked (Idle Detection)
   const lastHiddenAtRef = useRef(0)
+  const permPromptAtRef = useRef(0)    // Chrome may leave fullscreen to show the permission prompt
+
+  // Lock detection permission can also be given here (a resumed test skips the instructions screen)
+  const [lockPerm, setLockPerm] = useState('unsupported')
+  const [lockWatchKey, setLockWatchKey] = useState(0)
+  useEffect(() => { lockDetectionState().then(setLockPerm) }, [])
+  const allowLockDetection = () => {
+    permPromptAtRef.current = Date.now()
+    requestLockDetection().then(r => {
+      setLockPerm(r === 'granted' ? 'granted' : 'denied')
+      if (r === 'granted') setLockWatchKey(k => k + 1)
+      returnToFullscreen()
+    })
+  }
   const fsMode = fullscreenSupported()
   const [inFs, setInFs] = useState(() => isFullscreen())
   const wasFsRef = useRef(isFullscreen())
@@ -340,7 +341,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     let alive = true
     watchScreenLock(() => { lastLockAtRef.current = Date.now() }).then(fn => { if (alive) stop = fn; else fn() })
     return () => { alive = false; stop() }
-  }, [])
+  }, [lockWatchKey])
 
   useEffect(() => {
     let judgeTimer = null
@@ -360,7 +361,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       judgeTimer = setTimeout(() => {
         const lockedWhileAway = lastLockAtRef.current >= start - 3000
         if (!lockedWhileAway) handleTabViolation('tab')
-      }, 1200)
+      }, 2500)
     }
     document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
@@ -382,7 +383,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         fsTimer = setTimeout(() => {
           const hiddenRecently = document.visibilityState === 'hidden' || Date.now() - lastHiddenAtRef.current < 4000
           const lockedRecently = Date.now() - lastLockAtRef.current < 4000
-          if (!hiddenRecently && !lockedRecently && !isFullscreen()) handleTabViolation('fullscreen')
+          const permissionPrompt = Date.now() - permPromptAtRef.current < 8000
+          if (!hiddenRecently && !lockedRecently && !permissionPrompt && !isFullscreen()) handleTabViolation('fullscreen')
         }, 1500)
       }
       wasFsRef.current = now
@@ -397,8 +399,28 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   }, [fsMode, handleTabViolation])
   const returnToFullscreen = () => { if (fsMode) enterFullscreen() }
 
+  // Opened (resumed) with the strike limit already reached: submit straight away
+  useEffect(() => {
+    if (tabSwitchCountRef.current >= 3 && !submittedRef.current) {
+      setTabWarningModal({ count: 3, reason: 'tab' })
+      doSubmit(true)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A forced auto-submit (strike limit) that failed, e.g. the network was still waking up
+  // after the screen came on: keep retrying by itself every 5 s and when back online
+  const forcedSubmit = Boolean(tabWarningModal && tabWarningModal.count >= 3)
+  useEffect(() => {
+    if (!forcedSubmit || !submitError) return
+    const retry = () => { if (!submittedRef.current) doSubmit(true) }
+    const t = setTimeout(retry, 5000)
+    window.addEventListener('online', retry)
+    return () => { clearTimeout(t); window.removeEventListener('online', retry) }
+  }, [forcedSubmit, submitError, doSubmit])
+
   useEffect(() => {
     const t = setInterval(() => {
+      if (submittedRef.current) return
       // Track per-question time
       setQTimes(prev => {
         const c = curRef.current
@@ -615,6 +637,9 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
               {saveState.status === 'idle' && '✓ Saved on device'}
             </span>
           )}
+          {screenMode === 'none' && (
+            <span style={{ color: '#b45309', fontWeight: 700 }} title="This phone did not allow keeping the screen on (Battery Saver?). Tap the screen now and then.">⚠ Screen may sleep</span>
+          )}
           <div className="qa-timebar">
             <div className="pbar-fill" style={{ height:'100%', width:`${totPct}%`, background:totLeft<60?'#ef4444':'linear-gradient(90deg,#6366f1,#8b5cf6)', borderRadius:2 }} />
           </div>
@@ -727,6 +752,13 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
               </div>
             </div>
           </div>
+
+          {lockPerm === 'prompt' && (
+            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', margin: '0 auto 12px', maxWidth: 880, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: '#166534' }}>
+              <span style={{ flex: 1, minWidth: 180 }}>Allow QuiZee to notice a locked screen, so locking your phone is never counted as leaving the test.</span>
+              <button type="button" className="btn-sec" style={{ fontSize: 12, padding: '5px 12px' }} onClick={allowLockDetection}>Allow</button>
+            </div>
+          )}
 
           {/* Submission Error & Retry Banner */}
           {submitError && (
@@ -1164,7 +1196,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
                       onClick={() => doSubmit(true)}
                       disabled={isSubmitting}
                     >
-                      {isSubmitting ? 'Submitting...' : 'Retry Auto-Submit'}
+                      {isSubmitting ? 'Submitting...' : 'Retry now (retrying automatically)'}
                     </button>
                   </div>
                 ) : (
