@@ -578,11 +578,6 @@ export default function Results({
                                   <Bookmark size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> Marked for Review
                                 </span>
                               )}
-                              {(q.explanation?.includes('Page') || q.source_page) && (
-                                <span style={{ fontSize: 11, padding: '3px 9px', borderRadius: 6, background: '#ede9fe', color: '#6d28d9', border: '1px solid #ddd6fe', fontWeight: 700 }}>
-                                  <FileText size={11} aria-hidden style={{ verticalAlign: '-2px' }} /> {q.source_page ? `Page ${q.source_page}` : q.explanation}
-                                </span>
-                              )}
                             </div>
                             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                               <span style={{
@@ -739,7 +734,7 @@ export default function Results({
                                       else cls += ' plain'
 
                                       return (
-                                        <div key={oi} className={cls} style={{ alignItems: isImg ? 'flex-start' : 'center', padding: '10px 14px' }}>
+                                        <div key={oi} className={cls} style={{ alignItems: isImg ? 'flex-start' : 'center', padding: '10px 14px', flexWrap: 'wrap', rowGap: 4 }}>
                                           <span style={{ fontWeight: 800, minWidth: 24, marginTop: isImg ? 3 : 0 }}>{LABELS[oi]}.</span>
                                           {isImg ? (
                                             <img
@@ -749,7 +744,7 @@ export default function Results({
                                               style={{ maxWidth: '100%', maxHeight: 80, objectFit: 'contain', borderRadius: 6, cursor: 'zoom-in', background: '#f8fafc', display: 'block', flex: 1 }}
                                             />
                                           ) : (
-                                            <span style={{ flex: 1, fontSize: 14 }}>{typeof opt === 'string' ? opt : (opt?.text || '')}</span>
+                                            <span style={{ flex: '1 1 150px', fontSize: 14 }}>{typeof opt === 'string' ? opt : (opt?.text || '')}</span>
                                           )}
                                           {isCh && isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#059669', background: '#d1fae5', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✓ Candidate Selected & Correct</span>}
                                           {isCh && !isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#dc2626', background: '#fee2e2', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✗ Candidate Selected - Wrong</span>}
@@ -788,7 +783,7 @@ export default function Results({
                                   else cls += ' plain'
 
                                   return (
-                                    <div key={oi} className={cls} style={{ alignItems: isImg ? 'flex-start' : 'center', padding: '10px 14px' }}>
+                                    <div key={oi} className={cls} style={{ alignItems: isImg ? 'flex-start' : 'center', padding: '10px 14px', flexWrap: 'wrap', rowGap: 4 }}>
                                       <span style={{ fontWeight: 800, minWidth: 24, marginTop: isImg ? 3 : 0 }}>{LABELS[oi]}.</span>
                                       {isImg ? (
                                         <img
@@ -798,11 +793,11 @@ export default function Results({
                                           style={{ maxWidth: '100%', maxHeight: 80, objectFit: 'contain', borderRadius: 6, cursor: 'zoom-in', background: '#f8fafc', display: 'block', flex: 1 }}
                                         />
                                       ) : (
-                                        <span style={{ flex: 1, fontSize: 14 }}>{typeof opt === 'string' ? opt : (opt?.text || '')}</span>
+                                        <span style={{ flex: '1 1 150px', fontSize: 14 }}>{typeof opt === 'string' ? opt : (opt?.text || '')}</span>
                                       )}
-                                      {isC && !isCh && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#059669', background: '#d1fae5', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✓ (Official Correct Answer)</span>}
-                                      {isCh && !isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#dc2626', background: '#fee2e2', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✗ (Your Selection - Incorrect)</span>}
-                                      {isCh && isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#059669', background: '#d1fae5', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✓ (Your Selection & Correct)</span>}
+                                      {isC && !isCh && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#059669', background: '#d1fae5', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✓ Correct answer</span>}
+                                      {isCh && !isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#dc2626', background: '#fee2e2', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✗ Your answer</span>}
+                                      {isCh && isC && <span style={{ marginTop: isImg ? 3 : 0, fontWeight: 800, color: '#059669', background: '#d1fae5', padding: '2px 8px', borderRadius: 4, fontSize: 11 }}>✓ Your answer</span>}
                                     </div>
                                   )
                                 })}
@@ -848,7 +843,7 @@ export default function Results({
                               {loadingE[q.id] ? (
                                 <span style={{ color: '#6366f1', fontWeight: 600 }}>⏳ Generating detailed explanation…</span>
                               ) : (
-                                explanations[q.id] || q.explanation || 'The marked option is verified as the authoritative correct answer.'
+                                explanations[q.id] || (q.explanation && !/^\s*(PDF\s*)?Page\s*\d+\s*$/i.test(q.explanation) ? q.explanation : '') || 'The marked option is verified as the authoritative correct answer.'
                               )}
                             </div>
                           )}

@@ -231,8 +231,8 @@ def test_mixed_8_questions_pdf():
     assert "Chemistry - Section A" in full_text
     assert "Mathematics - Section B" in full_text
     assert "Numerical Answer" in full_text
-    assert "Multi-Correct MCQ" in full_text
-    assert "Match the Column" in full_text
+    assert "One or More Correct" in full_text
+    assert "Matching" in full_text
     assert "Your Answer:" in full_text
     assert "Correct Answer:" in full_text
     assert "Partial marks awarded" in full_text
