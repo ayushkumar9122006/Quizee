@@ -3,6 +3,7 @@
  * re-attempted on a 3 → 7 → 21 day schedule until right twice in a row.
  */
 import { useEffect, useState } from 'react'
+import { NotebookPen, Target } from 'lucide-react'
 import { getNotebook, getDueMistakes, answerMistake } from '../../services/notebookService.js'
 import QuestionRunner from './QuestionRunner.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
@@ -63,7 +64,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
           onCheck={async (item, ans) => { const r = await answerMistake(item.key, ans); refreshStreak(); return r }}
           onFinish={() => { setSession(null); load() }}
           renderMeta={(_, r) => r.status === 'mastered'
-            ? <span style={{ color: '#047857', fontWeight: 800 }}>🎉 Mastered: right twice in a row. Removed from your revision list.</span>
+            ? <span style={{ color: '#047857', fontWeight: 800 }}>✓ Mastered: right twice in a row. Removed from your revision list.</span>
             : r.kind === 'correct'
               ? <span style={{ color: '#065f46' }}>Right {r.times_right}/{r.needed}. Comes back {whenText(r.next_due_at)} to make it stick.</span>
               : <span style={{ color: '#7f1d1d' }}>Back in your list {whenText(r.next_due_at)}. Re-read the concept before then.</span>}
@@ -84,7 +85,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827' }}>📒 Mistake Notebook</h2>
+          <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}><NotebookPen size={22} aria-hidden /> Mistake Notebook</h2>
           <p style={{ color: '#6b7280', fontSize: 13, margin: '3px 0 0' }}>
             Every question you got wrong or skipped. Each one comes back after {summary.schedule_days.join(', ')} days until you get it right {summary.mastery_streak} times in a row.
           </p>
@@ -106,7 +107,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
 
       {empty ? (
         <div style={{ textAlign: 'center', padding: '3rem 1.5rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
-          <div style={{ fontSize: 44, marginBottom: 8 }}>📒</div>
+          <div style={{ marginBottom: 8, color: '#6366f1' }}><NotebookPen size={42} aria-hidden /></div>
           <p style={{ fontWeight: 800, fontSize: 17, margin: '0 0 6px', color: '#111827' }}>Your notebook is empty</p>
           <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>After your next test, every wrong or skipped question is added here automatically.</p>
         </div>
@@ -154,7 +155,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
 
       {onPractice && (
         <div onClick={onPractice} role="button" style={{ cursor: 'pointer', padding: '14px 18px', borderRadius: 16, background: 'linear-gradient(135deg,#fff7ed,#fffbeb)', border: '1px solid #fed7aa', display: 'flex', gap: 12, alignItems: 'center' }}>
-          <span style={{ fontSize: 26 }} aria-hidden>🎯</span>
+          <span style={{ color: '#4338ca', display: 'flex' }} aria-hidden><Target size={26} /></span>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, color: '#7c2d12' }}>Practice my weak chapters</div>
             <div style={{ fontSize: 13, color: '#9a3412' }}>A fresh 15–20 question set from your 3 weakest chapters, with instant feedback.</div>

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Clock, Lock, ClipboardList } from 'lucide-react'
 import StudentHome from '../components/Student/StudentHome.jsx'
 import AttemptHistory from '../components/Student/AttemptHistory.jsx'
 import QuizAttempt from '../components/Quiz/QuizAttempt.jsx'
@@ -383,7 +384,7 @@ export default function StudentPage({
       <div style={{ background: '#fff', borderRadius: 24, padding: '2rem 2.2rem', maxWidth: 580, width: '100%', boxShadow: '0 25px 60px rgba(0,0,0,0.22)', maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
           <div style={{ width: 48, height: 48, borderRadius: 14, background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, flexShrink: 0 }}>
-            📝
+            <ClipboardList size={24} color="#6d28d9" aria-hidden />
           </div>
           <div>
             <h3 style={{ margin: 0, fontSize: 20, fontWeight: 900, color: '#111827' }}>Test Instructions</h3>
@@ -421,7 +422,7 @@ export default function StudentPage({
 
         {instructionTarget.availability_end && (
           <div style={{ padding: '8px 12px', background: '#eff6ff', borderRadius: 10, border: '1px solid #bfdbfe', fontSize: 12, color: '#1e40af', fontWeight: 700, marginBottom: 16 }}>
-            🕒 Availability Deadline: {formatIST(instructionTarget.availability_end)} (Timer will be clamped to deadline if remaining time is less than test duration).
+            <Clock size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Availability Deadline: {formatIST(instructionTarget.availability_end)} (Timer will be clamped to deadline if remaining time is less than test duration).
           </div>
         )}
 
@@ -568,7 +569,7 @@ export default function StudentPage({
       {showSessionExpired && (
         <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.78)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:500 }}>
           <div style={{ background:'#fff',borderRadius:20,padding:'2rem',maxWidth:420,width:'90%',boxShadow:'0 20px 60px rgba(0,0,0,.3)' }}>
-            <div style={{ fontSize:40, textAlign:'center', marginBottom:12 }}>🔒</div>
+            <div style={{ textAlign:'center', marginBottom:12, color:'#6366f1' }}><Lock size={40} aria-hidden /></div>
             <h3 style={{ margin:'0 0 8px', fontSize:19, fontWeight:800, textAlign:'center' }}>Session Expired</h3>
             <p style={{ color:'#4b5563', fontSize:13, textAlign:'center', margin:'0 0 16px', lineHeight:1.5 }}>
               Your login session expired, but <strong>all your selected answers are safely preserved</strong>. Please enter your password to re-authenticate and submit your test.

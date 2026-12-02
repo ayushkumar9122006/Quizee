@@ -96,14 +96,15 @@ file as data URL ≤ 10 MB): billing_service.viewer_plans() → None (everything
 student's current plan (the later end date); hidden tests are filtered from /quizzes/published and 403 on open / start.
 Phase 7 rehearsal: tools/e2e/phase7_rehearsal.js runs the launch checklist on a local copy (sign up, wrong password,
 OTP reset, PDF import, notice + solution PDF, take test + reload + resume, submit + result + response sheet, progress,
-notebook, notice, 3 simultaneous submits → ranks, admin delete). 15/15 pass on desktop (Dec 2026).
+notebook, notice, 3 simultaneous submits → ranks, admin delete). 15/15 pass on desktop and phone size (Dec 2026).
 Admin "Users" (top bar button → event "admin:open") lists users, deletes students (cascades, re-ranks their tests);
 an admin can be deleted only with no tests / notices; never yourself (routers/admin_users.py). test_admin_features.py.
 JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
 +4 full, +1 per correct option chosen if no wrong one, −2 any wrong, 0 blank (crud/session.py evaluate_answer,
 test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site
 jeeadv.ac.in is not reachable from the cloud session; sources disagree on matching list / numerical marks.
-Phase 6 done: lucide-react icons on student home, nav and admin buttons (other screens still have some emoji);
+Phase 6 done: lucide-react icons on student home, test screen, result page, history, notebook, nav and admin buttons
+(admin import / analytics / progress screens still have some emoji);
 compact test cards; result score counts up (off with reduced motion); option tap feedback; transitions off with
 reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
