@@ -279,11 +279,17 @@ async def get_response_sheet_pdf(
 
     # 7. Generate in-memory PDF bytes
     try:
-        pdf_bytes = generate_response_sheet_pdf(
+        import asyncio
+        from services.response_sheet_service import prefetch_images
+        images = await prefetch_images(quiz)   # statements / options stored on Cloudinary
+        # drawing is CPU work: keep it off the event loop so other students aren't held up
+        pdf_bytes = await asyncio.to_thread(
+            generate_response_sheet_pdf,
             attempt=attempt,
             quiz=quiz,
             student_user=student_user,
             total_participants=max(1, participants_count),
+            images=images,
         )
     except Exception as e:
         raise HTTPException(

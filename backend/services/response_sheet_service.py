@@ -92,12 +92,55 @@ def _parse_multi_correct(raw_answer: Optional[str], correct_answer: Optional[int
     return correct
 
 
+# Images stored on Cloudinary (http URLs), downloaded before drawing: url → bytes.
+# A context variable, so two sheets drawn at the same time (in threads) never share it.
+import contextvars
+_IMAGE_CACHE: "contextvars.ContextVar[dict]" = contextvars.ContextVar("response_sheet_images", default={})
+
+
+def _png_url(url: str) -> str:
+    """Ask Cloudinary for PNG (f_auto may send WebP / AVIF, which the PDF library can't place)."""
+    return url.replace("/image/upload/f_auto,q_auto/", "/image/upload/f_png/").replace("/image/upload/f_auto/", "/image/upload/f_png/")
+
+
+async def prefetch_images(quiz) -> dict:
+    """Download every http image of the quiz (statements, diagrams, options) in parallel. Never raises."""
+    import asyncio
+    import httpx
+    urls = set()
+    for q in quiz.questions or []:
+        for v in (q.question_image, q.diagram):
+            if isinstance(v, str) and v.startswith("http"):
+                urls.add(v)
+        for o in q.options or []:
+            v = getattr(o, "image", None)
+            if isinstance(v, str) and v.startswith("http"):
+                urls.add(v)
+    out: dict = {}
+    if not urls:
+        return out
+    sem = asyncio.Semaphore(8)
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+        async def one(u):
+            async with sem:
+                try:
+                    r = await client.get(_png_url(u))
+                    if r.status_code == 200 and r.content:
+                        out[u] = r.content
+                except Exception:
+                    pass
+        await asyncio.gather(*(one(u) for u in urls))
+    return out
+
+
 def _extract_image_bytes(img_val: Optional[str]) -> Optional[bytes]:
     if not img_val or not isinstance(img_val, str):
         return None
     val = img_val.strip()
     if not val:
         return None
+    if val.startswith("http"):
+        return _IMAGE_CACHE.get().get(val)
     if val.startswith("data:image"):
         comma = val.find(",")
         if comma != -1:
@@ -138,13 +181,15 @@ def generate_response_sheet_pdf(
     attempt,
     quiz,
     student_user,
-    total_participants: int = 1
+    total_participants: int = 1,
+    images: Optional[dict] = None,
 ) -> bytes:
     """
     Generates a complete, multi-page authoritative response sheet PDF in memory.
     Adheres to competitive exam standards with dynamic card heights, clean typography,
     proportional diagrams, and complete question-type evaluation states.
     """
+    _IMAGE_CACHE.set(dict(images or {}))
     doc = pymupdf.open()
     page_w = 595.28  # A4 width (pts)
     page_h = 841.89  # A4 height (pts)
@@ -165,6 +210,26 @@ def generate_response_sheet_pdf(
         rc = scratch_page.insert_textbox(rect, text.strip(), fontsize=fontsize, fontname=fontname)
         used_h = 10000.0 - rc
         return max(fontsize * 1.25, used_h)
+
+    def _html(text: str, size: float, bold: bool = False, color=(0.08, 0.10, 0.16), extra: str = "") -> str:
+        import html as _h
+        c = "#%02x%02x%02x" % tuple(int(255 * v) for v in color)
+        body = _h.escape(text or "").replace("\n", "<br>")
+        return (f'<div style="font-family: sans-serif; font-size: {size}px; line-height: 1.3; color: {c};'
+                f'{" font-weight: bold;" if bold else ""}">{body}{extra}</div>')
+
+    def html_height(html: str, width: float) -> float:
+        """Height an HTML box needs at this width (drawn on the scratch page)."""
+        spare, scale = scratch_page.insert_htmlbox(pymupdf.Rect(0, 0, width, 4000.0), html)
+        if spare < 0:
+            return 4000.0
+        return max(10.0, 4000.0 - spare)
+
+    def marker_span(marker: str, color) -> str:
+        if not marker:
+            return ""
+        c = "#%02x%02x%02x" % tuple(int(255 * v) for v in color)
+        return f'<span style="color: {c}; font-weight: bold;">&nbsp;&nbsp;{marker}</span>'
 
     def new_pdf_page():
         p = doc.new_page(width=page_w, height=page_h)
@@ -360,10 +425,10 @@ def generate_response_sheet_pdf(
         color=(0.20, 0.24, 0.42),
         fill=(0.20, 0.24, 0.42),
     )
-    col_x = [left_m + 10, left_m + 155, left_m + 235, left_m + 325, left_m + 395, left_m + 465]
+    col_x = [left_m + 10, left_m + 205, left_m + 265, left_m + 350, left_m + 410, left_m + 470]
     page.insert_text(pymupdf.Point(col_x[0], curr_y + 12), "Section Name", fontsize=8, fontname="hebo", color=(1, 1, 1))
     page.insert_text(pymupdf.Point(col_x[1], curr_y + 12), "Questions", fontsize=8, fontname="hebo", color=(1, 1, 1))
-    page.insert_text(pymupdf.Point(col_x[2], curr_y + 12), "Marks Obtained", fontsize=8, fontname="hebo", color=(1, 1, 1))
+    page.insert_text(pymupdf.Point(col_x[2], curr_y + 12), "Marks", fontsize=8, fontname="hebo", color=(1, 1, 1))
     page.insert_text(pymupdf.Point(col_x[3], curr_y + 12), "Correct", fontsize=8, fontname="hebo", color=(1, 1, 1))
     page.insert_text(pymupdf.Point(col_x[4], curr_y + 12), "Incorrect", fontsize=8, fontname="hebo", color=(1, 1, 1))
     page.insert_text(pymupdf.Point(col_x[5], curr_y + 12), "Skipped", fontsize=8, fontname="hebo", color=(1, 1, 1))
@@ -377,7 +442,12 @@ def generate_response_sheet_pdf(
             fill=row_fill,
             width=0.5
         )
-        page.insert_text(pymupdf.Point(col_x[0], curr_y + 11), str(s["name"])[:26], fontsize=8, fontname="hebo", color=(0.12, 0.15, 0.22))
+        sec_name, sec_fs = str(s["name"]), 8.0
+        while sec_fs > 6.0 and pymupdf.get_text_length(sec_name, fontname="hebo", fontsize=sec_fs) > col_x[1] - col_x[0] - 8:
+            sec_fs -= 0.25
+        while len(sec_name) > 4 and pymupdf.get_text_length(sec_name, fontname="hebo", fontsize=sec_fs) > col_x[1] - col_x[0] - 8:
+            sec_name = sec_name[:-2] + "."
+        page.insert_text(pymupdf.Point(col_x[0], curr_y + 11), sec_name, fontsize=sec_fs, fontname="hebo", color=(0.12, 0.15, 0.22))
         page.insert_text(pymupdf.Point(col_x[1], curr_y + 11), str(s["questions"]), fontsize=8, fontname="helv", color=(0.15, 0.18, 0.25))
         page.insert_text(pymupdf.Point(col_x[2], curr_y + 11), f"{s['obtained']:g} / {s['max_marks']:g}", fontsize=8, fontname="hebo", color=(0.05, 0.55, 0.25) if s["obtained"] >= 0 else (0.85, 0.15, 0.15))
         page.insert_text(pymupdf.Point(col_x[3], curr_y + 11), str(s["correct"]), fontsize=8, fontname="helv", color=(0.05, 0.55, 0.25))
@@ -422,7 +492,7 @@ def generate_response_sheet_pdf(
         q_type = getattr(q, "question_type", "single_correct") or "single_correct"
         pos_marks = float(getattr(q, "positive_marks", None) if getattr(q, "positive_marks", None) is not None else (4.0 if q_type == "numerical" else (q.marks or 1.0)))
         neg_marks = float(getattr(q, "negative_marks", None) if getattr(q, "negative_marks", None) is not None else (1.0 if q_type == "numerical" else 0.0))
-        is_match = (q_type == "match_the_column")
+        is_match = q_type in ("match_column", "match_the_column")
         is_numerical = (q_type == "numerical")
         is_multi = (q_type == "multi_correct")
 
@@ -430,9 +500,9 @@ def generate_response_sheet_pdf(
         if is_numerical:
             type_label = "Numerical Answer"
         elif is_multi:
-            type_label = "Multi-Correct MCQ"
+            type_label = "One or More Correct"
         elif is_match:
-            type_label = "Match the Column"
+            type_label = "Matching"
         else:
             type_label = "Single Correct MCQ"
 
@@ -503,13 +573,37 @@ def generate_response_sheet_pdf(
         # ── Pre-estimate dynamic height for this card ─────────────────────────
         options = sorted(q.options or [], key=lambda o: o.order_index)
         q_text = (q.text or "").strip()
-        q_text_h = measure_text_height(q_text, usable_w - 24, fontsize=10.5, fontname="hebo")
+        q_html = _html(q_text, 10.5, bold=True) if q_text else ""
+        q_text_h = html_height(q_html, usable_w - 20) if q_text else 0.0
 
         # Check diagram / image asset
         raw_img_bytes = None
         img_h = 0.0
         img_w = 0.0
+        # a statement printed as an image (maths) and a separate figure: show both, statement first
+        stmt_only_img = q.question_image if (q.question_image and q.diagram and not q_text) else None
         img_val = q.diagram or q.question_image
+        if stmt_only_img:
+            stmt_bytes = _extract_image_bytes(stmt_only_img)
+            fig_bytes = _extract_image_bytes(q.diagram)
+            if stmt_bytes and fig_bytes:
+                try:
+                    a, b_ = pymupdf.Pixmap(stmt_bytes), pymupdf.Pixmap(fig_bytes)
+                    w = max(a.width, b_.width)
+                    canvas = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, w, a.height + b_.height + 10), False)
+                    canvas.clear_with(255)
+                    for pm, yy in ((a, 0), (b_, a.height + 10)):
+                        if pm.alpha:
+                            pm = pymupdf.Pixmap(pm, 0)
+                        if pm.n != 3:
+                            pm = pymupdf.Pixmap(pymupdf.csRGB, pm)
+                        pm.set_origin(0, yy)
+                        canvas.copy(pm, pm.irect)
+                    img_val = "data:image/png;base64," + base64.b64encode(canvas.tobytes("png")).decode()
+                except Exception:
+                    img_val = q.question_image
+            elif stmt_bytes:
+                img_val = q.question_image
         if img_val:
             raw_img_bytes = _extract_image_bytes(img_val)
             if raw_img_bytes:
@@ -518,8 +612,8 @@ def generate_response_sheet_pdf(
                     if pix.width > 0 and pix.height > 0:
                         aspect = pix.height / pix.width
                         max_w = min(460.0, usable_w - 30)
-                        max_h = 220.0 if is_match else 180.0
-                        calc_w = min(max_w, float(pix.width))
+                        max_h = 320.0 if (is_match or not q_text) else 200.0
+                        calc_w = min(max_w, float(pix.width) / 2.4)   # crops are rendered at 2.4x: print at true size
                         calc_h = calc_w * aspect
                         if calc_h > max_h:
                             calc_h = max_h
@@ -531,19 +625,25 @@ def generate_response_sheet_pdf(
                     raw_img_bytes = None
                     img_h = 0.0
 
-        # Estimate answer block height
+        # Estimate answer block height (options wrap, so measure them)
+        def _opt_h(o):
+            if getattr(o, "image", None) and not (o.text or "").strip():
+                return 29.0
+            return html_height(_html(f"(A) {(o.text or '').strip()}   YOUR ANSWER - CORRECT", 8.5), usable_w - 36) + 4.0
+        opts_h = sum(_opt_h(o) for o in options)
         if is_numerical:
             answer_block_h = 56.0
         elif is_multi:
-            # Multi options + candidate selection summary + scoring rule outcome explanation
-            answer_block_h = (len(options) * 16.0) + 40.0
+            answer_block_h = opts_h + 40.0
         else:
-            answer_block_h = (len(options) * 16.0) + 24.0
-        answer_block_h += 14.0 * sum(1 for o in options if getattr(o, "image", None) and not (o.text or "").strip())
+            answer_block_h = opts_h + 24.0
 
         explanation_h = 0.0
-        if q.explanation and q.explanation.strip():
-            explanation_h = measure_text_height(f"Official Explanation: {q.explanation.strip()}", usable_w - 28, fontsize=8.5, fontname="helv") + 16.0
+        real_expl = (q.explanation or "").strip()
+        if re.fullmatch(r"(?:PDF\s*)?Page\s*\d+", real_expl, re.IGNORECASE):
+            real_expl = ""   # just where the question was in the source PDF, not a solution
+        if real_expl:
+            explanation_h = measure_text_height(f"Official Explanation: {real_expl}", usable_w - 28, fontsize=8.5, fontname="helv") + 16.0
 
         card_total_estimated_h = 24.0 + q_text_h + img_h + answer_block_h + explanation_h + 24.0
 
@@ -570,6 +670,8 @@ def generate_response_sheet_pdf(
         avail = (right_m - 10 - right_w) - (left_m + 10) - 14
         left_hdr = f"Question {idx + 1}   •   Section: {q.section or 'General'}   •   {type_label}"
         if pymupdf.get_text_length(left_hdr, fontname="hebo", fontsize=9) > avail:
+            left_hdr = f"Q{idx + 1}  •  {q.section or 'General'}  •  {type_label}"
+        if pymupdf.get_text_length(left_hdr, fontname="hebo", fontsize=9) > avail:
             left_hdr = f"Q{idx + 1}  •  {q.section or 'General'}"     # long subject-section names already say MCQ / Numerical
         while left_hdr and pymupdf.get_text_length(left_hdr, fontname="hebo", fontsize=9) > avail:
             left_hdr = left_hdr[:-2] + "…"
@@ -591,15 +693,11 @@ def generate_response_sheet_pdf(
         curr_y += header_h + 8.0
 
         # Problem Statement (with robust text wrap)
-        q_rect = pymupdf.Rect(left_m + 10, curr_y, right_m - 10, curr_y + q_text_h + 10.0)
-        page.insert_textbox(
-            q_rect,
-            q_text,
-            fontsize=10.5,
-            fontname="hebo",
-            color=(0.08, 0.10, 0.16)
-        )
-        curr_y += q_text_h + 8.0
+        if q_text:
+            page.insert_htmlbox(pymupdf.Rect(left_m + 10, curr_y, right_m - 10, curr_y + q_text_h + 4.0), q_html)
+            curr_y += q_text_h + 8.0
+        else:
+            curr_y += 2.0
 
         # Diagram / Matching Table Visual
         if raw_img_bytes and img_h > 0:
@@ -638,14 +736,14 @@ def generate_response_sheet_pdf(
             # Left: Candidate's Answer
             page.insert_text(pymupdf.Point(left_m + 20, curr_y + 18), "Your Answer:", fontsize=9, fontname="hebo", color=(0.35, 0.38, 0.45))
             cand_color = (0.05, 0.55, 0.25) if ans and ans.is_correct else ((0.85, 0.15, 0.15) if cand_entered != "Not Attempted" else (0.50, 0.52, 0.60))
-            page.insert_text(pymupdf.Point(left_m + 95, curr_y + 18), cand_entered, fontsize=10, fontname="hebo", color=cand_color)
+            page.insert_htmlbox(pymupdf.Rect(left_m + 95, curr_y + 7, left_m + 255, curr_y + 24), _html(cand_entered, 10, bold=True, color=cand_color))
 
             # Right: Official Correct Answer
             page.insert_text(pymupdf.Point(left_m + 260, curr_y + 18), "Correct Answer:", fontsize=9, fontname="hebo", color=(0.35, 0.38, 0.45))
-            page.insert_text(pymupdf.Point(left_m + 345, curr_y + 18), official_raw, fontsize=10, fontname="hebo", color=(0.05, 0.55, 0.25))
+            page.insert_htmlbox(pymupdf.Rect(left_m + 345, curr_y + 7, right_m - 14, curr_y + 24), _html(official_raw, 10, bold=True, color=(0.05, 0.55, 0.25)))
 
             # Status line inside box
-            status_summary = f"Status: {status_text}   |   Marks Awarded: {marks_str} / {pos_marks:g}   |   Rule: Integer / Decimal (≤ 2 places)"
+            status_summary = f"Status: {status_text}   |   Marks Awarded: {marks_str} / {pos_marks:g}   |   Answers within 0.01 are accepted"
             page.insert_text(pymupdf.Point(left_m + 20, curr_y + 34), status_summary, fontsize=8, fontname="helv", color=(0.40, 0.44, 0.50))
             curr_y += num_box_h + 8.0
 
@@ -664,15 +762,15 @@ def generate_response_sheet_pdf(
                 opt_color = (0.22, 0.25, 0.32)
 
                 if is_selected and is_correct_opt:
-                    marker = "  [✓ SELECTED & CORRECT]"
+                    marker = "✓ Your answer (correct)"
                     opt_color = (0.05, 0.55, 0.25)
                     font_w = "hebo"
                 elif is_selected and not is_correct_opt:
-                    marker = "  [✗ SELECTED - WRONG]"
+                    marker = "✗ Your answer (wrong)"
                     opt_color = (0.85, 0.15, 0.15)
                     font_w = "hebo"
                 elif is_correct_opt:
-                    marker = "  [✓ CORRECT KEY (NOT SELECTED)]"
+                    marker = "✓ Correct option (not chosen)"
                     opt_color = (0.25, 0.28, 0.85)
                     font_w = "hebo"
                 else:
@@ -684,18 +782,14 @@ def generate_response_sheet_pdf(
                     page.insert_text(pymupdf.Point(left_m + 16, curr_y + 17), f"({opt_letter})", fontsize=8.5, fontname=font_w, color=opt_color)
                     w = _draw_option_image(page, opt_img, left_m + 38, curr_y + 2)
                     if marker:
-                        page.insert_text(pymupdf.Point(left_m + 46 + w, curr_y + 17), marker.strip(), fontsize=8.5, fontname=font_w, color=opt_color)
+                        page.insert_htmlbox(pymupdf.Rect(left_m + 46 + w, curr_y + 7, right_m - 12, curr_y + 24),
+                                            _html(marker.strip(), 8.5, bold=True, color=opt_color))
                     curr_y += 29.0
                     continue
-                line_text = f"{bullet}{marker}"
-                page.insert_text(
-                    pymupdf.Point(left_m + 16, curr_y + 11),
-                    line_text[:100],
-                    fontsize=8.5,
-                    fontname=font_w,
-                    color=opt_color
-                )
-                curr_y += 15.0
+                opt_html = _html(bullet, 8.5, bold=(font_w == "hebo"), color=opt_color, extra=marker_span(marker.strip(), opt_color))
+                oh = html_height(opt_html, usable_w - 36)
+                page.insert_htmlbox(pymupdf.Rect(left_m + 16, curr_y + 1, right_m - 16, curr_y + oh + 3), opt_html)
+                curr_y += oh + 4.0
 
             # Multi-Correct Summary & Partial/Negative Explanation Banner
             curr_y += 3.0
@@ -751,15 +845,15 @@ def generate_response_sheet_pdf(
                 opt_color = (0.22, 0.25, 0.32)
 
                 if is_selected and is_correct_opt:
-                    marker = "  [✓ CANDIDATE SELECTED & CORRECT]"
+                    marker = "✓ Your answer (correct)"
                     opt_color = (0.05, 0.55, 0.25)
                     font_w = "hebo"
                 elif is_selected and not is_correct_opt:
-                    marker = "  [✗ CANDIDATE SELECTED - INCORRECT]"
+                    marker = "✗ Your answer (wrong)"
                     opt_color = (0.85, 0.15, 0.15)
                     font_w = "hebo"
                 elif is_correct_opt:
-                    marker = "  [✓ OFFICIAL CORRECT OPTION]"
+                    marker = "✓ Correct answer"
                     opt_color = (0.02, 0.50, 0.35)
                     font_w = "hebo"
                 else:
@@ -771,18 +865,14 @@ def generate_response_sheet_pdf(
                     page.insert_text(pymupdf.Point(left_m + 16, curr_y + 17), f"({opt_letter})", fontsize=8.5, fontname=font_w, color=opt_color)
                     w = _draw_option_image(page, opt_img, left_m + 38, curr_y + 2)
                     if marker:
-                        page.insert_text(pymupdf.Point(left_m + 46 + w, curr_y + 17), marker.strip(), fontsize=8.5, fontname=font_w, color=opt_color)
+                        page.insert_htmlbox(pymupdf.Rect(left_m + 46 + w, curr_y + 7, right_m - 12, curr_y + 24),
+                                            _html(marker.strip(), 8.5, bold=True, color=opt_color))
                     curr_y += 29.0
                     continue
-                line_text = f"{bullet}{marker}"
-                page.insert_text(
-                    pymupdf.Point(left_m + 16, curr_y + 11),
-                    line_text[:100],
-                    fontsize=8.5,
-                    fontname=font_w,
-                    color=opt_color
-                )
-                curr_y += 15.0
+                opt_html = _html(bullet, 8.5, bold=(font_w == "hebo"), color=opt_color, extra=marker_span(marker.strip(), opt_color))
+                oh = html_height(opt_html, usable_w - 36)
+                page.insert_htmlbox(pymupdf.Rect(left_m + 16, curr_y + 1, right_m - 16, curr_y + oh + 3), opt_html)
+                curr_y += oh + 4.0
 
             # Candidate selected vs official correct answer summary
             curr_y += 3.0
@@ -806,8 +896,8 @@ def generate_response_sheet_pdf(
             curr_y += 24.0
 
         # Explanation / Solution Box
-        if q.explanation and q.explanation.strip():
-            expl_text = f"Explanation & Solution: {q.explanation.strip()}"
+        if real_expl:
+            expl_text = f"Explanation & Solution: {real_expl}"
             expl_h = measure_text_height(expl_text, usable_w - 30, fontsize=8.5, fontname="helv")
             expl_box_h = expl_h + 8.0
             page.draw_rect(
