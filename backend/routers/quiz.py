@@ -61,6 +61,10 @@ async def published_quizzes(
 ):
     """Published quizzes as lightweight cards. Full questions come from GET /quizzes/{id} once a test starts."""
     cards = await list_quiz_summaries(db, published_only=True)
+    if user.role == UserRole.student:   # tests limited to one plan are hidden from the other plan
+        from services.billing_service import viewer_plans, visible_to
+        plans = await viewer_plans(db, user)
+        cards = [c for c in cards if visible_to(c.get("audience"), plans)]
     open_ids = set((await db.execute(
         select(QuizSession.quiz_id).join(Attempt, Attempt.session_id == QuizSession.id)
         .where(Attempt.student_id == user.id, Attempt.status == AttemptStatus.in_progress.value)
@@ -80,6 +84,9 @@ async def get_one(
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found")
     if user.role == UserRole.student:
+        from services.billing_service import viewer_plans, visible_to
+        if not visible_to(quiz.audience, await viewer_plans(db, user)):
+            raise HTTPException(status_code=403, detail="This test is not part of your plan.")
         return QuizStudentOut.model_validate(quiz)
     return QuizOut.model_validate(quiz)
 
@@ -212,7 +219,9 @@ async def start_quiz_attempt(
     resumed = False
     if not attempt and user.role != UserRole.admin:
         # Trial / pass check only for NEW tests: a test already started is never blocked
-        from services.billing_service import has_access, plan_for_category, plans
+        from services.billing_service import has_access, plan_for_category, plans, viewer_plans, visible_to
+        if not visible_to(quiz.audience, await viewer_plans(db, user)):
+            raise HTTPException(status_code=403, detail="This test is not part of your plan.")
         if not await has_access(db, user, quiz.category):
             need = plans()[plan_for_category(quiz.category)]
             if need["id"] == "advanced" and await has_access(db, user, "jee_main"):

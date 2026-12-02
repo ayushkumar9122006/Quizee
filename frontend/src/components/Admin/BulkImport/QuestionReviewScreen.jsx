@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import ChapterSelect, { useSyllabus } from '../../Progress/ChapterSelect.jsx'
 import { suggestChapters, questionTextForTagging, inferSubjectFromSection } from '../../../services/progressService.js'
-import { CATEGORIES } from '../../../services/categories.js'
+import { CATEGORIES, AUDIENCES } from '../../../services/categories.js'
 
 function parseToISTIso(val) {
   if (!val) return null
@@ -157,6 +157,7 @@ export default function QuestionReviewScreen({
   // Open on the questions that need a look; the ready ones stay one tap away
   const [filter, setFilter] = useState(() => (rawQuestions.some(q => q.needs_review) ? 'needs_review' : 'all')) // 'all' | 'ready' | 'needs_review'
   const [category, setCategory] = useState(analysisData?.category || 'jee_main')
+  const [audience, setAudience] = useState(analysisData?.audience || 'all')
   const [lightboxImg, setLightboxImg] = useState(null)
 
   const totalCount = questions.length
@@ -340,6 +341,7 @@ export default function QuestionReviewScreen({
       availability_end: endIso,
       sections,
       category,
+      audience,
     }
 
     const fn = onConfirmImport || onConfirm
@@ -617,6 +619,14 @@ export default function QuestionReviewScreen({
                 </label>
                 <select className="inp" value={category} onChange={e => setCategory(e.target.value)} style={{ width: '100%' }}>
                   {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 800, color: '#334155', display: 'block', marginBottom: 4 }}>
+                  👁 Visible to
+                </label>
+                <select className="inp" value={audience} onChange={e => setAudience(e.target.value)} style={{ width: '100%' }}>
+                  {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
                 </select>
               </div>
               <div>

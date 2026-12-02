@@ -9,3 +9,14 @@ export const CATEGORIES = [
 export function categoryLabel(id) {
   return (CATEGORIES.find(c => c.id === id) || CATEGORIES[0]).label
 }
+
+/** Who sees a test / test plan. */
+export const AUDIENCES = [
+  { id: 'all', label: 'All students' },
+  { id: 'main', label: 'JEE Main plan only' },
+  { id: 'advanced', label: 'JEE Main + Advanced plan only' },
+]
+
+export function audienceLabel(id) {
+  return (AUDIENCES.find(a => a.id === id) || AUDIENCES[0]).label
+}

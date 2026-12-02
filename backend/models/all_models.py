@@ -132,6 +132,7 @@ class Quiz(Base):
     subject        : Mapped[str|None]   = mapped_column(String(255), nullable=True)
     difficulty     : Mapped[str|None]   = mapped_column(String(50), nullable=True)  # easy/medium/hard
     category       : Mapped[str]        = mapped_column(String(30), default="jee_main", server_default="jee_main", nullable=False)  # jee_main | jee_advanced | part_syllabus | formula
+    audience       : Mapped[str]        = mapped_column(String(20), default="all", server_default="all", nullable=False)  # who sees it: all | main | advanced (plan)
     instructions   : Mapped[str|None]   = mapped_column(Text, nullable=True)
     solution_pdf   : Mapped[str|None]   = mapped_column(Text, nullable=True)     # base64 data URL or path
     solution_pdf_name: Mapped[str|None] = mapped_column(String(255), nullable=True) # original filename
@@ -556,3 +557,20 @@ class Payment(Base):
     access_until        : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)   # access end after this payment
     created_at          : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     paid_at             : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
+
+
+# ── Test planner (schedule PDFs / images per subscription plan) ───────────────
+
+class TestPlan(Base):
+    """A test schedule the admin uploads (PDF or image); students of the chosen plan see it."""
+    __tablename__ = "test_plans"
+
+    id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
+    title       : Mapped[str]      = mapped_column(String(200), nullable=False)
+    note        : Mapped[str|None] = mapped_column(Text, nullable=True)
+    audience    : Mapped[str]      = mapped_column(String(20), nullable=False, default="all")   # all | main | advanced
+    file_name   : Mapped[str|None] = mapped_column(String(255), nullable=True)
+    file_type   : Mapped[str|None] = mapped_column(String(100), nullable=True)
+    file_data   : Mapped[str|None] = mapped_column(Text, nullable=True)      # base64 data URL (like solution PDFs)
+    creator_id  : Mapped[str|None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)

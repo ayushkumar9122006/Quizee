@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { useQuizzes } from '../../hooks/useQuizzes.js'
 import {
   createQuiz, publishQuiz, toApiFormat, uploadSolutionPdf,
@@ -14,8 +14,10 @@ import BatchInsights from './BatchInsights.jsx'
 import Subscribers from './Subscribers.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
-import { Users, CreditCard, Megaphone, FileUp } from 'lucide-react'
-import { CATEGORIES } from '../../services/categories.js'
+import { Users, CreditCard, Megaphone, FileUp, CalendarDays } from 'lucide-react'
+import AdminUsers from './AdminUsers.jsx'
+import TestPlannerAdmin from './TestPlannerAdmin.jsx'
+import { CATEGORIES, AUDIENCES } from '../../services/categories.js'
 import { formatMinutes } from '../../services/utils.js'
 
 function formatIST(dateStr) {
@@ -70,6 +72,12 @@ export default function AdminDashboard({ onLogout }) {
   const [saveErr, setSaveErr] = useState(null)
   const [analyticsQuiz, setAnalyticsQuiz] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  // the "Users" button lives in the top bar (App.jsx) and opens a screen here
+  useEffect(() => {
+    const open = e => setScreen(e.detail || 'dash')
+    window.addEventListener('admin:open', open)
+    return () => window.removeEventListener('admin:open', open)
+  }, [])
   const [taggingQuizId, setTaggingQuizId] = useState(null)
   const [uploadingPdfQuizId, setUploadingPdfQuizId] = useState(null)
   const [showBulkModal, setShowBulkModal] = useState(false)
@@ -256,6 +264,7 @@ export default function AdminDashboard({ onLogout }) {
           total_duration_minutes: totDurationMin,
         }, totDurationMin, timePerQMin)
         payload.category = extraConfig?.category || bulkAnalysisData?.category || 'jee_main'
+        payload.audience = extraConfig?.audience || bulkAnalysisData?.audience || 'all'
         const newQuiz = await createQuiz(payload)
         await publishQuiz(newQuiz.id)
         targetQuiz = newQuiz
@@ -328,6 +337,14 @@ export default function AdminDashboard({ onLogout }) {
 
   if (screen === 'notices') return (
     <AdminNoticeManager onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'users') return (
+    <AdminUsers onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'planner') return (
+    <TestPlannerAdmin onBack={() => setScreen('dash')} />
   )
 
   if (screen === 'subscribers') return (
@@ -479,6 +496,13 @@ export default function AdminDashboard({ onLogout }) {
             onClick={() => setScreen('subscribers')}
           >
             <CreditCard size={16} aria-hidden /> Subscribers
+          </button>
+          <button
+            className="btn-sec"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            onClick={() => setScreen('planner')}
+          >
+            <CalendarDays size={16} aria-hidden /> Test Planner
           </button>
           <button
             className="btn-sec"
@@ -663,6 +687,18 @@ export default function AdminDashboard({ onLogout }) {
                   style={{ fontSize: 12, padding: '5px 8px' }}
                 >
                   {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+                <select
+                  className="inp-sm"
+                  title="Which students see this test"
+                  value={quiz.audience || 'all'}
+                  onChange={async e => {
+                    try { await updateQuiz(quiz.id, { audience: e.target.value }); reload() }
+                    catch (err) { alert(err?.response?.data?.detail || 'Could not change who sees this test.') }
+                  }}
+                  style={{ fontSize: 12, padding: '5px 8px' }}
+                >
+                  {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.id === 'all' ? 'Visible: all students' : `Visible: ${a.label}`}</option>)}
                 </select>
                 <button
                   className="btn-sec"

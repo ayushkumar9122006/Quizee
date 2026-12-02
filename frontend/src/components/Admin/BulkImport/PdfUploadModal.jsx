@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 import { analyzePdfForImport } from '../../../services/quizService.js'
 import { PRESETS, MARK_TYPES, presetDuration, presetInstructions, marksFor } from '../../../services/importPresets.js'
+import { AUDIENCES } from '../../../services/categories.js'
 
 export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quizId = null }) {
   const [file, setFile] = useState(null)
   const [quizTitle, setQuizTitle] = useState('')
   // Category preset: fills sections, marks per question type, duration and instructions (all editable)
   const [category, setCategory] = useState('jee_main')
+  const [audience, setAudience] = useState('all')
   const [marks, setMarks] = useState(PRESETS.jee_main.marks)
   const [totalDuration, setTotalDuration] = useState('180')   // '' = work it out from the question count
   const [instructionsEdited, setInstructionsEdited] = useState(false)
@@ -50,6 +52,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
       setFile(null)
       setQuizTitle('')
       setCategory('jee_main')
+      setAudience('all')
       setMarks(PRESETS.jee_main.marks)
       setSections(PRESETS.jee_main.sections)
       setInstructionsEdited(false)
@@ -225,6 +228,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
         ...data,
         questions,
         category,
+        audience,
         title: quizTitle.trim() || (file ? file.name.replace(/\.pdf$/i, '').replace(/_/g, ' ') : 'Imported Quiz'),
         totalDurationMinutes: Number(Number(parsedDur).toFixed(2)),
         timePerQMin: perQMin,
@@ -353,6 +357,12 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
               </button>
             ))}
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12, fontWeight: 700, color: '#374151', flexWrap: 'wrap' }}>
+            Visible to
+            <select className="inp-sm" value={audience} onChange={e => setAudience(e.target.value)} disabled={analyzing} style={{ fontSize: 12 }}>
+              {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+            </select>
+          </label>
           <div style={{ fontSize: 11.5, color: '#6366f1', marginTop: 6 }}>{PRESETS[category].hint}{category === 'jee_advanced' ? ' · needs the JEE Main + Advanced plan' : ''}</div>
         </div>
 

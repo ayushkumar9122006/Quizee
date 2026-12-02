@@ -6,7 +6,7 @@ import StudentPage  from './pages/StudentPage.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
 import { toggleDiag } from './services/diag.js'
 import PolicyLinks from './components/Common/PolicyLinks.jsx'
-import { Bell } from 'lucide-react'
+import { Bell, Users } from 'lucide-react'
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -150,6 +150,13 @@ export default function App() {
                     {unreadNoticesCount}
                   </span>
                 )}
+              </button>
+            )}
+
+            {user.role === 'admin' && (
+              <button className="btn-sec" style={{ fontSize:12, padding:'5px 10px', display:'flex', alignItems:'center', gap:5, flexShrink:0 }}
+                onClick={() => window.dispatchEvent(new CustomEvent('admin:open', { detail: 'users' }))} title="All users">
+                <Users size={15} aria-hidden /> Users
               </button>
             )}
 

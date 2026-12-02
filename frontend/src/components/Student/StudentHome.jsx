@@ -6,6 +6,7 @@ import { categoryLabel } from '../../services/categories.js'
 import { resumableSeconds } from '../../services/attemptStorage.js'
 import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
+import TestPlannerCard from './TestPlannerCard.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 
 function formatIST(dateStr) {
@@ -353,6 +354,8 @@ export default function StudentHome({
           <p style={{ color: '#9ca3af', fontSize: 14 }}>Your instructor has not scheduled any quizzes at this time.</p>
         </div>
       )}
+
+      <TestPlannerCard />
 
       <AccessBanner status={billing} onChange={setBilling} />
 

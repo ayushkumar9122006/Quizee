@@ -252,3 +252,27 @@ async def maybe_send_reminder(db: AsyncSession, user: User) -> None:
         await send_email(user.email, user.name, "Your QuiZee access ends in 2 days", "\n".join(lines), simple_email_html("Access ending soon", lines))
     except Exception as e:
         print(f"[billing] reminder email failed: {e}")
+
+
+# ── who sees plan-limited tests / test plans ──────────────────────────────────
+
+async def viewer_plans(db: AsyncSession, user: User) -> Optional[set]:
+    """
+    Plans whose tests / test plans this user sees (None = everything).
+    Everything: admins, payments switched off, students still on the free trial.
+    Paid students: their current plan (the one that ends later).
+    """
+    if not settings.payments_enabled or _is_admin(user):
+        return None
+    await ensure_access_until(db, user)
+    paid = (await db.execute(
+        select(Payment.id).where(Payment.user_id == user.id, Payment.status.in_(["paid", "granted"])).limit(1)
+    )).first() is not None
+    if not paid:
+        return {"main", "advanced"}
+    a, m = user.advanced_until, user.access_until
+    return {"advanced"} if a and (not m or a >= m) else {"main"}
+
+
+def visible_to(audience: Optional[str], plans: Optional[set]) -> bool:
+    return plans is None or (audience or "all") == "all" or audience in plans

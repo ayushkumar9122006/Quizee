@@ -1,5 +1,5 @@
 """Payments + test categories: quizzes.category, users.access_until / advanced_until / reminder_sent_for, payments table,
-questions.chapter_confidence / tag_text
+questions.chapter_confidence / tag_text, quizzes.audience, test_plans
 
 Revision ID: 0016
 Revises: 0015
@@ -25,6 +25,22 @@ def upgrade() -> None:
         op.add_column("users", sa.Column("advanced_until", sa.DateTime(), nullable=True))
     if "category" not in {c["name"] for c in insp.get_columns("quizzes")}:
         op.add_column("quizzes", sa.Column("category", sa.String(30), nullable=False, server_default="jee_main"))
+    if "audience" not in {c["name"] for c in insp.get_columns("quizzes")}:
+        op.add_column("quizzes", sa.Column("audience", sa.String(20), nullable=False, server_default="all"))
+    if "test_plans" not in set(insp.get_table_names()):
+        op.create_table(
+            "test_plans",
+            sa.Column("id", sa.String(36), primary_key=True),
+            sa.Column("title", sa.String(200), nullable=False),
+            sa.Column("note", sa.Text(), nullable=True),
+            sa.Column("audience", sa.String(20), nullable=False, server_default="all"),
+            sa.Column("file_name", sa.String(255), nullable=True),
+            sa.Column("file_type", sa.String(100), nullable=True),
+            sa.Column("file_data", sa.Text(), nullable=True),
+            sa.Column("creator_id", sa.String(36), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
+            sa.Column("created_at", sa.DateTime(), nullable=False, server_default=sa.func.now()),
+        )
+        op.create_index("ix_test_plans_created_at", "test_plans", ["created_at"])
     qcols = {c["name"] for c in insp.get_columns("questions")}
     if "chapter_confidence" not in qcols:
         op.add_column("questions", sa.Column("chapter_confidence", sa.Float(), nullable=True))
@@ -58,8 +74,11 @@ def downgrade() -> None:
     for c in ("advanced_until", "reminder_sent_for", "access_until"):
         if c in cols:
             op.drop_column("users", c)
-    if "category" in {c["name"] for c in insp.get_columns("quizzes")}:
-        op.drop_column("quizzes", "category")
+    if "test_plans" in set(insp.get_table_names()):
+        op.drop_table("test_plans")
+    for c in ("audience", "category"):
+        if c in {x["name"] for x in insp.get_columns("quizzes")}:
+            op.drop_column("quizzes", c)
     qcols = {c["name"] for c in insp.get_columns("questions")}
     for c in ("tag_text", "chapter_confidence"):
         if c in qcols:

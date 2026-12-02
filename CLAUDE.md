@@ -90,6 +90,11 @@ formula patterns; AI prompt lists each chapter with its topics, temperature 0, o
 keywords disagree a second AI call picks between the two. confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
 (plain text of image-only statements) + chapter_confidence saved (migration 0016). test_chapter_tagging.py with
 tests_data/chapter_benchmark.py: keywords 100% tuned set / 77% held-out; AI flow tested with a simulated model only.
+Audience per test (quizzes.audience: all | main | advanced) and Test planner (test_plans table, routers/test_plans.py,
+file as data URL ≤ 10 MB): billing_service.viewer_plans() → None (everything: admin, payments off, trial) or the
+student's current plan (the later end date); hidden tests are filtered from /quizzes/published and 403 on open / start.
+Admin "Users" (top bar button → event "admin:open") lists users, deletes students (cascades, re-ranks their tests);
+an admin can be deleted only with no tests / notices; never yourself (routers/admin_users.py). test_admin_features.py.
 JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
 +4 full, +1 per correct option chosen if no wrong one, −2 any wrong, 0 blank (crud/session.py evaluate_answer,
 test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site
