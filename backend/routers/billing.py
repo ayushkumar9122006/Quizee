@@ -37,6 +37,11 @@ class GrantIn(BaseModel):
     user_id: str
     days: int = Field(ge=1, le=365)
     note: str = ""
+    plan: str = "advanced"
+
+
+class OrderIn(BaseModel):
+    plan: str = "main"
 
 
 @router.get("/status")
@@ -47,13 +52,15 @@ async def status(background: BackgroundTasks, db: AsyncSession = Depends(get_db)
 
 
 @router.post("/order")
-async def order(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def order(data: OrderIn = OrderIn(), db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     if not settings.payments_enabled:
         raise HTTPException(status_code=400, detail="Payments are not switched on yet.")
     if user.role == UserRole.admin:
         raise HTTPException(status_code=400, detail="Admins don't need a pass.")
+    if data.plan not in bs.plans():
+        raise HTTPException(status_code=400, detail="Unknown plan.")
     try:
-        return await bs.create_order(db, user)
+        return await bs.create_order(db, user, data.plan)
     except Exception as e:
         print(f"[billing] order failed: {e}")
         raise HTTPException(status_code=502, detail="Could not start the payment. Please try again in a minute.")
@@ -71,7 +78,7 @@ async def verify(data: VerifyIn, background: BackgroundTasks, db: AsyncSession =
     added = await bs.mark_paid(db, data.razorpay_order_id, data.razorpay_payment_id)
     await db.commit()
     if added:
-        background.add_task(bs.send_receipt, user.name, user.email, data.razorpay_payment_id, added.amount_paise, added.days, added.access_until)
+        background.add_task(bs.send_receipt, user.name, user.email, data.razorpay_payment_id, added.amount_paise, added.days, added.access_until, added.plan)
     return await bs.status_for(db, user)
 
 
@@ -89,7 +96,7 @@ async def webhook(request: Request, background: BackgroundTasks, db: AsyncSessio
             await db.commit()
             if added:
                 u = (await db.execute(select(User).where(User.id == added.user_id))).scalar_one()
-                background.add_task(bs.send_receipt, u.name, u.email, payment_id, added.amount_paise, added.days, added.access_until)
+                background.add_task(bs.send_receipt, u.name, u.email, payment_id, added.amount_paise, added.days, added.access_until, added.plan)
     elif event.get("event") == "payment.failed":
         ent = (event.get("payload", {}).get("payment") or {}).get("entity") or {}
         row = (await db.execute(select(Payment).where(Payment.razorpay_order_id == ent.get("order_id")))).scalar_one_or_none()
@@ -108,12 +115,16 @@ async def subscribers(page: int = 1, per_page: int = 50, q: str = "", status: st
     if q.strip():
         like = f"%{q.strip().lower()}%"
         base = base.where(or_(func.lower(User.name).like(like), func.lower(User.email).like(like)))
+    live = or_(User.access_until > now, User.advanced_until > now)
+    ended = (or_(User.access_until.is_not(None), User.advanced_until.is_not(None))
+             & or_(User.access_until.is_(None), User.access_until <= now)
+             & or_(User.advanced_until.is_(None), User.advanced_until <= now))
     if status == "expired":
-        base = base.where(User.access_until.is_not(None), User.access_until <= now)
+        base = base.where(ended)
     elif status == "active":
-        base = base.where(User.access_until > now, User.id.in_(select(paid.c.user_id)))
+        base = base.where(live, User.id.in_(select(paid.c.user_id)))
     elif status == "trial":
-        base = base.where(or_(User.access_until.is_(None), User.access_until > now), User.id.not_in(select(paid.c.user_id)))
+        base = base.where(or_(live, (User.access_until.is_(None) & User.advanced_until.is_(None))), User.id.not_in(select(paid.c.user_id)))
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar()
     per_page = max(1, min(per_page, 200))
     pages = max(1, -(-total // per_page))
@@ -129,14 +140,17 @@ async def subscribers(page: int = 1, per_page: int = 50, q: str = "", status: st
     for u in users:
         n, amount, last = pays.get(u.id, (0, 0, None))
         paid_any = (amount or 0) > 0 or n > 0
-        if not settings.payments_enabled and u.access_until is None:
+        main_end = bs._until(u, "main")
+        if not settings.payments_enabled and main_end is None:
             st = "free"
-        elif u.access_until is None or u.access_until > now:
+        elif main_end is None or main_end > now:
             st = "active" if paid_any else "trial"
         else:
             st = "expired"
+        plan = "advanced" if (u.advanced_until and u.advanced_until > now) else ("main" if main_end and main_end > now else None)
         rows.append({
-            "id": u.id, "name": u.name, "email": u.email, "status": st, "access_until": u.access_until,
+            "id": u.id, "name": u.name, "email": u.email, "status": st, "plan": plan,
+            "access_until": main_end, "advanced_until": u.advanced_until,
             "payments": n, "paid_total_paise": int(amount or 0), "last_payment_at": last, "joined": u.created_at,
         })
     month = (await db.execute(
@@ -145,9 +159,9 @@ async def subscribers(page: int = 1, per_page: int = 50, q: str = "", status: st
     )).one()
     counts = {
         "active": (await db.execute(select(func.count()).select_from(User).where(
-            User.role == UserRole.student.value, User.access_until > now, User.id.in_(select(paid.c.user_id))))).scalar(),
+            User.role == UserRole.student.value, live, User.id.in_(select(paid.c.user_id))))).scalar(),
         "expired": (await db.execute(select(func.count()).select_from(User).where(
-            User.role == UserRole.student.value, User.access_until.is_not(None), User.access_until <= now))).scalar(),
+            User.role == UserRole.student.value, ended))).scalar(),
     }
     return {
         "enabled": settings.payments_enabled,
@@ -162,5 +176,5 @@ async def grant(data: GrantIn, db: AsyncSession = Depends(get_db), admin: User =
     u = (await db.execute(select(User).where(User.id == data.user_id))).scalar_one_or_none()
     if not u or u.role == UserRole.admin:
         raise HTTPException(status_code=404, detail="Student not found")
-    p = await bs.grant_days(db, u.id, data.days, data.note)
-    return {"ok": True, "access_until": p.access_until}
+    p = await bs.grant_days(db, u.id, data.days, data.note, data.plan)
+    return {"ok": True, "access_until": p.access_until, "plan": p.plan}

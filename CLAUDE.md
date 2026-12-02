@@ -34,7 +34,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Backend env var names (values only in Render): DATABASE_URL, SECRET_KEY, FRONTEND_URL, ENVIRONMENT, GOOGLE_CLIENT_ID,
   BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), plus the defaults in render.yaml.
 - Payments (Phase 5, off until set): PAYMENTS_ENABLED=true, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET;
-  optional PASS_PRICE_PAISE (10000), PASS_DAYS (30), TRIAL_DAYS (10). Razorpay webhook URL: <backend>/billing/webhook
+  optional PASS_MAIN_PAISE (9900), PASS_ADVANCED_PAISE (19900), PASS_DAYS (30), TRIAL_DAYS (10). Razorpay webhook URL: <backend>/billing/webhook
   (events payment.captured, order.paid, payment.failed).
 
 ## Local development
@@ -68,6 +68,9 @@ Phase 5 code done (services/billing_service.py, routers/billing.py, migration 00
 first check after payments are switched on; start-attempt returns 402 for NEW tests without access (resume always allowed);
 verify checks the HMAC signature; webhook + verify add days once per order; admin "Subscribers" screen + free days;
 "2 days left" email once; receipt email. Not tested with real Razorpay keys yet (needs KYC, 5.1).
+Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
+Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both. quizzes.category
+(default jee_main) is set per test on the admin card; Phase 3 import presets should set it too.
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";
@@ -77,7 +80,7 @@ verify checks the HMAC signature; webhook + verify add days once per order; admi
 3. Test categories on import: JEE Main, Part syllabus, JEE Advanced (multi-correct + partial marking already exists), Formula-based;
    presets for sections/marks/duration (editable). Solution PDF upload after creation already exists.
 4. Policy pages (Razorpay needs: About, Contact, Pricing, Terms, Privacy, Refund) + Disclaimer. privacy.html and terms.html exist.
-5. Payments: 10-day free trial, then ₹100/month via Razorpay (start with a one-time 30-day pass; signature check + webhook).
+5. Payments: 10-day free trial, then 30-day plans via Razorpay: JEE Main ₹99, JEE Main + Advanced ₹199 (one-time, signature check + webhook).
    Vercel Hobby is non-commercial → Vercel Pro once charging.
 6. UI polish: one icon set, compact test cards, small animations.
 7. Final manual test on the live site.

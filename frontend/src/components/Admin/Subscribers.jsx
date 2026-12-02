@@ -23,6 +23,7 @@ export default function Subscribers({ onBack }) {
   const [grantFor, setGrantFor] = useState(null)
   const [days, setDays] = useState(7)
   const [note, setNote] = useState('')
+  const [grantPlan, setGrantPlan] = useState('advanced')
   const [busy, setBusy] = useState(false)
 
   const load = () => getSubscribers({ page, q: q.trim(), status }).then(d => { setData(d); setError(null) })
@@ -31,7 +32,7 @@ export default function Subscribers({ onBack }) {
 
   const give = async () => {
     setBusy(true)
-    try { await grantDays(grantFor.id, Number(days), note); setGrantFor(null); setNote(''); await load() }
+    try { await grantDays(grantFor.id, Number(days), note, grantPlan); setGrantFor(null); setNote(''); await load() }
     catch (e) { alert(e?.response?.data?.detail || 'Could not add days.') }
     setBusy(false)
   }
@@ -84,7 +85,7 @@ export default function Subscribers({ onBack }) {
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 720 }}>
           <thead>
             <tr style={{ color: '#64748b', fontSize: 11, textAlign: 'left', borderBottom: '1.5px solid #f1f5f9' }}>
-              <th style={{ padding: '10px' }}>STUDENT</th><th>STATUS</th><th>ACCESS UNTIL</th><th>PAYMENTS</th><th>PAID</th><th>JOINED</th><th />
+              <th style={{ padding: '10px' }}>STUDENT</th><th>STATUS</th><th>PLAN</th><th>ACCESS UNTIL</th><th>PAYMENTS</th><th>PAID</th><th>JOINED</th><th />
             </tr>
           </thead>
           <tbody>
@@ -94,6 +95,7 @@ export default function Subscribers({ onBack }) {
                 <tr key={s.id} style={{ borderBottom: '1px solid #f8fafc' }}>
                   <td style={{ padding: '10px' }}><div style={{ fontWeight: 800 }}>{s.name}</div><div style={{ fontSize: 11.5, color: '#94a3b8' }}>{s.email}</div></td>
                   <td><span style={{ padding: '2px 9px', borderRadius: 20, background: bg, color: col, fontWeight: 800, fontSize: 11.5 }}>{label}</span></td>
+                  <td>{s.plan === 'advanced' ? 'Main + Advanced' : s.plan === 'main' ? 'JEE Main' : '—'}</td>
                   <td>{day(s.access_until)}</td>
                   <td>{s.payments}</td>
                   <td>₹{(s.paid_total_paise / 100).toLocaleString('en-IN')}</td>
@@ -119,6 +121,11 @@ export default function Subscribers({ onBack }) {
           <div style={{ background: '#fff', borderRadius: 16, padding: '1.4rem', maxWidth: 380, width: '100%' }}>
             <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>Give free days</h3>
             <p style={{ margin: '0 0 12px', fontSize: 13, color: '#6b7280' }}>{grantFor.name} · {grantFor.email}</p>
+            <label style={{ fontSize: 12.5, fontWeight: 700 }}>Plan</label>
+            <select className="inp-sm" value={grantPlan} onChange={e => setGrantPlan(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', margin: '4px 0 10px' }}>
+              <option value="advanced">JEE Main + Advanced</option>
+              <option value="main">JEE Main</option>
+            </select>
             <label style={{ fontSize: 12.5, fontWeight: 700 }}>Days</label>
             <input className="inp-sm" type="number" min="1" max="365" value={days} onChange={e => setDays(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', margin: '4px 0 10px' }} />
             <label style={{ fontSize: 12.5, fontWeight: 700 }}>Note (optional)</label>

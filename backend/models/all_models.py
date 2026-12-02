@@ -67,7 +67,8 @@ class User(Base):
     avatar_url  : Mapped[str|None] = mapped_column(String(500), nullable=True)
     target_marks: Mapped[float|None] = mapped_column(Float, nullable=True)  # student's JEE goal, out of 300
     daily_goal  : Mapped[int]   = mapped_column(Integer, default=10, server_default="10", nullable=False)  # questions to revise per day (streak)
-    access_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # trial / paid access ends (UTC); set on first check
+    access_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main plan access ends (UTC); set on first check
+    advanced_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main + Advanced plan access ends (covers Main too)
     reminder_sent_for: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # access_until the "2 days left" email was sent for
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
@@ -130,6 +131,7 @@ class Quiz(Base):
     tags           : Mapped[list|None]  = mapped_column(JSON, nullable=True)     # ["math","algebra"]
     subject        : Mapped[str|None]   = mapped_column(String(255), nullable=True)
     difficulty     : Mapped[str|None]   = mapped_column(String(50), nullable=True)  # easy/medium/hard
+    category       : Mapped[str]        = mapped_column(String(30), default="jee_main", server_default="jee_main", nullable=False)  # jee_main | jee_advanced | part_syllabus | formula
     instructions   : Mapped[str|None]   = mapped_column(Text, nullable=True)
     solution_pdf   : Mapped[str|None]   = mapped_column(Text, nullable=True)     # base64 data URL or path
     solution_pdf_name: Mapped[str|None] = mapped_column(String(255), nullable=True) # original filename
@@ -546,6 +548,7 @@ class Payment(Base):
     amount_paise        : Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
     currency            : Mapped[str]           = mapped_column(String(8), nullable=False, default="INR")
     days                : Mapped[int]           = mapped_column(Integer, nullable=False, default=30)
+    plan                : Mapped[str]           = mapped_column(String(20), nullable=False, default="main")   # main | advanced
     status              : Mapped[str]           = mapped_column(String(20), nullable=False, default="created")  # created | paid | failed | granted
     note                : Mapped[str|None]      = mapped_column(String(255), nullable=True)
     access_until        : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)   # access end after this payment

@@ -1,4 +1,4 @@
-"""Payments: users.access_until, users.reminder_sent_for, payments table
+"""Payments + test categories: quizzes.category, users.access_until / advanced_until / reminder_sent_for, payments table
 
 Revision ID: 0016
 Revises: 0015
@@ -20,6 +20,10 @@ def upgrade() -> None:
         op.add_column("users", sa.Column("access_until", sa.DateTime(), nullable=True))
     if "reminder_sent_for" not in cols:
         op.add_column("users", sa.Column("reminder_sent_for", sa.DateTime(), nullable=True))
+    if "advanced_until" not in cols:
+        op.add_column("users", sa.Column("advanced_until", sa.DateTime(), nullable=True))
+    if "category" not in {c["name"] for c in insp.get_columns("quizzes")}:
+        op.add_column("quizzes", sa.Column("category", sa.String(30), nullable=False, server_default="jee_main"))
     if "payments" not in set(insp.get_table_names()):
         op.create_table(
             "payments",
@@ -30,6 +34,7 @@ def upgrade() -> None:
             sa.Column("amount_paise", sa.Integer(), nullable=False, server_default="0"),
             sa.Column("currency", sa.String(8), nullable=False, server_default="INR"),
             sa.Column("days", sa.Integer(), nullable=False, server_default="30"),
+            sa.Column("plan", sa.String(20), nullable=False, server_default="main"),
             sa.Column("status", sa.String(20), nullable=False, server_default="created"),
             sa.Column("note", sa.String(255), nullable=True),
             sa.Column("access_until", sa.DateTime(), nullable=True),
@@ -44,6 +49,8 @@ def downgrade() -> None:
     if "payments" in set(insp.get_table_names()):
         op.drop_table("payments")
     cols = {c["name"] for c in insp.get_columns("users")}
-    for c in ("reminder_sent_for", "access_until"):
+    for c in ("advanced_until", "reminder_sent_for", "access_until"):
         if c in cols:
             op.drop_column("users", c)
+    if "category" in {c["name"] for c in insp.get_columns("quizzes")}:
+        op.drop_column("quizzes", "category")

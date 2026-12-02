@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
+import { categoryLabel } from '../../services/categories.js'
 import { resumableSeconds } from '../../services/attemptStorage.js'
 import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
@@ -148,6 +149,9 @@ export default function StudentHome({
             <div style={{ flex: 1, minWidth: 0, flexBasis: 220 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                 <span style={{ fontWeight: 800, fontSize: 17, color: '#111827' }}>{quiz.title}</span>
+                <span style={{ padding: '2px 8px', borderRadius: 20, background: quiz.category === 'jee_advanced' ? '#fdf2f8' : '#f1f5f9', color: quiz.category === 'jee_advanced' ? '#9d174d' : '#475569', fontSize: 11, fontWeight: 800 }}>
+                  {categoryLabel(quiz.category)}
+                </span>
                 <span style={{
                   padding: '2px 9px',
                   borderRadius: 20,

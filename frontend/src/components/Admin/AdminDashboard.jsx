@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useQuizzes } from '../../hooks/useQuizzes.js'
 import {
   createQuiz, publishQuiz, toApiFormat, uploadSolutionPdf,
-  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability
+  deleteSolutionPdf, viewSolutionPdf, confirmBulkImport, updateQuizAvailability, updateQuiz
 } from '../../services/quizService.js'
 import SectionConfig from './SectionConfig.jsx'
 import QuestionEditor from './QuestionEditor.jsx'
@@ -14,6 +14,7 @@ import BatchInsights from './BatchInsights.jsx'
 import Subscribers from './Subscribers.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
+import { CATEGORIES } from '../../services/categories.js'
 import { formatMinutes } from '../../services/utils.js'
 
 function formatIST(dateStr) {
@@ -649,6 +650,18 @@ export default function AdminDashboard({ onLogout }) {
                 >
                   📊 Analytics
                 </button>
+                <select
+                  className="inp-sm"
+                  title="Category: decides which plan unlocks this test (JEE Advanced needs the Main + Advanced plan)"
+                  value={quiz.category || 'jee_main'}
+                  onChange={async e => {
+                    try { await updateQuiz(quiz.id, { category: e.target.value }); reload() }
+                    catch (err) { alert(err?.response?.data?.detail || 'Could not change the category.') }
+                  }}
+                  style={{ fontSize: 12, padding: '5px 8px' }}
+                >
+                  {CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
                 <button
                   className="btn-sec"
                   style={{ fontSize: 12, padding: '6px 11px' }}

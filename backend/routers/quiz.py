@@ -212,12 +212,14 @@ async def start_quiz_attempt(
     resumed = False
     if not attempt and user.role != UserRole.admin:
         # Trial / pass check only for NEW tests: a test already started is never blocked
-        from services.billing_service import has_access
-        if not await has_access(db, user):
-            raise HTTPException(
-                status_code=402,
-                detail=f"Your free trial or pass has ended. Subscribe for ₹{settings.pass_price_paise // 100} to continue writing tests.",
-            )
+        from services.billing_service import has_access, plan_for_category, plans
+        if not await has_access(db, user, quiz.category):
+            need = plans()[plan_for_category(quiz.category)]
+            if need["id"] == "advanced" and await has_access(db, user, "jee_main"):
+                msg = f"JEE Advanced tests need the JEE Main + Advanced plan (₹{need['price_paise'] // 100} for {need['days']} days)."
+            else:
+                msg = "Your free trial or pass has ended. Subscribe to continue writing tests."
+            raise HTTPException(status_code=402, detail=msg)
     if attempt:
         resumed = True
     else:

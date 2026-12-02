@@ -11,8 +11,8 @@ export async function getSubscribers({ page = 1, q = '', status = '' } = {}) {
   return data
 }
 
-export async function grantDays(userId, days, note = '') {
-  const { data } = await api.post('/billing/grant', { user_id: userId, days, note })
+export async function grantDays(userId, days, note = '', plan = 'advanced') {
+  const { data } = await api.post('/billing/grant', { user_id: userId, days, note, plan })
   return data
 }
 
@@ -31,9 +31,9 @@ function loadCheckout() {
  * Opens Razorpay Checkout for one pass. Resolves with the new billing status after the
  * server has checked the payment, or null if the student closed the window.
  */
-export async function buyPass() {
+export async function buyPass(plan = 'main') {
   await loadCheckout()
-  const { data: order } = await api.post('/billing/order')
+  const { data: order } = await api.post('/billing/order', { plan })
   return new Promise((resolve, reject) => {
     const rzp = new window.Razorpay({
       key: order.key_id,
@@ -41,7 +41,7 @@ export async function buyPass() {
       currency: order.currency,
       order_id: order.order_id,
       name: 'QuiZee',
-      description: `${order.pass_days}-day pass`,
+      description: `${order.plan_name} · ${order.pass_days} days`,
       prefill: { name: order.name, email: order.email },
       theme: { color: '#6366f1' },
       handler: async resp => {

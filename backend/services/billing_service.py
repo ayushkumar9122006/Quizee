@@ -1,12 +1,17 @@
 """
-10-day free trial, then ₹100 for a 30-day pass (one-time payment, no auto-renewal), via Razorpay.
+10-day free trial, then 30-day passes (one-time payment, no auto-renewal) via Razorpay. Two plans:
 
-Flow:  POST /billing/order  → Razorpay order (server-side amount)
+  main      JEE Main plan (₹99):            JEE Main full syllabus, part syllabus and formula tests
+  advanced  JEE Main + Advanced plan (₹199): everything above + JEE Advanced full syllabus tests
+
+Each plan has its own end date (users.access_until = Main, users.advanced_until = Main + Advanced),
+so buying one never shortens the other. The trial gives both.
+
+Flow:  POST /billing/order {plan} → Razorpay order (server-side amount)
        Razorpay Checkout in the browser
        POST /billing/verify → HMAC-SHA256(order_id|payment_id, key_secret) must match, then +30 days
        POST /billing/webhook (Razorpay → server) catches payments where the student closed the app
-Access is extended exactly once per order (row status "created" → "paid"), so verify + webhook
-arriving together can never add 60 days.
+Access is extended exactly once per order (row status "created" → "paid").
 
 Nothing is enforced until settings.payments_enabled (PAYMENTS_ENABLED=true and keys set).
 Existing students get their trial counted from the first time they are checked after that.
@@ -26,57 +31,104 @@ from database.config import settings
 from models.all_models import Payment, User, UserRole
 
 REMIND_DAYS = 2
+ADVANCED_ONLY = {"jee_advanced"}   # test categories that need the Main + Advanced plan
+
+
+def plans() -> dict:
+    return {
+        "main": {"id": "main", "name": "JEE Main", "price_paise": settings.pass_main_paise, "days": settings.pass_days,
+                 "includes": ["JEE Main full syllabus tests", "Part syllabus tests", "Formula tests"]},
+        "advanced": {"id": "advanced", "name": "JEE Main + Advanced", "price_paise": settings.pass_advanced_paise, "days": settings.pass_days,
+                     "includes": ["JEE Main full syllabus tests", "JEE Advanced full syllabus tests", "Part syllabus tests", "Formula tests"]},
+    }
+
+
+def plan_for_category(category: Optional[str]) -> str:
+    return "advanced" if (category or "jee_main") in ADVANCED_ONLY else "main"
 
 
 def _now() -> datetime:
     return datetime.utcnow()
 
 
+def _is_admin(user: User) -> bool:
+    return user.role in (UserRole.admin, "admin")
+
+
 # ── access ────────────────────────────────────────────────────────────────────
 
 async def ensure_access_until(db: AsyncSession, user: User) -> Optional[datetime]:
-    """Start the free trial the first time a student is checked (payments on)."""
-    if user.role == UserRole.admin or user.role == "admin":
+    """Start the free trial (both plans) the first time a student is checked (payments on)."""
+    if _is_admin(user):
         return None
-    if user.access_until is None:
-        start = max(user.created_at or _now(), _now())
-        user.access_until = start + timedelta(days=settings.trial_days)
+    if user.access_until is None and user.advanced_until is None:
+        end = max(user.created_at or _now(), _now()) + timedelta(days=settings.trial_days)
+        user.access_until = end
+        user.advanced_until = end
         await db.flush()
     return user.access_until
 
 
-async def has_access(db: AsyncSession, user: User) -> bool:
-    if not settings.payments_enabled or user.role in (UserRole.admin, "admin"):
+def _until(user: User, plan: str) -> Optional[datetime]:
+    """Access end for a plan. Main + Advanced covers Main."""
+    if plan == "advanced":
+        return user.advanced_until
+    vals = [d for d in (user.access_until, user.advanced_until) if d]
+    return max(vals) if vals else None
+
+
+async def has_access(db: AsyncSession, user: User, category: Optional[str] = None) -> bool:
+    if not settings.payments_enabled or _is_admin(user):
         return True
-    until = await ensure_access_until(db, user)
+    await ensure_access_until(db, user)
+    until = _until(user, plan_for_category(category))
     return until is not None and until > _now()
+
+
+def _left(until: Optional[datetime]) -> int:
+    if not until:
+        return 0
+    secs = (until - _now()).total_seconds()
+    return max(0, int(-(-secs // 86400))) if secs > 0 else 0
 
 
 async def status_for(db: AsyncSession, user: User) -> dict:
     out = {
         "enabled": settings.payments_enabled,
         "key_id": settings.razorpay_key_id if settings.payments_enabled else None,
-        "price_paise": settings.pass_price_paise,
+        "plans": list(plans().values()),
         "pass_days": settings.pass_days,
         "trial_days": settings.trial_days,
     }
-    if not settings.payments_enabled or user.role in (UserRole.admin, "admin"):
-        return {**out, "status": "free", "access_until": None, "days_left": None}
-    until = await ensure_access_until(db, user)
+    if not settings.payments_enabled or _is_admin(user):
+        return {**out, "status": "free", "plan": None, "access_until": None, "advanced_until": None, "days_left": None, "advanced_days_left": None}
+    await ensure_access_until(db, user)
     paid = (await db.execute(
         select(Payment.id).where(Payment.user_id == user.id, Payment.status.in_(["paid", "granted"])).limit(1)
     )).first() is not None
-    left = (until - _now()).total_seconds() if until else -1
-    status = ("active" if paid else "trial") if left > 0 else "expired"
-    return {**out, "status": status, "access_until": until, "days_left": max(0, int(-(-left // 86400))) if left > 0 else 0}
+    main_left, adv_left = _left(_until(user, "main")), _left(user.advanced_until)
+    if main_left <= 0:
+        status, plan = "expired", None
+    else:
+        status = "active" if paid else "trial"
+        plan = "advanced" if adv_left > 0 else "main"
+    return {
+        **out, "status": status, "plan": plan,
+        "access_until": _until(user, "main"), "advanced_until": user.advanced_until,
+        "days_left": main_left, "advanced_days_left": adv_left,
+    }
 
 
-async def _extend(db: AsyncSession, user_id: str, days: int) -> datetime:
+async def _extend(db: AsyncSession, user_id: str, days: int, plan: str) -> datetime:
     user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one()
-    base = max(user.access_until or _now(), _now())
-    user.access_until = base + timedelta(days=days)
+    if plan == "advanced":
+        user.advanced_until = max(user.advanced_until or _now(), _now()) + timedelta(days=days)
+        until = user.advanced_until
+    else:
+        user.access_until = max(user.access_until or _now(), _now()) + timedelta(days=days)
+        until = user.access_until
     await db.flush()
-    return user.access_until
+    return until
 
 
 # ── Razorpay ─────────────────────────────────────────────────────────────────
@@ -85,17 +137,20 @@ def _auth() -> tuple[str, str]:
     return settings.razorpay_key_id, settings.razorpay_key_secret
 
 
-async def create_order(db: AsyncSession, user: User) -> dict:
-    """Server decides the amount; the browser only gets the order id."""
-    payment = Payment(user_id=user.id, amount_paise=settings.pass_price_paise, days=settings.pass_days, status="created")
+async def create_order(db: AsyncSession, user: User, plan: str = "main") -> dict:
+    """Server decides the amount from the plan; the browser only gets the order id."""
+    p = plans().get(plan)
+    if not p:
+        raise ValueError("Unknown plan")
+    payment = Payment(user_id=user.id, amount_paise=p["price_paise"], days=p["days"], plan=plan, status="created")
     db.add(payment)
     await db.flush()
     async with httpx.AsyncClient(timeout=20, auth=_auth()) as client:
         r = await client.post("https://api.razorpay.com/v1/orders", json={
-            "amount": settings.pass_price_paise,
+            "amount": p["price_paise"],
             "currency": "INR",
             "receipt": payment.id[:40],
-            "notes": {"user_id": user.id, "pass_days": str(settings.pass_days)},
+            "notes": {"user_id": user.id, "plan": plan, "pass_days": str(p["days"])},
         })
         r.raise_for_status()
         order = r.json()
@@ -103,12 +158,14 @@ async def create_order(db: AsyncSession, user: User) -> dict:
     await db.flush()
     return {
         "order_id": order["id"],
-        "amount": settings.pass_price_paise,
+        "amount": p["price_paise"],
         "currency": "INR",
         "key_id": settings.razorpay_key_id,
         "name": user.name,
         "email": user.email,
-        "pass_days": settings.pass_days,
+        "pass_days": p["days"],
+        "plan": plan,
+        "plan_name": p["name"],
     }
 
 
@@ -136,14 +193,15 @@ async def mark_paid(db: AsyncSession, order_id: str, payment_id: str) -> Optiona
     if not pid:
         return None
     payment = (await db.execute(select(Payment).where(Payment.id == pid))).scalar_one()
-    payment.access_until = await _extend(db, payment.user_id, payment.days)
+    payment.access_until = await _extend(db, payment.user_id, payment.days, payment.plan or "main")
     await db.flush()
     return payment
 
 
-async def grant_days(db: AsyncSession, user_id: str, days: int, note: str = "") -> Payment:
-    until = await _extend(db, user_id, days)
-    p = Payment(user_id=user_id, amount_paise=0, days=days, status="granted", note=(note or "Free days from admin")[:255],
+async def grant_days(db: AsyncSession, user_id: str, days: int, note: str = "", plan: str = "advanced") -> Payment:
+    plan = plan if plan in ("main", "advanced") else "advanced"
+    until = await _extend(db, user_id, days, plan)
+    p = Payment(user_id=user_id, amount_paise=0, days=days, plan=plan, status="granted", note=(note or "Free days from admin")[:255],
                 access_until=until, paid_at=_now())
     db.add(p)
     await db.flush()
@@ -157,12 +215,12 @@ def _fmt_day(d: datetime) -> str:
     return ist.strftime("%d %b %Y")
 
 
-async def send_receipt(user_name: str, user_email: str, payment_id: str, amount_paise: int, days: int, until: datetime) -> None:
+async def send_receipt(user_name: str, user_email: str, payment_id: str, amount_paise: int, days: int, until: datetime, plan: str = "main") -> None:
     from services.email_service import send_email, simple_email_html
     lines = [
         f"Hi {user_name}, thank you for your payment.",
         f"Amount: ₹{amount_paise / 100:.2f}",
-        f"Pass: {days} days of full access",
+        f"Plan: {plans().get(plan, {}).get('name', 'QuiZee')} · {days} days",
         f"Payment ID: {payment_id}",
         f"Your access is valid until {_fmt_day(until)}.",
         "Keep this email as your receipt. For any problem, reply with your payment ID.",
@@ -172,17 +230,22 @@ async def send_receipt(user_name: str, user_email: str, payment_id: str, amount_
 
 async def maybe_send_reminder(db: AsyncSession, user: User) -> None:
     """Once per access period: an email when 2 days or less are left."""
-    if not settings.payments_enabled or user.role in (UserRole.admin, "admin") or not user.access_until:
+    if not settings.payments_enabled or _is_admin(user):
         return
-    left = user.access_until - _now()
-    if left <= timedelta(0) or left > timedelta(days=REMIND_DAYS) or user.reminder_sent_for == user.access_until:
+    end = _until(user, "main")   # the later of the two plans: when the student loses all access
+    if not end:
         return
-    user.reminder_sent_for = user.access_until
+    left = end - _now()
+    if left <= timedelta(0) or left > timedelta(days=REMIND_DAYS) or user.reminder_sent_for == end:
+        return
+    user.reminder_sent_for = end
     await db.flush()
     from services.email_service import send_email, simple_email_html
+    pl = plans()
     lines = [
-        f"Hi {user.name}, your QuiZee access ends on {_fmt_day(user.access_until)}.",
-        f"To keep writing tests, open QuiZee and tap Subscribe: ₹{settings.pass_price_paise / 100:.0f} for {settings.pass_days} days.",
+        f"Hi {user.name}, your QuiZee access ends on {_fmt_day(end)}.",
+        f"To keep writing tests, open QuiZee and tap Subscribe: JEE Main ₹{pl['main']['price_paise'] / 100:.0f} or "
+        f"JEE Main + Advanced ₹{pl['advanced']['price_paise'] / 100:.0f}, for {settings.pass_days} days.",
         "Your results and progress stay saved either way.",
     ]
     try:

@@ -55,8 +55,9 @@ async def main():
         db.add_all([admin, st]); await db.commit()
         quiz = Quiz(title="Mock", creator_id=admin.id, status="published")
         quiz2 = Quiz(title="Mock 2", creator_id=admin.id, status="published")
-        db.add_all([quiz, quiz2]); await db.commit()
-        q1_id, q2_id = quiz.id, quiz2.id
+        adv = Quiz(title="Advanced 1", creator_id=admin.id, status="published", category="jee_advanced")
+        db.add_all([quiz, quiz2, adv]); await db.commit()
+        q1_id, q2_id, adv_id = quiz.id, quiz2.id, adv.id
 
         # 1. Payments off: nothing changes, nobody is locked
         settings.payments_enabled_flag = False
@@ -68,12 +69,13 @@ async def main():
         settings.payments_enabled_flag, settings.razorpay_key_id, settings.razorpay_key_secret = True, "rzp_test_x", KEY_SECRET
         settings.razorpay_webhook_secret = HOOK_SECRET
         s = await bs.status_for(db, st)
-        assert s["status"] == "trial" and s["days_left"] == 10, s
+        assert s["status"] == "trial" and s["days_left"] == 10 and s["advanced_days_left"] == 10 and s["plan"] == "advanced", s
+        assert await bs.has_access(db, st, "jee_advanced")   # trial includes Advanced
 
         # 3. Expired: a NEW test is refused (402), a started one still opens
         sess = QuizSession(quiz_id=quiz.id, status="active"); db.add(sess); await db.flush()
         db.add(Attempt(session_id=sess.id, student_id=st.id, status="in_progress")); await db.commit()
-        st.access_until = datetime.utcnow() - timedelta(hours=1); await db.commit()
+        st.access_until = st.advanced_until = datetime.utcnow() - timedelta(hours=1); await db.commit()
         assert not await bs.has_access(db, st)
         resp = await start_quiz_attempt(q1_id, db, st)          # resume: allowed
         assert resp.resumed
@@ -88,9 +90,13 @@ async def main():
         admin = (await db.execute(select(User).where(User.email == "a@t"))).scalar_one()
         st = (await db.execute(select(User).where(User.email == "r@t"))).scalar_one()
 
-        # 4. Order: amount decided by the server
-        o = await br.order(db, st)
-        assert o["amount"] == 10000 and o["order_id"] == "order_TEST1"
+        # 4. Order: amount decided by the server from the plan (JEE Main ₹99)
+        o = await br.order(br.OrderIn(plan="main"), db, st)
+        assert o["amount"] == 9900 and o["order_id"] == "order_TEST1" and o["plan"] == "main"
+        try:
+            await br.order(br.OrderIn(plan="gold"), db, st); raise SystemExit("unknown plan accepted")
+        except HTTPException as e:
+            assert e.status_code == 400
         await db.commit()
 
         # 5. Verify: bad signature refused; good one adds 30 days once
@@ -102,7 +108,15 @@ async def main():
         bg = BackgroundTasks()
         good = br.VerifyIn(razorpay_order_id=o["order_id"], razorpay_payment_id="pay_1", razorpay_signature=sign(o["order_id"], "pay_1"))
         s = await br.verify(good, bg, db, st)
-        assert s["status"] == "active" and s["days_left"] == 30, s
+        assert s["status"] == "active" and s["days_left"] == 30 and s["plan"] == "main" and s["advanced_days_left"] == 0, s
+        # JEE Main plan: Main / part / formula tests open, a JEE Advanced test asks for the bigger plan
+        assert await bs.has_access(db, st, "part_syllabus") and await bs.has_access(db, st, "formula")
+        try:
+            await start_quiz_attempt(adv_id, db, st); raise SystemExit("advanced test opened on the Main plan")
+        except HTTPException as e:
+            assert e.status_code == 402 and "Advanced" in e.detail, e.detail
+        await db.rollback()
+        st = (await db.execute(select(User).where(User.email == "r@t"))).scalar_one()
         assert len(bg.tasks) == 1   # receipt email
         until1 = st.access_until
         # same payment again (retry) + webhook for it: no extra days
@@ -113,8 +127,9 @@ async def main():
         await db.refresh(st)
         assert st.access_until == until1
 
-        # 6. Webhook alone (app closed before returning) adds the pass; bad signature refused
-        o2 = await br.order(db, st); await db.commit()
+        # 6. Webhook alone (app closed before returning) adds the Main + Advanced pass (₹199); bad signature refused
+        o2 = await br.order(br.OrderIn(plan="advanced"), db, st); await db.commit()
+        assert o2["amount"] == 19900
         body2 = json.dumps({"event": "payment.captured", "payload": {"payment": {"entity": {"id": "pay_2", "order_id": o2["order_id"]}}}}).encode()
         try:
             await br.webhook(FakeRequest(body2, "nope"), BackgroundTasks(), db); raise SystemExit("bad webhook accepted")
@@ -122,22 +137,25 @@ async def main():
             assert e.status_code == 400
         await br.webhook(FakeRequest(body2, hmac.new(HOOK_SECRET.encode(), body2, hashlib.sha256).hexdigest()), BackgroundTasks(), db)
         await db.refresh(st)
-        assert abs((st.access_until - until1).total_seconds() - 30 * 86400) < 5, (st.access_until, until1)
+        assert st.access_until == until1                                  # Main end date untouched
+        assert abs((st.advanced_until - datetime.utcnow()).total_seconds() - 30 * 86400) < 10
+        assert await bs.has_access(db, st, "jee_advanced")
+        assert (await bs.status_for(db, st))["plan"] == "advanced"
 
         # 7. Admin gives 5 free days on top
-        before = st.access_until
+        before = st.advanced_until
         await br.grant(br.GrantIn(user_id=st.id, days=5, note="topper"), db, admin); await db.commit()
         await db.refresh(st)
-        assert abs((st.access_until - before).total_seconds() - 5 * 86400) < 5
+        assert abs((st.advanced_until - before).total_seconds() - 5 * 86400) < 5
 
         # 8. "2 days left" email once per access period
-        st.access_until = datetime.utcnow() + timedelta(days=1, hours=2); await db.commit()
+        st.access_until = st.advanced_until = datetime.utcnow() + timedelta(days=1, hours=2); await db.commit()
         await bs.maybe_send_reminder(db, st); await bs.maybe_send_reminder(db, st)
         assert sum("ends in 2 days" in x for x in sent) == 1, sent
 
         # 9. Admin list
         lst = await br.subscribers(1, 50, "", "", db, admin)
-        assert lst["total"] == 1 and lst["students"][0]["status"] == "active" and lst["month"]["amount_paise"] == 20000, lst
+        assert lst["total"] == 1 and lst["students"][0]["status"] == "active" and lst["month"]["amount_paise"] == 9900 + 19900, lst
         assert (await br.subscribers(1, 50, "ravi", "active", db, admin))["total"] == 1
         assert (await br.subscribers(1, 50, "", "expired", db, admin))["total"] == 0
     await engine.dispose()

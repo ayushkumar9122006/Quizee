@@ -476,7 +476,7 @@ export default function StudentPage({
             ⚠ {startError}
             {needsPass && (
               <div style={{ marginTop: 10 }}>
-                <SubscribeButton status={null} onDone={() => { setNeedsPass(false); setStartError(null) }} />
+                <SubscribeButton status={null} only={instructionTarget?.category === 'jee_advanced' ? 'advanced' : null} onDone={() => { setNeedsPass(false); setStartError(null) }} />
               </div>
             )}
           </div>
