@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
+import { formatMinutes } from '../../services/utils.js'
 import { resumableSeconds } from '../../services/attemptStorage.js'
 import InstallAppButton from '../Common/InstallAppButton.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
@@ -37,6 +39,7 @@ export default function StudentHome({
 }) {
   const { quizzes, loading, error, reload } = usePublishedQuizzes()
   const [streak] = useStreak(Boolean(onNotebook))
+  const [showCompleted, setShowCompleted] = useState(false)
 
   // Map of completed quiz IDs
   const completedMap = {}
@@ -103,16 +106,158 @@ export default function StudentHome({
     }
   }
 
+  // One card per test (same look for every group)
+  const renderCard = ({ quiz, availability }) => {
+      const totalQ = quiz.question_count ?? quiz.questions?.length ?? 0
+      const mins = quiz.total_duration_minutes != null
+        ? quiz.total_duration_minutes
+        : totalQ * ((quiz.time_per_q_sec || quiz.timePerQ || 300) / 60)
+      const secs = quiz.sections?.length ? quiz.sections.map(x => x.name) : [...new Set((quiz.questions || []).map(q => q.section || 'General'))]
+
+      return (
+        <div
+          key={quiz.id}
+          style={{
+            background: '#fff',
+            borderRadius: 18,
+            border: '1.5px solid #e2e8f0',
+            overflow: 'hidden',
+            transition: 'box-shadow .2s',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+          }}
+          onMouseEnter={e => e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.06)'}
+          onMouseLeave={e => e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.02)'}
+        >
+          <div style={{ padding: '1.3rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+            <div style={{
+              width: 52,
+              height: 52,
+              borderRadius: 15,
+              background: availability.status === 'available' ? 'linear-gradient(135deg, #dcfce7, #bbf7d0)' : 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 24,
+              flexShrink: 0
+            }}>
+              {availability.status === 'completed' ? '🏆' : availability.status === 'scheduled' ? '🕒' : '📝'}
+            </div>
+
+            <div style={{ flex: 1, minWidth: 0, flexBasis: 220 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                <span style={{ fontWeight: 800, fontSize: 17, color: '#111827' }}>{quiz.title}</span>
+                <span style={{
+                  padding: '2px 9px',
+                  borderRadius: 20,
+                  background: availability.badgeBg,
+                  color: availability.badgeColor,
+                  border: `1px solid ${availability.badgeBorder}`,
+                  fontSize: 11,
+                  fontWeight: 800
+                }}>
+                  {availability.label}
+                </span>
+              </div>
+
+              <div style={{ fontSize: 12, color: '#64748b', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
+                <span>📝 {totalQ} questions</span>
+                <span>⏱ {formatMinutes(mins)}</span>
+                <span style={{ color: '#4f46e5', fontWeight: 600 }}>{availability.detail}</span>
+              </div>
+
+              {secs.length > 1 && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {secs.map(s => <span key={s} className="tag tag-purple">{s}</span>)}
+                </div>
+              )}
+            </div>
+
+            {/* Right Action Button */}
+            <div className="quiz-card-actions" style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
+              {onAnalytics && (
+                <button
+                  className="btn-sec"
+                  style={{ fontSize: 12, padding: '7px 12px' }}
+                  onClick={() => onAnalytics(quiz)}
+                >
+                  📊 Analytics
+                </button>
+              )}
+
+              {availability.isCompleted ? (
+                <button
+                  className="btn-sec"
+                  style={{ fontSize: 13, padding: '8px 16px', color: '#059669', borderColor: '#86efac', background: '#ecfdf5', fontWeight: 800 }}
+                  onClick={() => onViewAttempt ? onViewAttempt(availability.attempt) : onHistory()}
+                >
+                  View Result →
+                </button>
+              ) : availability.canStart ? (
+                (() => {
+                  const left = resumableSeconds(user?.id, quiz.id)
+                  return (left > 0 || quiz.in_progress) ? (
+                    <button
+                      className="btn-pri"
+                      style={{ fontSize: 14, padding: '8px 20px', fontWeight: 800, background: 'linear-gradient(135deg,#f59e0b,#f97316)' }}
+                      title="Continue where you left off. Your answers are saved."
+                      onClick={() => onTake(quiz)}
+                    >
+                      ▶ Resume Test{left > 0 ? ` · ${Math.floor(left / 60)}m left` : ''}
+                    </button>
+                  ) : (
+                    <button
+                      className="btn-pri"
+                      style={{ fontSize: 14, padding: '8px 20px', fontWeight: 800 }}
+                      onClick={() => onTake(quiz)}
+                    >
+                      Start Test →
+                    </button>
+                  )
+                })()
+              ) : availability.status === 'scheduled' ? (
+                <button
+                  className="btn-sec"
+                  disabled
+                  style={{ fontSize: 12, padding: '8px 14px', background: '#f8fafc', color: '#94a3b8', cursor: 'not-allowed' }}
+                >
+                  Available Soon
+                </button>
+              ) : (
+                <button
+                  className="btn-sec"
+                  disabled
+                  style={{ fontSize: 12, padding: '8px 14px', background: '#f8fafc', color: '#94a3b8', cursor: 'not-allowed' }}
+                >
+                  Test Closed
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )
+  }
+
+  // Group the tests so "Available now" is always at the top
+  const groups = { available: [], scheduled: [], closed: [], completed: [] }
+  quizzes.forEach(quiz => {
+    const availability = getQuizAvailability(quiz)
+    groups[availability.status]?.push({ quiz, availability })
+  })
+  groups.scheduled.sort((a, b) => new Date(a.quiz.availability_start || 0) - new Date(b.quiz.availability_start || 0))
+  const resumable = groups.available
+    .map(({ quiz }) => ({ quiz, left: resumableSeconds(user?.id, quiz.id) }))
+    .filter(x => x.left > 0 || x.quiz.in_progress)
+
   return (
-    <div style={{ maxWidth: 740, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="student-home" style={{ maxWidth: 740, margin: '0 auto', padding: '2rem 1.5rem' }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h2 style={{ fontSize: 24, fontWeight: 900, margin: '0 0 4px', color: '#111827' }}>Available Tests</h2>
+          <h2 style={{ fontSize: 24, fontWeight: 900, margin: '0 0 4px', color: '#111827' }}>Your Tests</h2>
           <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>Welcome back, <strong style={{ color: '#111827' }}>{user?.name}</strong>!</p>
           {streak && <div style={{ marginTop: 10 }}><StreakChip streak={streak} onClick={onNotebook} /></div>}
         </div>
-        <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
+        <div className="page-actions" style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
           {onProgress && (
             <button className="btn-pri" onClick={onProgress} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               📈 My Progress
@@ -130,24 +275,8 @@ export default function StudentHome({
             🗂 My Test History ({histCount || attempts.length})
           </button>
           <InstallAppButton />
-          <button className="btn-sec" onClick={onLogout}>Sign out</button>
         </div>
       </div>
-
-      {onProgress && (histCount || attempts.length) > 0 && (
-        <div
-          onClick={onProgress}
-          role="button"
-          style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 16, cursor: 'pointer', background: 'linear-gradient(135deg,#eef2ff,#f5f3ff)', border: '1px solid #c7d2fe', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <span style={{ fontSize: 28 }} aria-hidden>🎯</span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 800, color: '#312e81', fontSize: 15 }}>See if you're improving</div>
-            <div style={{ fontSize: 13, color: '#4f46e5' }}>Your score curve across {histCount || attempts.length} test{(histCount || attempts.length) !== 1 ? 's' : ''}, the chapters you keep getting wrong, and what to revise next.</div>
-          </div>
-          <span style={{ fontWeight: 800, color: '#4338ca' }}>→</span>
-        </div>
-      )}
 
       {/* Notice Alert Banner (if unread notices exist) */}
       {unreadCount > 0 && (
@@ -214,139 +343,62 @@ export default function StudentHome({
         </div>
       )}
 
-      {/* Quiz List */}
-      <div style={{ display: 'grid', gap: 14 }}>
-        {quizzes.map(quiz => {
-          const totalQ = quiz.question_count ?? quiz.questions?.length ?? 0
-          const mins = quiz.total_duration_minutes != null
-            ? Number(quiz.total_duration_minutes).toFixed(2)
-            : String(Math.round(totalQ * ((quiz.time_per_q_sec || quiz.timePerQ || 300) / 60)))
-          const secs = quiz.sections?.length ? quiz.sections.map(x => x.name) : [...new Set((quiz.questions || []).map(q => q.section || 'General'))]
-          const availability = getQuizAvailability(quiz)
-
-          return (
-            <div
-              key={quiz.id}
-              style={{
-                background: '#fff',
-                borderRadius: 18,
-                border: '1.5px solid #e2e8f0',
-                overflow: 'hidden',
-                transition: 'box-shadow .2s',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
-              }}
-              onMouseEnter={e => e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.06)'}
-              onMouseLeave={e => e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.02)'}
-            >
-              <div style={{ padding: '1.3rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-                <div style={{
-                  width: 52,
-                  height: 52,
-                  borderRadius: 15,
-                  background: availability.status === 'available' ? 'linear-gradient(135deg, #dcfce7, #bbf7d0)' : 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 24,
-                  flexShrink: 0
-                }}>
-                  {availability.status === 'completed' ? '🏆' : availability.status === 'scheduled' ? '🕒' : '📝'}
-                </div>
-
-                <div style={{ flex: 1, minWidth: 220 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                    <span style={{ fontWeight: 800, fontSize: 17, color: '#111827' }}>{quiz.title}</span>
-                    <span style={{
-                      padding: '2px 9px',
-                      borderRadius: 20,
-                      background: availability.badgeBg,
-                      color: availability.badgeColor,
-                      border: `1px solid ${availability.badgeBorder}`,
-                      fontSize: 11,
-                      fontWeight: 800
-                    }}>
-                      {availability.label}
-                    </span>
-                  </div>
-
-                  <div style={{ fontSize: 12, color: '#64748b', display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-                    <span>📝 {totalQ} questions</span>
-                    <span>⏱ {quiz.total_duration_minutes != null ? `${mins} mins total` : `~${mins} mins duration`}</span>
-                    <span style={{ color: '#4f46e5', fontWeight: 600 }}>{availability.detail}</span>
-                  </div>
-
-                  {secs.length > 1 && (
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      {secs.map(s => <span key={s} className="tag tag-purple">{s}</span>)}
-                    </div>
-                  )}
-                </div>
-
-                {/* Right Action Button */}
-                <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }}>
-                  {onAnalytics && (
-                    <button
-                      className="btn-sec"
-                      style={{ fontSize: 12, padding: '7px 12px' }}
-                      onClick={() => onAnalytics(quiz)}
-                    >
-                      📊 Analytics
-                    </button>
-                  )}
-
-                  {availability.isCompleted ? (
-                    <button
-                      className="btn-sec"
-                      style={{ fontSize: 13, padding: '8px 16px', color: '#059669', borderColor: '#86efac', background: '#ecfdf5', fontWeight: 800 }}
-                      onClick={() => onViewAttempt ? onViewAttempt(availability.attempt) : onHistory()}
-                    >
-                      View Result →
-                    </button>
-                  ) : availability.canStart ? (
-                    (() => {
-                      const left = resumableSeconds(user?.id, quiz.id)
-                      return (left > 0 || quiz.in_progress) ? (
-                        <button
-                          className="btn-pri"
-                          style={{ fontSize: 14, padding: '8px 20px', fontWeight: 800, background: 'linear-gradient(135deg,#f59e0b,#f97316)' }}
-                          title="Continue where you left off. Your answers are saved."
-                          onClick={() => onTake(quiz)}
-                        >
-                          ▶ Resume Test{left > 0 ? ` · ${Math.floor(left / 60)}m left` : ''}
-                        </button>
-                      ) : (
-                        <button
-                          className="btn-pri"
-                          style={{ fontSize: 14, padding: '8px 20px', fontWeight: 800 }}
-                          onClick={() => onTake(quiz)}
-                        >
-                          Start Test →
-                        </button>
-                      )
-                    })()
-                  ) : availability.status === 'scheduled' ? (
-                    <button
-                      className="btn-sec"
-                      disabled
-                      style={{ fontSize: 12, padding: '8px 14px', background: '#f8fafc', color: '#94a3b8', cursor: 'not-allowed' }}
-                    >
-                      Available Soon
-                    </button>
-                  ) : (
-                    <button
-                      className="btn-sec"
-                      disabled
-                      style={{ fontSize: 12, padding: '8px 14px', background: '#f8fafc', color: '#94a3b8', cursor: 'not-allowed' }}
-                    >
-                      Test Closed
-                    </button>
-                  )}
-                </div>
-              </div>
+      {/* Resume banner: an unfinished test always comes first */}
+      {resumable.length > 0 && (
+        <div
+          role="button"
+          onClick={() => onTake(resumable[0].quiz)}
+          style={{ marginBottom: 18, padding: '14px 18px', borderRadius: 16, cursor: 'pointer', background: 'linear-gradient(135deg,#fff7ed,#ffedd5)', border: '1.5px solid #fdba74', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <span style={{ fontSize: 26 }} aria-hidden>⏳</span>
+          <div style={{ flex: 1, minWidth: 180 }}>
+            <div style={{ fontWeight: 800, color: '#9a3412', fontSize: 15 }}>You have a test in progress</div>
+            <div style={{ fontSize: 13, color: '#c2410c' }}>
+              {resumable[0].quiz.title}{resumable[0].left > 0 ? ` · about ${Math.floor(resumable[0].left / 60)} min left` : ''}. Your answers are saved and the timer is still running.
             </div>
-          )
-        })}
-      </div>
+          </div>
+          <button className="btn-pri" style={{ fontWeight: 800, background: 'linear-gradient(135deg,#f59e0b,#f97316)', whiteSpace: 'nowrap' }} onClick={e => { e.stopPropagation(); onTake(resumable[0].quiz) }}>
+            ▶ Resume Test
+          </button>
+        </div>
+      )}
+
+      {/* Tests: available now → upcoming → completed (collapsed) */}
+      {[['available', 'Available now'], ['scheduled', 'Upcoming'], ['closed', 'Closed']].map(([key, title]) => groups[key].length > 0 && (
+        <section key={key} style={{ marginBottom: 22 }}>
+          <h3 className="home-group-title">{title} <span>({groups[key].length})</span></h3>
+          <div style={{ display: 'grid', gap: 14 }}>
+            {groups[key].map(renderCard)}
+          </div>
+        </section>
+      ))}
+
+      {groups.completed.length > 0 && (
+        <section style={{ marginBottom: 22 }}>
+          <button type="button" className="home-group-toggle" onClick={() => setShowCompleted(v => !v)} aria-expanded={showCompleted}>
+            <span>{showCompleted ? '▾' : '▸'} Completed tests ({groups.completed.length})</span>
+          </button>
+          {showCompleted && (
+            <div style={{ display: 'grid', gap: 14, marginTop: 12 }}>
+              {groups.completed.map(renderCard)}
+            </div>
+          )}
+        </section>
+      )}
+      {onProgress && (histCount || attempts.length) > 0 && (
+        <div
+          onClick={onProgress}
+          role="button"
+          style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 16, cursor: 'pointer', background: 'linear-gradient(135deg,#eef2ff,#f5f3ff)', border: '1px solid #c7d2fe', display: 'flex', alignItems: 'center', gap: 14 }}
+        >
+          <span style={{ fontSize: 28 }} aria-hidden>🎯</span>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 800, color: '#312e81', fontSize: 15 }}>See if you're improving</div>
+            <div style={{ fontSize: 13, color: '#4f46e5' }}>Your score curve across {histCount || attempts.length} test{(histCount || attempts.length) !== 1 ? 's' : ''}, the chapters you keep getting wrong, and what to revise next.</div>
+          </div>
+          <span style={{ fontWeight: 800, color: '#4338ca' }}>→</span>
+        </div>
+      )}
     </div>
   )
 }

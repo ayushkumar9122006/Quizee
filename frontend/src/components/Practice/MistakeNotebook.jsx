@@ -80,7 +80,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
   const empty = summary.open + summary.mastered === 0
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 220 }}>
@@ -89,7 +89,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
             Every question you got wrong or skipped. Each one comes back after {summary.schedule_days.join(', ')} days until you get it right {summary.mastery_streak} times in a row.
           </p>
         </div>
-        <button className="btn-pri" disabled={!summary.due || loadingSession} onClick={() => start()}>
+        <button className="btn-pri" style={{ whiteSpace: 'nowrap' }} disabled={!summary.due || loadingSession} onClick={() => start()}>
           {loadingSession ? 'Loading…' : summary.due ? `▶ Revise ${summary.due} due now` : 'Nothing due today'}
         </button>
       </div>

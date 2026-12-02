@@ -12,6 +12,7 @@ import QuestionReviewScreen from './BulkImport/QuestionReviewScreen.jsx'
 import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
 import ChapterTagger from './ChapterTagger.jsx'
+import { formatMinutes } from '../../services/utils.js'
 
 function formatIST(dateStr) {
   if (!dateStr) return 'Open / No deadline'
@@ -455,7 +456,6 @@ export default function AdminDashboard({ onLogout }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
-          <button className="btn-sec" onClick={onLogout}>Sign out</button>
           <button
             className="btn-sec"
             style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff', fontWeight: 800 }}
@@ -523,7 +523,7 @@ export default function AdminDashboard({ onLogout }) {
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 }}>
                   <span>📝 {quiz.question_count ?? quiz.questions?.length ?? 0} Qs</span>
-                  <span>⏱ {quiz.total_duration_minutes != null ? `${Number(quiz.total_duration_minutes).toFixed(2)} min (${Number(quiz.time_per_question_min ?? (quiz.total_duration_minutes / (quiz.question_count || quiz.questions?.length || 1))).toFixed(2)} min/q)` : `${Math.round((quiz.time_per_q_sec || 300) / 60)} min/q`}</span>
+                  <span>⏱ {quiz.total_duration_minutes != null ? formatMinutes(quiz.total_duration_minutes) : formatMinutes(((quiz.time_per_q_sec || 300) / 60) * (quiz.question_count || quiz.questions?.length || 1))}</span>
                   <span>📅 Created {new Date(quiz.created_at).toLocaleDateString()}</span>
                   {hasPdf && (
                     <span style={{ color: '#059669', fontWeight: 800, background: '#ecfdf5', padding: '1px 8px', borderRadius: 6, border: '1px solid #a7f3d0' }}>

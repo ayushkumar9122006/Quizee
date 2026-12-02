@@ -501,13 +501,6 @@ export default function LoginScreen() {
           text={role === 'student' && mode === 'register' ? 'signup_with' : 'continue_with'}
         />
 
-        {/* Demo credentials hint */}
-        <div style={{ marginTop:16, padding:'10px 12px', background:'#f5f3ff', borderRadius:9, fontSize:12, color:'#6366f1', lineHeight:1.7 }}>
-          <strong>Demo credentials:</strong><br/>
-          Admin: admin@quizee.com / Admin@123<br/>
-          Student: student@quizee.com / Student@123
-        </div>
-
         <p style={{ marginTop:14, fontSize:12, color:'#9ca3af', textAlign:'center' }}>
           <a href="/privacy.html" style={{ color:'#6b7280' }}>Privacy Policy</a> · <a href="/terms.html" style={{ color:'#6b7280' }}>Terms of Use</a>
         </p>

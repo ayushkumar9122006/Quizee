@@ -47,3 +47,9 @@ export function cropImage(imgDataUrl, cropPct) {
     img.src = imgDataUrl
   })
 }
+
+/** Whole minutes for display, e.g. 180 → "180 min". */
+export function formatMinutes(minutes) {
+  const n = Math.max(0, Math.round(Number(minutes) || 0))
+  return `${n} min`
+}

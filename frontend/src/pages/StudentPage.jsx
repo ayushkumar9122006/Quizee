@@ -17,6 +17,7 @@ import WeakChapterPractice from '../components/Practice/WeakChapterPractice.jsx'
 import { resumableSeconds, clearAttempt } from '../services/attemptStorage.js'
 import { enterFullscreen, exitFullscreen } from '../services/fullscreen.js'
 import { login as apiLogin } from '../services/authService.js'
+import { formatMinutes } from '../services/utils.js'
 
 function formatIST(dateStr) {
   if (!dateStr) return ''
@@ -396,9 +397,9 @@ export default function StudentPage({
           <div style={{ background: '#f8fafc', padding: '10px', borderRadius: 12, border: '1px solid #e2e8f0', textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: '#64748b', fontWeight: 800 }}>DURATION</div>
             <div style={{ fontSize: 16, fontWeight: 900, color: '#111827', marginTop: 2 }}>
-              {instructionTarget.total_duration_minutes != null
-                ? `${Number(instructionTarget.total_duration_minutes).toFixed(2)} min`
-                : `~${Math.round((instructionTarget.question_count ?? instructionTarget.questions?.length ?? 0) * ((instructionTarget.time_per_q_sec || instructionTarget.timePerQ || 300) / 60))} min`}
+              {formatMinutes(instructionTarget.total_duration_minutes != null
+                ? instructionTarget.total_duration_minutes
+                : (instructionTarget.question_count ?? instructionTarget.questions?.length ?? 0) * ((instructionTarget.time_per_q_sec || instructionTarget.timePerQ || 300) / 60))}
             </div>
           </div>
           <div style={{ background: '#ecfdf5', padding: '10px', borderRadius: 12, border: '1px solid #a7f3d0', textAlign: 'center' }}>
@@ -410,7 +411,7 @@ export default function StudentPage({
           <div style={{ background: '#fef2f2', padding: '10px', borderRadius: 12, border: '1px solid #fecaca', textAlign: 'center' }}>
             <div style={{ fontSize: 11, color: '#991b1b', fontWeight: 800 }}>NEGATIVE</div>
             <div style={{ fontSize: 16, fontWeight: 900, color: '#dc2626', marginTop: 2 }}>
-              -{instructionTarget.negative_marks ?? instructionTarget.questions?.[0]?.negative_marks ?? 1} marks
+              {(() => { const n = Number(instructionTarget.negative_marks ?? instructionTarget.questions?.[0]?.negative_marks ?? 1) || 0; return n > 0 ? `−${n} marks` : 'None' })()}
             </div>
           </div>
         </div>

@@ -1081,8 +1081,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
 
       {/* ── Tab Switch Warning Modal (Strikes 1, 2, 3) ── */}
       {fsMode && !inFs && !tabWarningModal && !submittedRef.current && (
-        <div role="alert" style={{ position:'fixed', left:'50%', bottom:18, transform:'translateX(-50%)', zIndex:450, background:'#111827', color:'#fff', borderRadius:14, padding:'10px 14px', display:'flex', gap:12, alignItems:'center', boxShadow:'0 12px 30px rgba(0,0,0,.3)', maxWidth:'calc(100% - 32px)' }}>
-          <span style={{ fontSize:13 }}>This test runs in fullscreen. Leaving it counts as a strike.</span>
+        <div role="alert" style={{ position:'fixed', left:'50%', bottom:18, transform:'translateX(-50%)', zIndex:450, background:'#111827', color:'#fff', borderRadius:14, padding:'10px 14px', display:'flex', gap:12, alignItems:'center', boxShadow:'0 12px 30px rgba(0,0,0,.3)', width:'min(520px, calc(100% - 24px))', boxSizing:'border-box' }}>
+          <span style={{ fontSize:13, flex:1 }}>This test runs in fullscreen. Leaving it counts as a strike.</span>
           <button className="btn-pri" style={{ fontSize:12, padding:'6px 12px', whiteSpace:'nowrap' }} onClick={returnToFullscreen}>⛶ Enter fullscreen</button>
         </div>
       )}
