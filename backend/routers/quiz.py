@@ -94,6 +94,8 @@ async def update(
     quiz = await update_quiz(db, quiz_id, data)
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    from services.stats_store import invalidate_quiz
+    await invalidate_quiz(db, quiz_id)
     return quiz
 
 
@@ -322,6 +324,8 @@ async def delete(
     deleted = await delete_quiz(db, quiz_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    from services.stats_store import _BATCH_CACHE
+    _BATCH_CACHE.clear()
     if urls:
         await db.commit()   # images go only after the test is really gone
         background.add_task(delete_images, list(urls))
@@ -516,6 +520,8 @@ async def import_confirm_questions(
     if is_enabled():
         await db.commit()
         background.add_task(move_quiz_images_to_cloudinary, quiz_id)
+    from services.stats_store import invalidate_quiz
+    await invalidate_quiz(db, quiz_id)
     return updated_quiz
 
 
@@ -553,6 +559,8 @@ async def update_question_chapters(
         q.chapter_source = "admin" if chapter else None
     if bad:
         raise HTTPException(status_code=400, detail=f"Questions not in this quiz: {', '.join(bad[:5])}")
+    from services.stats_store import invalidate_quiz
+    await invalidate_quiz(db, quiz_id)   # chapter tags changed: rebuild saved progress numbers
     await db.flush()
     db.expire_all()
     return await get_quiz(db, quiz_id)
@@ -601,6 +609,8 @@ async def auto_tag_chapters(
             q.subject = r["subject"] or q.subject
             q.chapter = r["chapter"]
             q.chapter_source = r["source"]
+    from services.stats_store import invalidate_quiz
+    await invalidate_quiz(db, quiz_id)   # chapter tags changed: rebuild saved progress numbers
     await db.flush()
     db.expire_all()
     return await get_quiz(db, quiz_id)

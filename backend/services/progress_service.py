@@ -158,10 +158,16 @@ def _trend(values: list[float]) -> dict:
 
 # ── data loading ──────────────────────────────────────────────────────────────
 
-async def _load(db: AsyncSession, quiz_ids: Optional[Iterable[str]] = None) -> dict:
+async def _load(
+    db: AsyncSession,
+    quiz_ids: Optional[Iterable[str]] = None,
+    attempt_ids: Optional[Iterable[str]] = None,
+    student_id: Optional[str] = None,
+) -> dict:
     """
     Load everything needed for analytics in a handful of flat queries.
     quiz_ids=None means all quizzes that have at least one submitted attempt.
+    attempt_ids / student_id narrow it to those attempts (their answers only).
     """
     att_q = (
         select(
@@ -177,6 +183,13 @@ async def _load(db: AsyncSession, quiz_ids: Optional[Iterable[str]] = None) -> d
         if not quiz_ids:
             return {"quizzes": {}, "questions": {}, "attempts": [], "answers": {}, "users": {}}
         att_q = att_q.where(QuizSession.quiz_id.in_(quiz_ids))
+    if attempt_ids is not None:
+        attempt_ids = list(set(attempt_ids))
+        if not attempt_ids:
+            return {"quizzes": {}, "questions": {}, "attempts": [], "answers": {}, "users": {}}
+        att_q = att_q.where(Attempt.id.in_(attempt_ids))
+    if student_id is not None:
+        att_q = att_q.where(Attempt.student_id == student_id)
     attempts = [dict(r._mapping) for r in (await db.execute(att_q)).all()]
     qids = sorted({a["quiz_id"] for a in attempts})
 
@@ -488,7 +501,9 @@ async def attempt_report(db: AsyncSession, attempt_id: str) -> Optional[dict]:
     )).first()
     if not row:
         return None
-    cohorts = Cohorts(await _load(db, [row.quiz_id]))
+    from services.stats_store import load_cohorts
+    owner = (await db.execute(select(Attempt.student_id).where(Attempt.id == attempt_id))).scalar_one()
+    cohorts = await load_cohorts(db, [row.quiz_id], student_id=owner)
     s = cohorts.by_attempt.get(attempt_id)
     if not s:
         return None
@@ -554,52 +569,8 @@ def _diagnose(c: dict) -> tuple[str, str]:
     return "low_accuracy", "Accuracy is below target. Do one timed mixed practice set from this chapter every week."
 
 
-def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None) -> dict:
-    mine = sorted(
-        (s for s in cohorts.by_attempt.values() if s["student_id"] == student_id),
-        key=lambda s: s["date"] or datetime.min,
-    )
-
-    timeline = []
-    for s in mine:
-        st = cohorts.standing(s)
-        timeline.append({
-            "attempt_id": s["attempt_id"],
-            "quiz_id": s["quiz_id"],
-            "quiz_title": cohorts.quiz_title(s["quiz_id"]),
-            "date": s["date"],
-            "score": s["score"],
-            "total_marks": s["total_marks"],
-            "score_pct": s["score_pct"],
-            "accuracy": s["totals"]["accuracy"],
-            "negative_marks": s["totals"]["negative"],
-            "score_300": scale_to_300(s["score"], s["total_marks"]),
-            "estimated_jee_percentile": estimate_percentile(scale_to_300(s["score"], s["total_marks"])),
-            "rank": st["rank"],
-            "participants": st["participants"],
-            "percentile": st["percentile"],
-            "subjects": {k: {"score_pct": v["score_pct"], "accuracy": v["accuracy"], "rank": st["subjects"][k]["rank"]} for k, v in s["subjects"].items()},
-        })
-
-    # Percentile normalises for paper difficulty, but is meaningless in tiny batches.
-    # Use it only for tests with a meaningful cohort; fall back to score % otherwise.
-    big = [t for t in timeline if (t["participants"] or 0) >= 5]
-    if len(big) >= 2:
-        overall_trend = {**_trend([t["percentile"] for t in big]), "metric": "percentile"}
-    else:
-        overall_trend = {**_trend([t["score_pct"] for t in timeline]), "metric": "score_pct"}
-
-    subj_names = _subject_order({k for t in timeline for k in t["subjects"]})
-    subject_trends = []
-    for name in subj_names:
-        series = [t["subjects"][name]["score_pct"] for t in timeline if name in t["subjects"]]
-        subject_trends.append({
-            "subject": name,
-            "series": [{"attempt_id": t["attempt_id"], "score_pct": t["subjects"][name]["score_pct"], "accuracy": t["subjects"][name]["accuracy"]} for t in timeline if name in t["subjects"]],
-            "average_score_pct": _r(sum(series) / len(series)) if series else 0.0,
-            "trend": _trend(series),
-        })
-
+def _chapter_view(mine: list[dict]) -> tuple[list[dict], list[dict], list[dict], int, int]:
+    """Chapters across one student's tests → (chapters, weak, strong, untagged_questions, total_questions)."""
     # Chapter aggregation across all tests
     agg: dict[tuple[str, str], dict] = defaultdict(_blank_bucket)
     per_test: dict[tuple[str, str], list[dict]] = defaultdict(list)
@@ -670,6 +641,57 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
         (c for c in chapters if c["questions"] >= 3 and c["score_pct"] >= 75),
         key=lambda c: -c["score_pct"],
     )[:6]
+
+    return chapters, weak, strong, untagged_q, total_q
+
+
+def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None) -> dict:
+    mine = sorted(
+        (s for s in cohorts.by_attempt.values() if s["student_id"] == student_id),
+        key=lambda s: s["date"] or datetime.min,
+    )
+
+    timeline = []
+    for s in mine:
+        st = cohorts.standing(s)
+        timeline.append({
+            "attempt_id": s["attempt_id"],
+            "quiz_id": s["quiz_id"],
+            "quiz_title": cohorts.quiz_title(s["quiz_id"]),
+            "date": s["date"],
+            "score": s["score"],
+            "total_marks": s["total_marks"],
+            "score_pct": s["score_pct"],
+            "accuracy": s["totals"]["accuracy"],
+            "negative_marks": s["totals"]["negative"],
+            "score_300": scale_to_300(s["score"], s["total_marks"]),
+            "estimated_jee_percentile": estimate_percentile(scale_to_300(s["score"], s["total_marks"])),
+            "rank": st["rank"],
+            "participants": st["participants"],
+            "percentile": st["percentile"],
+            "subjects": {k: {"score_pct": v["score_pct"], "accuracy": v["accuracy"], "rank": st["subjects"][k]["rank"]} for k, v in s["subjects"].items()},
+        })
+
+    # Percentile normalises for paper difficulty, but is meaningless in tiny batches.
+    # Use it only for tests with a meaningful cohort; fall back to score % otherwise.
+    big = [t for t in timeline if (t["participants"] or 0) >= 5]
+    if len(big) >= 2:
+        overall_trend = {**_trend([t["percentile"] for t in big]), "metric": "percentile"}
+    else:
+        overall_trend = {**_trend([t["score_pct"] for t in timeline]), "metric": "score_pct"}
+
+    subj_names = _subject_order({k for t in timeline for k in t["subjects"]})
+    subject_trends = []
+    for name in subj_names:
+        series = [t["subjects"][name]["score_pct"] for t in timeline if name in t["subjects"]]
+        subject_trends.append({
+            "subject": name,
+            "series": [{"attempt_id": t["attempt_id"], "score_pct": t["subjects"][name]["score_pct"], "accuracy": t["subjects"][name]["accuracy"]} for t in timeline if name in t["subjects"]],
+            "average_score_pct": _r(sum(series) / len(series)) if series else 0.0,
+            "trend": _trend(series),
+        })
+
+    chapters, weak, strong, untagged_q, total_q = _chapter_view(mine)
 
     # Question-type and habit insights
     qt_agg: dict[str, dict] = defaultdict(_blank_bucket)
@@ -826,7 +848,8 @@ async def student_progress(db: AsyncSession, student_id: str) -> dict:
         .join(Attempt, Attempt.session_id == QuizSession.id)
         .where(Attempt.student_id == student_id, Attempt.status.in_(DONE))
     )).scalars().all()
-    cohorts = Cohorts(await _load(db, quiz_ids))
+    from services.stats_store import load_cohorts
+    cohorts = await load_cohorts(db, quiz_ids, student_id=student_id)
     view = _student_view(cohorts, student_id, await _target_of(db, student_id))
     user = (await db.execute(select(User.id, User.name, User.email).where(User.id == student_id))).first()
     view["student"] = {"id": user.id, "name": user.name, "email": user.email} if user else {"id": student_id}
@@ -835,9 +858,42 @@ async def student_progress(db: AsyncSession, student_id: str) -> dict:
 
 # ── batch (admin) ─────────────────────────────────────────────────────────────
 
-async def batch_insights(db: AsyncSession) -> dict:
-    data = await _load(db)
-    cohorts = Cohorts(data)
+def _student_row(cohorts, sid: str, atts: list[dict]) -> dict:
+    """One line of the admin student list (same numbers as the student's own progress page)."""
+    atts = sorted(atts, key=lambda s: s["date"] or datetime.min)
+    timeline = []
+    for s in atts:
+        rank, perc, n = cohorts.ranks(s["quiz_id"])[s["attempt_id"]]
+        timeline.append({"score_pct": s["score_pct"], "percentile": perc, "rank": rank, "participants": n, "date": s["date"]})
+    big = [t for t in timeline if (t["participants"] or 0) >= 5]
+    trend = _trend([t["percentile"] for t in big]) if len(big) >= 2 else _trend([t["score_pct"] for t in timeline])
+    u = cohorts.data["users"].get(sid, {})
+    last = timeline[-1] if timeline else {}
+    return {
+        "student_id": sid,
+        "name": u.get("name") or "Student",
+        "email": u.get("email"),
+        "tests_taken": len(timeline),
+        "average_score_pct": _r(sum(t["score_pct"] for t in timeline) / len(timeline)) if timeline else 0.0,
+        "last_score_pct": last.get("score_pct"),
+        "last_percentile": last.get("percentile"),
+        "last_rank": last.get("rank"),
+        "last_date": last.get("date"),
+        "trend": trend["label"],
+        "top_weak_chapter": None,   # filled in per page (needs this student's chapter data)
+        "_weak_done": False,
+        "spark": [t["score_pct"] for t in timeline[-8:]],
+    }
+
+
+async def _batch_base(db: AsyncSession) -> dict:
+    """Everything on the batch page, from saved rows. Cached for a short while (admins only)."""
+    import time as _time
+    from services.stats_store import load_cohorts, _BATCH_CACHE, BATCH_CACHE_SEC
+    hit = _BATCH_CACHE.get("base")
+    if hit and _time.time() - hit[0] < BATCH_CACHE_SEC:
+        return hit[1]
+    cohorts = await load_cohorts(db, None, need_quiz_stats=True)
 
     # Per-test averages, chronological by first submission
     tests = []
@@ -859,21 +915,21 @@ async def batch_insights(db: AsyncSession) -> dict:
         })
     tests.sort(key=lambda t: t["date"] or datetime.min)
 
-    # Chapters across the whole batch
+    # Chapters across the whole batch: totals from each test's saved numbers ...
     agg: dict[tuple[str, str], dict] = defaultdict(_blank_bucket)
-    per_student: dict[tuple[str, str], dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     tests_per_chapter: dict[tuple[str, str], set] = defaultdict(set)
-    for s in cohorts.by_attempt.values():
-        for k, b in s["chapters"].items():
+    for quiz_id, qs_ in cohorts._qstats.items():
+        for k, b in qs_["chapters"].items():
             a = agg[k]
-            for f in ("questions", "attempted", "correct", "partial", "wrong", "skipped", "time_sec"):
+            for f in ("questions", "attempted", "correct", "partial", "wrong", "skipped", "time_sec", "score", "max", "negative"):
                 a[f] += b[f]
-            for f in ("score", "max", "negative"):
-                a[f] += b[f]
-            ps = per_student[k][s["student_id"]]
-            ps[0] += b["wrong"]
-            ps[1] += b["attempted"]
-            tests_per_chapter[k].add(s["quiz_id"])
+            tests_per_chapter[k].add(quiz_id)
+    # ... and who is struggling: wrong / attempted per student per chapter, read straight from the saved JSON
+    from services.stats_store import chapter_wrong_attempted
+    per_student = await chapter_wrong_attempted(db)
+    by_student: dict[str, list[dict]] = defaultdict(list)
+    for s in cohorts.by_attempt.values():
+        by_student[s["student_id"]].append(s)
 
     chapters = []
     for (subj, ch), a in agg.items():
@@ -891,31 +947,12 @@ async def batch_insights(db: AsyncSession) -> dict:
         })
     chapters.sort(key=lambda c: (-(c["mistake_pct"] + c["skip_pct"] / 2), c["subject"], c["chapter"]))
 
-    # Student list
-    students = []
-    for sid in {s["student_id"] for s in cohorts.by_attempt.values()}:
-        v = _student_view(cohorts, sid)
-        u = data["users"].get(sid, {})
-        last = v["summary"]["last"] or {}
-        students.append({
-            "student_id": sid,
-            "name": u.get("name") or "Student",
-            "email": u.get("email"),
-            "tests_taken": v["tests_taken"],
-            "average_score_pct": v["summary"]["average_score_pct"],
-            "last_score_pct": last.get("score_pct"),
-            "last_percentile": last.get("percentile"),
-            "last_rank": last.get("rank"),
-            "last_date": last.get("date"),
-            "trend": v["summary"]["trend"]["label"],
-            "top_weak_chapter": (v["weak_chapters"][0]["chapter"] if v["weak_chapters"] else None),
-            "spark": [t["score_pct"] for t in v["timeline"][-8:]],
-        })
+    students = [_student_row(cohorts, sid, atts) for sid, atts in by_student.items()]
     students.sort(key=lambda s: (-(s["average_score_pct"] or 0), s["name"]))
 
     total_q = sum(a["questions"] for a in agg.values())
-    untagged = sum(a["questions"] for (s, ch), a in agg.items() if ch == UNTAGGED)
-    return {
+    untagged = sum(a["questions"] for (s_, ch), a in agg.items() if ch == UNTAGGED)
+    base = {
         "students": students,
         "tests": tests,
         "chapters": chapters,
@@ -925,3 +962,54 @@ async def batch_insights(db: AsyncSession) -> dict:
         },
         "untagged_share_pct": _pct(untagged, total_q),
     }
+    _BATCH_CACHE["base"] = (_time.time(), base)
+    return base
+
+
+async def _fill_weak_chapters(db: AsyncSession, rows: list[dict]) -> None:
+    """Weakest chapter for the students on one page (reads only their saved rows)."""
+    todo = [r for r in rows if not r.get("_weak_done")]
+    if not todo:
+        return
+    from services.stats_store import saved_attempts_for
+    by_student = await saved_attempts_for(db, [r["student_id"] for r in todo])
+    for r in todo:
+        _, weak, _, _, _ = _chapter_view(by_student.get(r["student_id"], []))
+        r["top_weak_chapter"] = weak[0]["chapter"] if weak else None
+        r["_weak_done"] = True
+
+
+def _public(rows: list[dict]) -> list[dict]:
+    return [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
+
+
+def _page_students(students: list[dict], page: int, per_page: int, search: str = "", trend: str = "") -> dict:
+    q = (search or "").strip().lower()
+    rows = [s for s in students
+            if (not q or q in (s["name"] or "").lower() or q in (s["email"] or "").lower())
+            and (not trend or s["trend"] == trend)]
+    per_page = max(1, min(int(per_page or 50), 200))
+    pages = max(1, math.ceil(len(rows) / per_page))
+    page = max(1, min(int(page or 1), pages))
+    return {"students": rows[(page - 1) * per_page: page * per_page], "page": page, "pages": pages, "per_page": per_page, "total": len(rows)}
+
+
+async def batch_insights(db: AsyncSession, page: int = 1, per_page: int = 50, search: str = "", trend: str = "") -> dict:
+    base = await _batch_base(db)
+    paged = _page_students(base["students"], page, per_page, search, trend)
+    await _fill_weak_chapters(db, paged["students"])
+    paged["students"] = _public(paged["students"])
+    return {
+        **{k: v for k, v in base.items() if k != "students"},
+        "student_count": len(base["students"]),
+        **paged,
+    }
+
+
+async def students_page(db: AsyncSession, page: int = 1, per_page: int = 50, search: str = "", trend: str = "") -> dict:
+    base = await _batch_base(db)
+    paged = _page_students(base["students"], page, per_page, search, trend)
+    await _fill_weak_chapters(db, paged["students"])
+    paged["students"] = _public(paged["students"])
+    return {**paged, "trend_counts": base["trend_counts"],
+            "student_count": len(base["students"])}

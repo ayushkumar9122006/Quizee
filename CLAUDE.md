@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0014), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0015), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -46,15 +46,18 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - 1 CPU core ≈ 50 req/s ≈ 1,000 students writing a test at once; free Render (0.1 CPU) ≈ 100.
 - Fixed: rank recompute on submit (now set-based SQL + per-session advisory lock); bcrypt runs in a thread.
 - Live: moving to Singapore cut median 753 ms → 143 ms; moving paper images to Cloudinary cut paper size 2.7 MB → ~90 KB.
-- Still slow (biggest open problem): `/progress/me`, `/progress/badges`, most-improved leaderboard (5–56 s) and admin
-  `/progress/batch`, `/progress/students` (64–73 s). They recompute from all raw answers per request and block the worker.
-  Fix = precompute per-student stats on submit and read them.
+- Fixed in Phase 2: progress pages used to recompute from all raw answers (5–73 s); they now read saved stats.
 
 ## Current state and next work
 The full plan with tick boxes is in docs/LAUNCH_PLAN.md (phases 1–7). Summary:
-Status (2 Dec 2026): Phase 1 code done in 3 patches (1.1, 1.2, 1.4–1.8, 1.10–1.12; 1.3 already worked, Resume banner added).
-Waiting for the owner: phone tests of each item, 1.9 change/delete demo accounts, 1.13 Render Starter.
-Tab-switch rule: away ≥ 2 s counts; a locked screen does not (Idle Detection, Chrome only; iPhone relies on Wake Lock).
+Status (2 Dec 2026): Phase 1 done and phone-tested (owner still to do 1.9 demo accounts, 1.13 Render Starter).
+Tab-switch rule: away ≥ 2 s counts, except screen off: still fullscreen on return, or Idle Detection "locked".
+Diagnostics: tap the QuiZee logo 5 times → "Log" button on the test screen.
+Phase 2 code done (2.1, 2.2): saved stats in `attempt_stats` / `quiz_stats` (services/stats_store.py), written on
+submit, rebuilt on demand and by a startup backfill; invalidate_quiz() on key/chapter/question edits. Admin student
+list is paged (50) with server search. Bench (2,000 students × 10 tests, local Postgres): My Progress 18 s → 0.5 s,
+badges 17 s → 0.6 s, most improved 229 s → 0.5 s, report 1.5 s → 0.06 s, batch ~1.3 s then cached 2 min.
+`test_progress_stats.py` checks the saved numbers equal the old raw-answer numbers. Next: 2.3 load test (owner).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";

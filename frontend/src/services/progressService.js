@@ -22,8 +22,9 @@ export async function getAttemptReport(attemptId) {
   return data
 }
 
-export async function getStudentsProgress() {
-  const { data } = await api.get('/progress/students')
+/** Admin student list, 50 per page: { students, page, pages, total, trend_counts } */
+export async function getStudentsProgress({ page = 1, q = '', trend = '' } = {}) {
+  const { data } = await api.get('/progress/students', { params: { page, q, trend } })
   return data
 }
 

@@ -21,7 +21,7 @@ from models.all_models import Attempt, User, UserRole
 from schemas.quiz import ChapterSuggestRequest, ChapterSuggestion
 from services.chapter_tagger import suggest_many
 from services.jee_syllabus import syllabus_payload
-from services.progress_service import attempt_report, batch_insights, student_progress
+from services.progress_service import attempt_report, batch_insights, student_progress, students_page
 from utils.dependencies import get_current_user, require_admin
 
 router = APIRouter(prefix="/progress", tags=["Progress Analytics"])
@@ -51,9 +51,12 @@ async def report(attempt_id: str, db: AsyncSession = Depends(get_db), user: User
 
 
 @router.get("/students")
-async def students(db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    data = await batch_insights(db)
-    return {"students": data["students"], "trend_counts": data["trend_counts"]}
+async def students(
+    page: int = 1, per_page: int = 50, q: str = "", trend: str = "",
+    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin),
+):
+    """Paged student list (50 per page) with search by name / email and a trend filter."""
+    return await students_page(db, page, per_page, q, trend)
 
 
 @router.get("/students/{student_id}")
@@ -65,8 +68,11 @@ async def student_detail(student_id: str, db: AsyncSession = Depends(get_db), ad
 
 
 @router.get("/batch")
-async def batch(db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    return await batch_insights(db)
+async def batch(
+    page: int = 1, per_page: int = 50, q: str = "", trend: str = "",
+    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin),
+):
+    return await batch_insights(db, page, per_page, q, trend)
 
 
 @router.post("/chapters/suggest", response_model=list[ChapterSuggestion])
