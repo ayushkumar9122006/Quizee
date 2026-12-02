@@ -21,6 +21,18 @@ def _pos_neg(q) -> tuple[float, float]:
     return pos, neg
 
 
+_NUM_RANGE = re.compile(r"([-+]?\d+(?:\.\d+)?)\s*(?:\bto\b|–|—)\s*([-+]?\d+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def numerical_ranges(raw) -> list:
+    """Ranges in a numerical key: "2.30 to 2.50" → [(2.3, 2.5)] (official JEE Advanced keys give ranges)."""
+    out = []
+    for a, b in _NUM_RANGE.findall(str(raw or "")):
+        lo, hi = sorted((float(a), float(b)))
+        out.append((lo, hi))
+    return out
+
+
 def numerical_keys(raw) -> list:
     """Accepted values of a numerical key: "12.5" → [12.5]; "41.56 or 42" → [41.56, 42.0]."""
     out = []
@@ -73,7 +85,9 @@ def evaluate_answer(q, sel_opt, resp_text) -> dict:
         if student_val is None:
             return {"kind": "wrong", "is_correct": False, "marks": -neg}
         accepted = numerical_keys(q.raw_answer)
-        if any(abs(student_val - v) <= 0.01 + 1e-7 for v in accepted):
+        ranges = numerical_ranges(q.raw_answer)
+        if any(lo - 1e-7 <= student_val <= hi + 1e-7 for lo, hi in ranges) or (
+                not ranges and any(abs(student_val - v) <= 0.01 + 1e-7 for v in accepted)):
             return {"kind": "correct", "is_correct": True, "marks": pos}
         return {"kind": "wrong", "is_correct": False, "marks": -neg}
 

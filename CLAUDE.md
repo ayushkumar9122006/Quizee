@@ -79,6 +79,11 @@ layout parser: "PARAGRAPH I" / "Passage" / "Paragraph for Questions 15 and 16" /
 previous question and the paragraph is attached to each of its questions (text, or one image of paragraph + question
 when there is maths / a figure); test_paragraph_questions.py. Only for papers with "Q15."-style headers (layout path).
 Not done from 3.4: Paper 1 + Paper 2 as linked tests.
+PDF format guide for the owner: docs/pdf-format/PDF_FORMAT_GUIDE.md (+ .pdf) and sample papers per category
+(backend/tools/make_sample_papers.py writes docs/pdf-format/sample_*.pdf). test_pdf_formats.py imports every sample and
+checks type / key / options / section / statement (0 needs-review). Importer reads the section type from the
+instruction lines under a banner ("ONE OR MORE THAN ONE", "NUMERICAL VALUE", "List-I"), keeps the first statement line
+on the "Q1." line, accepts "Q.15" / "Ans. B" / "(B)", numerical ranges "2.30 to 2.50" and "41.5 or 42".
 JEE Advanced marking (checked Dec 2026, latest 2024–25 pattern, editable preset): single +3/−1; one-or-more correct
 +4 full, +1 per correct option chosen if no wrong one, −2 any wrong, 0 blank (crud/session.py evaluate_answer,
 test_jee_advanced_marking.py); numerical/integer +4/0; matching list +4/−1 (2024 was +3/−1). Official site

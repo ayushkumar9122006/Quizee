@@ -33,8 +33,9 @@ ZOOM = 2.4                         # crop resolution (≈ 173 DPI): sharp maths,
 # font is NOT here: it only swaps single glyphs (→, ×, α) that extract as Unicode fine.
 MATH_FONT_RE = re.compile(r"KaTeX|MathJax|^CM(MI|SY|EX)\d|^CMR\d|STIX|Cambria ?Math|Math(Italic|Regular)|^MTPro", re.IGNORECASE)
 LABEL_RE = re.compile(r"^\(\s*([a-dA-D1-4])\s*\)")
-ANSWER_RE = re.compile(r"^(?:Correct\s+Answer|Answer|Ans|Key)\s*[:\-–]\s*(.+)$", re.IGNORECASE)
-QHEAD_RE = re.compile(r"^(?:Q|Question)\s*(\d+)\s*[\.:]", re.IGNORECASE)
+ANSWER_RE = re.compile(r"^(?:Correct\s+Answer|Answer|Ans|Key)\s*(?:[:\-–]|\.\s*:?)\s*(.+)$", re.IGNORECASE)
+# "Q15.", "Q.15", "Q 15.", "Q15:", "Question 15." (the number must be followed by a dot / colon / bracket or the end)
+QHEAD_RE = re.compile(r"^(?:Q\s*\.?|Question)\s*(\d{1,3})(?:\s*[\.:)]|\s*$)", re.IGNORECASE)
 SUBJECTS = {"MATHEMATICS": "Mathematics", "MATHS": "Mathematics", "MATH": "Mathematics",
             "PHYSICS": "Physics", "CHEMISTRY": "Chemistry"}
 BANNER_RE = re.compile(
@@ -54,17 +55,22 @@ SUBJECT_ONLY_RE = re.compile(r"^(?:(?:PART|SUBJECT)\s*[-–:]?\s*[A-C1-3]?\s*[-�
 
 
 def _section_kind(rest: str) -> Optional[str]:
-    u = (rest or "").upper()
+    """Question type named by a section heading or its instruction lines (JEE Main / Advanced wording)."""
+    u = re.sub(r"\s+", " ", (rest or "").upper())
+    if not u.strip():
+        return None
+    # one-or-more first: its wording also contains "ONE ... CORRECT"
+    if ("MORE THAN ONE" in u or "ONE OR MORE" in u or "MULTIPLE CORRECT" in u or "MULTI-CORRECT" in u
+            or "MULTI CORRECT" in u or "MULTIPLE OPTIONS CORRECT" in u):
+        return "Multi-correct"
+    if "LIST-I" in u or "LIST I" in u or "MATCHING LIST" in u or "MATCH THE" in u or "MATCHING" in u:
+        return "Match"
     if "NUMERICAL" in u or "INTEGER" in u:
         return "Numerical"
-    if "MULTIPLE CORRECT" in u or "MORE THAN ONE" in u or "MULTI" in u and "CORRECT" in u:
-        return "Multi-correct"
-    if "MATCH" in u:
-        return "Match"
+    if "ONLY ONE" in u or "SINGLE CORRECT" in u or "SINGLE OPTION" in u or "MULTIPLE CHOICE" in u or "MCQ" in u:
+        return "MCQ"
     if "ASSERTION" in u:
         return "Assertion-Reason"
-    if "MULTIPLE CHOICE" in u or "MCQ" in u or "SINGLE" in u:
-        return "MCQ"
     return None
 
 
@@ -255,6 +261,7 @@ def parse_layout(doc) -> Dict[str, Any]:
     heads: List[Tuple[float, float, int]] = []      # (gy0, gy1, number)
     banners: List[Tuple[float, Optional[str], Optional[str], Optional[str]]] = []  # (gy0, subject, letter, kind)
     paras: List[Tuple[float, float, str, str]] = []  # (gy0, gy1, header text, rest of header)
+    head_span: Dict[int, _Item] = {}                 # the "Q15." span of each question
     seen = set()
     for row in rows:
         txt = _row_text(row)
@@ -264,6 +271,7 @@ def parse_layout(doc) -> Dict[str, Any]:
             seen.add(int(m.group(1)))
             hs = row[0]
             heads.append((hs.gy0, hs.gy1, int(m.group(1))))
+            head_span[int(m.group(1))] = hs
             continue
         pm = PARA_RE.match(txt) if len(txt) <= 120 else None
         if pm and x0 <= min((r[0].rect.x0 for r in rows), default=x0) + 60:
@@ -282,6 +290,17 @@ def parse_layout(doc) -> Dict[str, Any]:
         return {"questions": {}, "sections": []}
 
     boundaries = sorted([h[0] for h in heads] + [b[0] for b in banners] + [p[0] for p in paras])
+
+    # A banner like "SECTION 2 (Maximum Marks: 12)" names no type; the instruction lines under it
+    # do ("ONE OR MORE THAN ONE … correct", "NUMERICAL VALUE", "List-I …"): read them when needed.
+    fixed = []
+    for bgy, bsubj, bletter, bkind in banners:
+        if bletter and not bkind:
+            b_end = next((b for b in boundaries if b > bgy + 1), float("inf"))
+            lines = [_row_text(r) for r in rows if bgy < min(x.gy0 for x in r) < b_end]
+            bkind = _section_kind(" ".join(lines[:12]))
+        fixed.append((bgy, bsubj, bletter, bkind))
+    banners = fixed
     questions: Dict[int, Dict[str, Any]] = {}
 
     # Paragraphs: the text from the header to the next question / banner, shared by its questions
@@ -331,7 +350,11 @@ def parse_layout(doc) -> Dict[str, Any]:
         if section and section not in section_order:
             section_order.append(section)
 
-        body = [it for it in items if gy1 + 0.5 < it.gcy < end - 0.5]
+        hs = head_span[num]
+        # the statement often starts on the same line as "Q15." (Word / Docs papers): keep that line
+        same_line = [it for it in items if it is not hs and it.page == hs.page and hs.gy0 - 2 <= it.gcy <= hs.gy1 + 2
+                     and it.rect.x0 >= hs.rect.x1 - 1]
+        body = same_line + [it for it in items if gy1 + 0.5 < it.gcy < end - 0.5 and it not in same_line]
         body_spans = [it for it in body if it.kind == "span"]
         brows = _rows(body_spans)
 
@@ -386,7 +409,7 @@ def parse_layout(doc) -> Dict[str, Any]:
 
         statement_image = diagram = None
         if has_math_or_table:
-            statement_image = _crop(doc, items, gy1 + 0.5, stmt_end)
+            statement_image = _crop(doc, [it for it in items if it is not hs], (gy0 - 0.5) if same_line else (gy1 + 0.5), stmt_end)
         elif has_pictures:
             pics = [it for it in stmt_items if it.kind == "image"]
             diagram = _crop(doc, items, min(p.gy0 for p in pics), max(p.gy1 for p in pics), pad=2)

@@ -150,10 +150,10 @@ def extract_options_and_answer(raw_body: str) -> Tuple[str, List[Dict[str, Any]]
     """
     # 1. Extract printed answer key if available
     ans_patterns = [
-        r"Correct\s+Answer:\s*([A-Za-z0-9,\s\.\-]+)",
-        r"Answer:\s*([A-Za-z0-9,\s\.\-]+)",
-        r"Ans:\s*([A-Za-z0-9,\s\.\-]+)",
-        r"Key:\s*([A-Za-z0-9,\s\.\-]+)",
+        r"Correct\s+Answer\s*[:.]\s*([A-Za-z0-9,\s\.\-()\[\]]+)",
+        r"Answer\s*[:.]\s*([A-Za-z0-9,\s\.\-()\[\]]+)",
+        r"Ans\s*[:.]\s*:?\s*([A-Za-z0-9,\s\.\-()\[\]]+)",
+        r"Key\s*[:.]\s*([A-Za-z0-9,\s\.\-()\[\]]+)",
     ]
     correct_raw = None
     cleaned_body = raw_body
@@ -248,15 +248,28 @@ def extract_options_and_answer(raw_body: str) -> Tuple[str, List[Dict[str, Any]]
     return _clean_text(statement), options, correct_idx, correct_raw, explanation
 
 
+NUM_RANGE_RE = re.compile(
+    r"\[?\s*([-+]?\d+(?:\.\d+)?)\s*(?:\bto\b|–|—|,(?=\s*[-+]?\d+(?:\.\d+)?\s*\]))\s*([-+]?\d+(?:\.\d+)?)\s*\]?",
+    re.IGNORECASE,
+)
+
+
 def _layout_answer(answer_raw: Optional[str], options: List[Dict[str, Any]]) -> Tuple[Optional[int], Optional[str]]:
     """Printed key → (option index, raw_answer). Numerical keys keep every accepted value."""
     if not answer_raw:
         return None, None
     raw = answer_raw.strip()
     if not options:
+        rng = NUM_RANGE_RE.search(raw)
+        if rng:   # official JEE Advanced keys: "2.30 to 2.50", "[2.30, 2.50]", "2.30 – 2.50"
+            return None, f"{rng.group(1)} to {rng.group(2)}"
         nums = re.findall(r"[-+]?\d+(?:\.\d+)?", raw)
         if not nums:
             return None, raw
+        alts = [re.search(r"[-+]?\d+(?:\.\d+)?", part) for part in re.split(r"\s*(?:\bor\b|;|\|)\s*", raw, flags=re.IGNORECASE)]
+        alts = [m.group(0) for m in alts if m]
+        if len(alts) > 1:   # "41.5 or 42": every accepted value
+            return None, " or ".join(dict.fromkeys(alts))
         approx = re.search(r"[≈~]\s*([-+]?\d+(?:\.\d+)?)", raw)
         values = [nums[0]] + ([approx.group(1)] if approx and approx.group(1) != nums[0] else [])
         return None, " or ".join(values)
@@ -303,7 +316,8 @@ def detect_question_type(text: str, options: List[Dict], raw_answer: Optional[st
     # Match the Column:
     if any(marker in upper for marker in [
         "[MATCH", "(MATCH", "MATCH THE COLUMN",
-    ]) or (("COLUMN-I" in upper or "COLUMN I" in upper) and ("COLUMN-II" in upper or "COLUMN II" in upper)):
+    ]) or (("COLUMN-I" in upper or "COLUMN I" in upper) and ("COLUMN-II" in upper or "COLUMN II" in upper)) \
+            or (re.search(r"LIST\s*[-–]?\s*I\b", upper) and re.search(r"LIST\s*[-–]?\s*II\b", upper)):
         return "match_column"
 
     # Assertion - Reason:
@@ -379,7 +393,7 @@ async def analyze_pdf(
         for b in sorted(blocks, key=lambda x: x[1]):
             line_txt = b[4].strip()
             # Match Q1., Q2., Question 1., etc.
-            m = re.match(r"^(?:Q|Question)\s*(\d+)\s*[\.:]", line_txt, re.IGNORECASE)
+            m = re.match(r"^(?:Q\s*\.?|Question)\s*(\d{1,3})\s*[\.:)]", line_txt, re.IGNORECASE)
             if m:
                 q_num = int(m.group(1))
                 question_starts.append((p_idx, b[1], q_num))
@@ -598,6 +612,17 @@ async def analyze_pdf(
 
         # Classify question type
         q_type = detect_question_type(statement + " " + (full_raw_body), options_dict_list, raw_ans)
+        # The section's instructions name the type for every question in it (JEE Advanced prints
+        # "ONE OR MORE THAN ONE … correct" once per section): use it unless the question says otherwise.
+        sec_kind = lq.get("section_kind") if use_layout else None
+        if sec_kind == "Multi-correct" and options_dict_list and q_type == "single_correct":
+            q_type = "multi_correct"
+            if correct_idx is not None and not raw_ans:
+                raw_ans = chr(ord("A") + correct_idx)
+        elif sec_kind == "Match" and options_dict_list and q_type == "single_correct":
+            q_type = "match_column"
+        elif sec_kind == "Numerical" and not options_dict_list:
+            q_type = "numerical"
 
         # Resolve correct_options_list
         correct_options_list = None
@@ -628,7 +653,12 @@ async def analyze_pdf(
         # All Match-the-Column questions use image-first table extraction from original PDF
         is_match_column = (q_type == "match_column")
 
-        if is_match_column:
+        if is_match_column and use_layout:
+            # List-I / List-II matching (JEE Advanced): the layout parser already shows the
+            # statement and both lists as printed, and the options "P→3; Q→1 …" as text
+            primary_image = lq["statement_image"]
+            diagram_image = lq["diagram"]
+        elif is_match_column:
             # ── RULE 1: IMAGE-FIRST TABLE EXTRACTION FROM ORIGINAL PDF ───────────
             # Locate the complete matching table from original PDF page preserving
             # all rows, columns, headings, diagrams, structures, labels, and borders.
@@ -768,8 +798,8 @@ async def analyze_pdf(
                 review_notes.append(f"Printed correct answer could not be verified (raw: '{raw_ans}')")
                 confidence -= 0.25
 
-        if q_type == "match_column" and not diagram_image:
-            if "COLUMN-I" not in statement.upper() and "COLUMN I" not in statement.upper():
+        if q_type == "match_column" and not diagram_image and not primary_image:
+            if not re.search(r"COLUMN\s*[-–]?\s*I|LIST\s*[-–]?\s*I", statement.upper()):
                 review_notes.append("Match the column structure may need formatting review")
                 confidence -= 0.1
 
