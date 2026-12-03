@@ -87,7 +87,7 @@ async def main():
         # 1. My Progress: identical for every student
         for s in studs:
             new = await ps.student_progress(db, s.id)
-            new.pop("student")
+            new.pop("student"); new.pop("range")
             close(ps._student_view(old, s.id, 180), new, f"progress[{s.name}]")
         await db.commit()
         assert (await db.execute(select(func.count()).select_from(AttemptStats))).scalar() == len(old.by_attempt)
@@ -155,7 +155,7 @@ async def main():
         await db.commit()
         after = (await db.execute(select(func.count()).select_from(AttemptStats))).scalar()
         assert after < before
-        new = await ps.student_progress(db, studs[0].id); new.pop("student")
+        new = await ps.student_progress(db, studs[0].id); new.pop("student"); new.pop("range")
         close(ps._student_view(old, studs[0].id, 180), new, "after-invalidate")
     await engine.dispose()
     print("test_progress_stats PASSED")

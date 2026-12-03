@@ -4,6 +4,7 @@ Mistake notebook, weak-chapter practice and target tracker (students).
   GET  /mistakes                     summary by chapter (due / open / mastered)
   GET  /mistakes/due?chapter=        questions to re-attempt now (no answer key)
   POST /mistakes/{item_id}/answer    check a re-attempt → result + answer + schedule
+  PUT  /mistakes/{item_id}/reason    set / clear "why did I get it wrong" (saved on the test answer)
   POST /practice/weak-chapters       new 15–20 question set from the 3 weakest chapters
   GET  /practice                     recent practice sets
   GET  /practice/{set_id}            a set with already-revealed results
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.config import get_db
 from models.all_models import User
+from services import error_reasons as er
 from services import notebook_service as nb
 from services.jee_percentile import estimate_percentile, SOURCE_NOTE
 from utils.dependencies import get_current_user
@@ -33,6 +35,10 @@ class AnswerIn(BaseModel):
 
 class PracticeAnswerIn(AnswerIn):
     question_id: str
+
+
+class ReasonIn(BaseModel):
+    reason: Optional[str] = None   # None clears it
 
 
 class TargetIn(BaseModel):
@@ -56,6 +62,19 @@ async def mistakes_answer(item_id: str, data: AnswerIn, db: AsyncSession = Depen
     if res is None:
         raise HTTPException(status_code=404, detail="Notebook item not found")
     return res
+
+
+@router.put("/mistakes/{item_id}/reason")
+async def mistakes_reason(item_id: str, data: ReasonIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    if data.reason is not None and data.reason not in er.REASONS:
+        raise HTTPException(status_code=422, detail="Unknown reason")
+    res = await er.set_reason_for_item(db, user.id, item_id, data.reason)
+    if res == "not_found":
+        raise HTTPException(status_code=404, detail="Notebook item not found")
+    if res == "not_wrong":
+        raise HTTPException(status_code=400, detail="Only wrong or partly right answers can be tagged")
+    await db.commit()
+    return {"item_id": item_id, "reason": data.reason}
 
 
 @router.post("/practice/weak-chapters")

@@ -12,8 +12,21 @@ export async function getSyllabus() {
   return data
 }
 
-export async function getMyProgress() {
-  const { data } = await api.get('/progress/me')
+/** last: null (all tests) or 5 / 10 / 20 (latest N tests only) */
+export async function getMyProgress(last = null) {
+  const { data } = await api.get('/progress/me', { params: last ? { last } : {} })
+  return data
+}
+
+/** Wrong / partly right answers of one test with the student's "why" tag. */
+export async function getAttemptReasons(attemptId) {
+  const { data } = await api.get(`/progress/attempts/${attemptId}/reasons`)
+  return data
+}
+
+/** reason: 'concept' | 'formula' | 'calculation' | 'misread' | 'guess' | 'time' | null (clear) */
+export async function setAttemptReason(attemptId, questionId, reason) {
+  const { data } = await api.put(`/progress/attempts/${attemptId}/reasons`, { question_id: questionId, reason })
   return data
 }
 
@@ -28,8 +41,8 @@ export async function getStudentsProgress({ page = 1, q = '', trend = '' } = {})
   return data
 }
 
-export async function getStudentProgress(studentId) {
-  const { data } = await api.get(`/progress/students/${studentId}`)
+export async function getStudentProgress(studentId, last = null) {
+  const { data } = await api.get(`/progress/students/${studentId}`, { params: last ? { last } : {} })
   return data
 }
 
