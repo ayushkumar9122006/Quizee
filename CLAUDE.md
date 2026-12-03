@@ -73,6 +73,9 @@ Phase 5 code done (services/billing_service.py, routers/billing.py, migration 00
 first check after payments are switched on; start-attempt returns 402 for NEW tests without access (resume always allowed);
 verify checks the HMAC signature; webhook + verify add days once per order; admin "Subscribers" screen + free days;
 "2 days left" email once; receipt email. Not tested with real Razorpay keys yet (needs KYC, 5.1).
+Student "Subscription" screen (home button → components/Billing/Subscription.jsx): status, both plans with Buy buttons
+("Available soon" while payments are off), how it works, own payments (GET /billing/payments). Goes live when Render has
+PAYMENTS_ENABLED=true + RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + RAZORPAY_WEBHOOK_SECRET.
 Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
 Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both. quizzes.category
 (default jee_main) is set per test on the admin card and by the import category.

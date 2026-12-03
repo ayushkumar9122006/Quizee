@@ -158,6 +158,13 @@ async def main():
         assert lst["total"] == 1 and lst["students"][0]["status"] == "active" and lst["month"]["amount_paise"] == 9900 + 19900, lst
         assert (await br.subscribers(1, 50, "ravi", "active", db, admin))["total"] == 1
         assert (await br.subscribers(1, 50, "", "expired", db, admin))["total"] == 0
+
+        # 10. Student's own payments (Subscription page): 2 paid passes + 1 grant, newest first, nobody else's
+        mine = await br.my_payments(db, st)
+        assert [p["status"] for p in mine].count("paid") == 2 and [p["status"] for p in mine].count("granted") == 1, mine
+        assert {p["plan_name"] for p in mine} >= {"JEE Main", "JEE Main + Advanced"}
+        await db.refresh(admin)
+        assert await br.my_payments(db, admin) == []
     await engine.dispose()
     print("test_billing PASSED")
 
