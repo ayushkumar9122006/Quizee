@@ -183,7 +183,7 @@ async def _tag_picture_batch(batch: list[dict], subject: Optional[str]) -> dict:
         try:
             out = await _call_with_retry(messages, model, max_tokens=20 + 12 * n)
         except Exception as e:
-            errors.append(f"{model} → {_short_error(e)}")
+            errors.append(f"{model}: {_short_error(e)}")
             if model == _vision_working:
                 _vision_working = None
             continue
@@ -200,8 +200,9 @@ async def _tag_picture_batch(batch: list[dict], subject: Optional[str]) -> dict:
             _vision_working = model
             _vision_last_error = ""
             return found
-        errors.append(f"{model} → answer had no chapter numbers: {(out or '')[:80]!r}")
-    _vision_last_error = errors[-1] if errors else "no model answered"
+        errors.append(f"{model}: answer had no chapter numbers: {(out or '')[:80]!r}")
+    # keep every model's reason (the last one is often just "no credits" for a paid fallback)
+    _vision_last_error = (" | ".join(errors) if errors else "no model answered")[:2000]
     log.warning("Tagging picture questions failed with every model: %s", " | ".join(errors))
     return {}
 

@@ -320,3 +320,111 @@ def keyword_suggest(text: str, subject: Optional[str] = None) -> Optional[tuple[
     margin = score - second
     confidence = min(0.85, 0.35 + 0.1 * score + 0.1 * margin)
     return subj, chapter, round(confidence, 2)
+
+
+# ── Chapter names printed in a PDF ("Chapter: Motion in a Plane") → syllabus chapter ──
+_ALIASES = {
+    "Physics": {
+        "units and dimensions": "Units and Measurements", "dimensions": "Units and Measurements",
+        "units dimensions and errors": "Units and Measurements", "errors and measurements": "Units and Measurements",
+        "units and errors": "Units and Measurements", "errors": "Units and Measurements", "error analysis": "Units and Measurements",
+        "motion in a straight line": "Kinematics", "motion in one dimension": "Kinematics",
+        "motion in a plane": "Kinematics", "motion in two dimensions": "Kinematics", "projectile motion": "Kinematics",
+        "relative motion": "Kinematics", "circular motion": "Kinematics",
+        "newtons laws of motion": "Laws of Motion", "nlm": "Laws of Motion", "friction": "Laws of Motion",
+        "work energy power": "Work, Energy and Power", "work power energy": "Work, Energy and Power",
+        "system of particles": "Centre of Mass and Collisions", "centre of mass": "Centre of Mass and Collisions",
+        "center of mass": "Centre of Mass and Collisions", "collisions": "Centre of Mass and Collisions",
+        "system of particles and rotational motion": "Rotational Motion", "rigid body dynamics": "Rotational Motion",
+        "elasticity": "Mechanical Properties of Solids", "properties of solids": "Mechanical Properties of Solids",
+        "mechanical properties of fluids": "Fluid Mechanics", "fluids": "Fluid Mechanics",
+        "surface tension": "Fluid Mechanics", "viscosity": "Fluid Mechanics",
+        "heat": "Thermal Properties of Matter", "calorimetry": "Thermal Properties of Matter",
+        "heat transfer": "Thermal Properties of Matter", "kinetic theory": "Kinetic Theory of Gases", "ktg": "Kinetic Theory of Gases",
+        "shm": "Oscillations", "simple harmonic motion": "Oscillations", "waves": "Waves and Sound", "sound": "Waves and Sound",
+        "electric charges and fields": "Electrostatics", "electrostatic potential": "Electrostatics",
+        "electrostatic potential and capacitance": "Capacitors", "capacitance": "Capacitors",
+        "moving charges and magnetism": "Magnetic Effects of Current", "magnetic effect of current": "Magnetic Effects of Current",
+        "magnetism": "Magnetism and Matter", "emi": "Electromagnetic Induction", "ac": "Alternating Current",
+        "em waves": "Electromagnetic Waves", "optics": "Ray Optics", "ray optics and optical instruments": "Ray Optics",
+        "modern physics": "Dual Nature of Matter and Radiation", "photoelectric effect": "Dual Nature of Matter and Radiation",
+        "dual nature of radiation and matter": "Dual Nature of Matter and Radiation",
+        "atomic physics": "Atoms", "nuclear physics": "Nuclei", "semiconductors": "Semiconductors and Electronic Devices",
+        "semiconductor electronics": "Semiconductors and Electronic Devices", "electronic devices": "Semiconductors and Electronic Devices",
+    },
+    "Chemistry": {
+        "mole concept": "Some Basic Concepts of Chemistry", "stoichiometry": "Some Basic Concepts of Chemistry",
+        "basic concepts of chemistry": "Some Basic Concepts of Chemistry", "chemical bonding": "Chemical Bonding and Molecular Structure",
+        "thermodynamics": "Chemical Thermodynamics", "thermochemistry": "Chemical Thermodynamics",
+        "solution": "Solutions", "liquid solutions": "Solutions", "equilibrium": "Chemical Equilibrium",
+        "redox": "Redox Reactions", "kinetics": "Chemical Kinetics",
+        "periodic table": "Classification of Elements and Periodicity", "periodic properties": "Classification of Elements and Periodicity",
+        "periodicity": "Classification of Elements and Periodicity",
+        "p block": "p-Block Elements", "d block": "d- and f-Block Elements", "d and f block": "d- and f-Block Elements",
+        "coordination chemistry": "Coordination Compounds", "goc": "General Organic Chemistry",
+        "organic chemistry some basic principles and techniques": "General Organic Chemistry",
+        "practical organic chemistry": "Purification and Characterisation of Organic Compounds",
+        "alcohols phenols ethers": "Alcohols, Phenols and Ethers", "carbonyl compounds": "Aldehydes, Ketones and Carboxylic Acids",
+        "aldehydes and ketones": "Aldehydes, Ketones and Carboxylic Acids", "amines": "Amines and Nitrogen Compounds",
+        "organic compounds containing nitrogen": "Amines and Nitrogen Compounds",
+        "practical chemistry": "Principles of Practical Chemistry", "salt analysis": "Principles of Practical Chemistry",
+    },
+    "Mathematics": {
+        "sets": "Sets, Relations and Functions", "relations and functions": "Sets, Relations and Functions",
+        "functions": "Sets, Relations and Functions", "complex number": "Complex Numbers",
+        "quadratic equation": "Quadratic Equations", "matrices": "Matrices and Determinants", "determinants": "Matrices and Determinants",
+        "permutation and combination": "Permutations and Combinations", "p and c": "Permutations and Combinations",
+        "sequence and series": "Sequences and Series", "progressions": "Sequences and Series",
+        "limits": "Limits, Continuity and Differentiability", "continuity": "Limits, Continuity and Differentiability",
+        "continuity and differentiability": "Limits, Continuity and Differentiability",
+        "limits and derivatives": "Limits, Continuity and Differentiability",
+        "aod": "Application of Derivatives", "applications of derivatives": "Application of Derivatives",
+        "integration": "Indefinite Integration", "indefinite integrals": "Indefinite Integration",
+        "definite integrals": "Definite Integration", "area under curve": "Area Under Curves", "area under the curve": "Area Under Curves",
+        "application of integrals": "Area Under Curves", "straight line": "Straight Lines", "circle": "Circles",
+        "parabola": "Conic Sections", "ellipse": "Conic Sections", "hyperbola": "Conic Sections",
+        "3d geometry": "Three Dimensional Geometry", "vectors": "Vector Algebra", "vector": "Vector Algebra",
+        "trigonometric functions": "Trigonometry", "trigonometric equations": "Trigonometry",
+        "inverse trigonometric functions": "Trigonometry", "properties of triangles": "Trigonometry",
+        "statistics and probability": "Statistics", "mathematical reasoning": "Sets, Relations and Functions",
+    },
+}
+
+
+def _norm_name(s: str) -> str:
+    s = str(s or "").lower().replace("&", " and ").replace("’", "'")
+    s = re.sub(r"'s\b", "s", s)
+    s = re.sub(r"[^a-z0-9]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def match_chapter(name: Optional[str], subject: Optional[str] = None) -> Optional[tuple[str, str]]:
+    """'Motion in a Plane' / 'Thermodynamics' (+ subject) → (subject, syllabus chapter); None if unsure."""
+    import difflib
+    n = _norm_name(name)
+    if len(n) < 2:
+        return None
+    subj = normalize_subject(subject)
+    order = [subj] + [s for s in SUBJECTS if s != subj] if subj else list(SUBJECTS)
+    for s in order:                                     # exact or alias, own subject first
+        for ch, _ in SYLLABUS[s]:
+            if _norm_name(ch) == n:
+                return s, ch
+        if n in _ALIASES[s]:
+            return s, _ALIASES[s][n]
+    for s in order:                                     # one name contains the other
+        best = None
+        for ch, _ in SYLLABUS[s]:
+            c = _norm_name(ch)
+            if len(n) >= 4 and (n in c or c in n):
+                if best is None or len(c) > len(_norm_name(best)):
+                    best = ch
+        if best:
+            return s, best
+    for s in order:                                     # spelling slips
+        names = {_norm_name(ch): ch for ch, _ in SYLLABUS[s]}
+        names.update({k: v for k, v in _ALIASES[s].items()})
+        hit = difflib.get_close_matches(n, list(names), n=1, cutoff=0.82)
+        if hit:
+            return s, names[hit[0]]
+    return None

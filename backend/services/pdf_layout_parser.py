@@ -33,6 +33,7 @@ ZOOM = 2.4                         # crop resolution (≈ 173 DPI): sharp maths,
 # font is NOT here: it only swaps single glyphs (→, ×, α) that extract as Unicode fine.
 MATH_FONT_RE = re.compile(r"KaTeX|MathJax|^CM(MI|SY|EX)\d|^CMR\d|STIX|Cambria ?Math|Math(Italic|Regular)|^MTPro", re.IGNORECASE)
 LABEL_RE = re.compile(r"^\(\s*([a-dA-D1-4])\s*\)")
+CHAPTER_RE = re.compile(r"^Chapter(?:\s*name)?\s*[:\-–]\s*(.+)$", re.IGNORECASE)   # optional "Chapter: Kinematics" line
 ANSWER_RE = re.compile(r"^(?:Correct\s+Answer|Answer|Ans|Key)\s*(?:[:\-–]|\.\s*:?)\s*(.+)$", re.IGNORECASE)
 # "Q15.", "Q.15", "Q 15.", "Q15:", "Question 15." (the number must be followed by a dot / colon / bracket or the end)
 QHEAD_RE = re.compile(r"^(?:Q\s*\.?|Question)\s*(\d{1,3})(?:\s*[\.:)]|\s*$)", re.IGNORECASE)
@@ -381,7 +382,17 @@ def parse_layout(doc) -> Dict[str, Any]:
                 answer_raw = am.group(1).strip()
                 answer_gy = min(s.gy0 for s in row)
                 break
-        content_end = answer_gy if answer_gy is not None else end
+        # optional "Chapter: …" line (usually under the answer); never part of the question
+        chapter_raw, chapter_gy = None, None
+        for row in brows:
+            cm = CHAPTER_RE.match(_row_text(row))
+            if cm:
+                chapter_raw = cm.group(1).strip()
+                chapter_gy = min(s.gy0 for s in row)
+                break
+        content_end = min(g for g in (answer_gy, chapter_gy, end) if g is not None)
+        if chapter_gy is not None and answer_gy is None:
+            answer_gy = chapter_gy          # treat it like the answer line: nothing below it is content
 
         # option labels at the left of a row
         margin = min((r[0].rect.x0 for r in brows), default=0)
@@ -465,6 +476,7 @@ def parse_layout(doc) -> Dict[str, Any]:
             "diagram": diagram,
             "options": [{"label": o["label"], "text": o["text"], "image": o["image"]} for o in options],
             "answer_raw": answer_raw,
+            "chapter_raw": chapter_raw,
             "section": section,
             "section_kind": kind,
             "subject": subj,

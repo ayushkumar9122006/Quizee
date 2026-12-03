@@ -600,6 +600,13 @@ async def analyze_pdf(
         if len(trailing_sec_split) > 1 and len(trailing_sec_split[0].strip()) > 15:
             full_raw_body = trailing_sec_split[0].strip()
 
+        # Optional "Chapter: Kinematics" line printed with the question → its chapter
+        chapter_raw = None
+        ch_m = re.search(r"(?im)^\s*Chapter(?:\s*name)?\s*[:\-–]\s*(.+?)\s*$", full_raw_body)
+        if ch_m:
+            chapter_raw = ch_m.group(1).strip()
+            full_raw_body = (full_raw_body[:ch_m.start()] + full_raw_body[ch_m.end():]).strip()
+
         # Parse statement, options, correct answer, explanation
         statement, options_dict_list, correct_idx, raw_ans, explanation = extract_options_and_answer(full_raw_body)
 
@@ -620,6 +627,7 @@ async def analyze_pdf(
                 for i, o in enumerate(lq["options"])
             ]
             correct_idx, raw_ans = _layout_answer(lq["answer_raw"], options_dict_list)
+            chapter_raw = lq.get("chapter_raw") or chapter_raw
             # subject banners ("PHYSICS — SECTION B: NUMERICAL…") name the section;
             # papers without subject banners keep the admin's section
             if lq.get("subject") and lq.get("section"):
@@ -839,11 +847,24 @@ async def analyze_pdf(
 
         review_status = "needs_review" if needs_review else "verified"
 
+        # chapter printed in the PDF (admin's own data: kept, never replaced by AI suggestions)
+        pdf_chapter = None
+        if chapter_raw:
+            from services.jee_syllabus import match_chapter
+            hit = match_chapter(chapter_raw, q_subject)
+            if hit:
+                pdf_chapter = hit
+                q_subject = hit[0]
+            else:
+                review_notes.append(f"Chapter '{chapter_raw[:60]}' from the PDF is not in the JEE syllabus list; please pick it")
+
         item = BulkImportQuestionItem(
             question_number=q_num,
             question_type=q_type,
             section=section,
             subject=q_subject,
+            chapter=pdf_chapter[1] if pdf_chapter else None,
+            chapter_source="admin" if pdf_chapter else None,
             topic=topic,
             text=statement,
             tag_text=tag_text,

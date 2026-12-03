@@ -21,6 +21,7 @@ Never scan or photograph a printed paper (scans have no text to read).
 | 5 | Number questions **1, 2, 3 … through the whole paper**. Don't restart at 1 for each subject | Physics Q1–Q25, Chemistry Q26–Q50 … |
 | 6 | **Options** each on their own line, starting `(A)` `(B)` `(C)` `(D)`, all at the same left edge | `(A) 10 m/s` |
 | 7 | **Answer line** right after the options (or after the question, for numerical) | `Answer: B` |
+| 7a | Optional **chapter line** right under the answer. The chapter is set from it; questions without it get a chapter from the AI | `Chapter: Kinematics` |
 | 8 | Write **maths with the equation editor** (Word Equation, MathType, Google Docs equation, LaTeX). It is kept as a sharp image, exactly as typed | |
 | 9 | Insert **diagrams as pictures** inside the question (between the question text and the options) | |
 | 10 | Keep **page headers and footers short** (page number, test name). Never start them with `Q` + a number | |
@@ -38,6 +39,20 @@ Never scan or photograph a printed paper (scans have no text to read).
 
 Answers must be **under each question**. An answer-key table at the end of the paper is not
 read; if your paper has one, add the keys on the review screen after importing.
+
+### Chapter line (optional, recommended)
+
+Put `Chapter: <name>` on its own line under the answer line. It sets the question's chapter for
+students' weak-chapter analysis, and it always wins over the AI. Questions without it are tagged by
+the AI on the review screen.
+
+- Use the chapter names from the JEE syllabus list (the "Chapter" menu on the review screen), for
+  example `Chapter: Laws of Motion`, `Chapter: Chemical Kinetics`, `Chapter: Definite Integration`.
+- Common NCERT / coaching names also work: `Motion in a Plane` → Kinematics, `Units & Dimensions` →
+  Units and Measurements, `GOC` → General Organic Chemistry, `Parabola` → Conic Sections,
+  `Thermodynamics` under Chemistry → Chemical Thermodynamics. Small spelling slips are fine.
+- A name that is not in the syllabus list is left empty and the card says "please pick it".
+- `Chapter - Kinematics` and `Chapter name: Kinematics` also work.
 
 ---
 
@@ -69,9 +84,11 @@ PHYSICS - SECTION A: MULTIPLE CHOICE QUESTIONS (SINGLE CORRECT)
 Q1. …question…                       ← 20 questions
 (A) …  (B) …  (C) …  (D) …           ← each on its own line
 Answer: B
+Chapter: Kinematics                  ← optional
 PHYSICS - SECTION B: NUMERICAL VALUE QUESTIONS
 Q21. …question…                      ← 5 questions
 Answer: 25
+Chapter: Units and Measurements      ← optional
 CHEMISTRY  … same, Q26–Q50
 MATHEMATICS … same, Q51–Q75
 ```
