@@ -87,3 +87,11 @@ _Goal: a new student gets 10 days of full access, then pays ₹100 for each mont
 - [ ] Delete a test: gone for students too
 - [ ] Submit: result, response sheet PDF, My Progress, Mistake Notebook
 - [ ] Trial and payment in Razorpay test mode end to end
+
+## Phase 8 · "Why my score is stuck" (after launch checks)
+
+_Goal: help a student see where their marks go across many tests, using facts we already save plus one tap from the student. Ideas checked against an outside feature list (Dec 2026); most of that list (heatmap, marks lost, time strategy, easy-question mistakes, spaced notebook, weak-chapter practice, batch dashboard) was already built._
+
+- [x] **8.1 "Why did I get it wrong?" tag NEW** — On the result page (Report tab and question review) and in the Mistake Notebook, each wrong or partly right question has one-tap reasons: Concept, Formula, Calculation, Misread, Guessed, Time pressure. Saved on the answer (`answers.error_reason`, migration 0017); tap again to clear. Only the student who wrote the test can set it. _Test:_ tag 3 questions, reload: the tags stay; My Progress shows them under "Why marks were lost".
+- [x] **8.2 Last 5 / 10 / 20 tests filter NEW** — My Progress (and the admin's view of one student) gets "All · Last 5 · Last 10 · Last 20". Every panel (trend, chapter × test, weak chapters, time strategy, leaks) uses only those tests. `GET /progress/me?last=10`. _Test:_ with 12 tests, "Last 5" shows 5 tests in the history and the trend.
+- [x] **8.3 "Your top 3 leaks" card NEW** — At the top of My Progress: the 3 places that cost the most marks in the chosen tests, each with numbers (marks lost, questions, tests) and one action. Built from facts (easy questions dropped, rushed wrong answers, stuck-and-wrong answers, negative marking, weakest chapter) plus the student's own reason tags. Rules and numbers only, no AI; tags the student set are shown as "you marked", facts as "seen in your answers". _Test:_ `python test_error_reasons.py`.

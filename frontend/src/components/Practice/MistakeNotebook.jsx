@@ -4,10 +4,22 @@
  */
 import { useEffect, useState } from 'react'
 import { NotebookPen, Target } from 'lucide-react'
-import { getNotebook, getDueMistakes, answerMistake } from '../../services/notebookService.js'
+import { getNotebook, getDueMistakes, answerMistake, setMistakeReason } from '../../services/notebookService.js'
+import { ReasonChips } from '../Progress/WhyWrong.jsx'
 import QuestionRunner from './QuestionRunner.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 import { Panel, StatCard, SubjectDot, Loading, ErrorBox, fmtDate } from '../Progress/ui.jsx'
+
+/** "Why did I get it wrong?" on a notebook question; saved on the answer in the original test. */
+function ItemReason({ itemId, initial }) {
+  const [value, setValue] = useState(initial || null)
+  return (
+    <div style={{ flexBasis: '100%', marginTop: 4 }}>
+      <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 5 }}>Why was it wrong in the test?</div>
+      <ReasonChips compact value={value} onPick={async r => { await setMistakeReason(itemId, r); setValue(r) }} />
+    </div>
+  )
+}
 
 function whenText(d) {
   if (!d) return ''
@@ -43,7 +55,12 @@ export default function MistakeNotebook({ onBack, onPractice }) {
         items: due.map(d => ({
           key: d.item_id,
           question: d.question,
-          meta: <span style={{ color: d.origin === 'skipped' ? '#64748b' : '#b91c1c', fontWeight: 700 }}>· {d.origin === 'skipped' ? 'you skipped this' : 'you got this wrong'} · right {d.times_right}/{d.needed}</span>,
+          meta: (
+            <>
+              <span style={{ color: d.origin === 'skipped' ? '#64748b' : '#b91c1c', fontWeight: 700 }}>· {d.origin === 'skipped' ? 'you skipped this' : 'you got this wrong'} · right {d.times_right}/{d.needed}</span>
+              {d.can_tag && <ItemReason key={d.item_id} itemId={d.item_id} initial={d.reason} />}
+            </>
+          ),
         })),
       })
     } catch (e) {

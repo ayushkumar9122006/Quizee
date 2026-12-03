@@ -203,10 +203,13 @@ async def due_items(db: AsyncSession, student_id: str, chapter: Optional[str] = 
     if chapter:
         q = q.where(Question.chapter == chapter) if chapter != "Untagged" else q.where(Question.chapter.is_(None))
     rows = (await db.execute(q.limit(limit))).all()
+    from services.error_reasons import reasons_for_items
+    reasons = await reasons_for_items(db, [(m.id, m.source_attempt_id, m.question_id) for m, _ in rows])
     return [
         {
             "item_id": m.id, "origin": m.origin, "times_right": m.correct_streak, "needed": MASTERY_STREAK,
             "review_count": m.review_count, "next_due_at": m.next_due_at, "last_result": m.last_result,
+            "reason": reasons.get(m.id), "can_tag": bool(m.source_attempt_id) and m.origin in ("wrong", "partial"),
             "question": question_payload(qq),
         }
         for m, qq in rows

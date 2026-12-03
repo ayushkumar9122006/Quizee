@@ -26,7 +26,7 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Any, Iterable, Optional
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.all_models import (
@@ -221,7 +221,7 @@ async def _load(
         for r in (await db.execute(
             select(
                 Answer.attempt_id, Answer.question_id, Answer.selected_option, Answer.response_text,
-                Answer.is_correct, Answer.marks_awarded, Answer.time_taken_sec,
+                Answer.is_correct, Answer.marks_awarded, Answer.time_taken_sec, Answer.error_reason,
             ).where(Answer.attempt_id.in_(chunk))
         )).all():
             answers[r.attempt_id][r.question_id] = dict(r._mapping)
@@ -265,6 +265,7 @@ def _summarize(att: dict, qs: list[dict], ans_map: dict[str, dict]) -> dict:
             "question_id": q["id"], "kind": kind, "marks": marks, "max": mm, "time": t,
             "subject": q["subject_key"], "chapter": q["chapter_key"], "number": (q["order_index"] or 0) + 1,
             "question_type": q["question_type"] or "single_correct",
+            "reason": (a.get("error_reason") if a and kind in ("wrong", "partial") else None),
         })
 
     tot = _finish(total)
@@ -645,9 +646,140 @@ def _chapter_view(mine: list[dict]) -> tuple[list[dict], list[dict], list[dict],
     return chapters, weak, strong, untagged_q, total_q
 
 
-def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None) -> dict:
+# ── "why my score is stuck": reasons and top leaks ───────────────────────────
+
+def _reason_summary(mine: list[dict]) -> dict:
+    """Student-tagged reasons on wrong / partly right answers across these tests."""
+    from services.error_reasons import REASONS, labels
+    rows: dict[str, dict] = {}
+    tagged = untagged = 0
+    for s in mine:
+        for pq in s["per_question"]:
+            if pq["kind"] not in ("wrong", "partial"):
+                continue
+            r = pq.get("reason")
+            if r not in REASONS:
+                untagged += 1
+                continue
+            tagged += 1
+            row = rows.setdefault(r, {"reason": r, "label": REASONS[r], "questions": 0, "marks_lost": 0.0, "subjects": defaultdict(int)})
+            row["questions"] += 1
+            row["marks_lost"] += pq["max"] - pq["marks"]
+            row["subjects"][pq["subject"]] += 1
+    out = sorted(rows.values(), key=lambda x: (-x["marks_lost"], -x["questions"]))
+    for row in out:
+        row["marks_lost"] = _r(row["marks_lost"], 1)
+        row["subjects"] = dict(row["subjects"])
+    return {"reasons": labels(), "rows": out, "tagged": tagged, "untagged": untagged}
+
+
+def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> list[dict]:
+    """
+    The places that cost the most marks in these tests, each backed by counts.
+    Facts ("seen in your answers") and the student's own tags ("you marked")
+    are kept apart; a question can count in more than one leak.
+    """
+    from services.error_reasons import REASONS, REASON_ACTIONS
+    n_tests = len(mine)
+    if not n_tests:
+        return []
+
+    def blank():
+        return {"marks_lost": 0.0, "questions": 0, "tests": set(), "time_sec": 0, "subjects": defaultdict(float)}
+
+    groups: dict[str, dict] = defaultdict(blank)
+    for s in mine:
+        diff = cohorts.question_difficulty(s["quiz_id"])
+        for pq in s["per_question"]:
+            if pq["kind"] == "correct":
+                continue
+            lost = pq["max"] - pq["marks"]
+            keys = []
+            if diff.get(pq["question_id"], {}).get("level") == "easy":
+                keys.append("easy")
+            if pq["kind"] in ("wrong", "partial"):
+                if 0 < pq["time"] < RUSHED_SEC:
+                    keys.append("rushed")
+                elif pq["time"] > SLOW_SEC:
+                    keys.append("slow")
+                if pq["marks"] < 0:
+                    keys.append("negative")
+                r = pq.get("reason")
+                if r in REASONS:
+                    keys.append(f"reason:{r}:{pq['subject']}")
+            for k in keys:
+                g = groups[k]
+                # negative marking counts only the minus part; others the full marks missed
+                g["marks_lost"] += -pq["marks"] if k == "negative" else lost
+                g["questions"] += 1
+                g["tests"].add(s["attempt_id"])
+                g["time_sec"] += pq["time"]
+                g["subjects"][pq["subject"]] += -pq["marks"] if k == "negative" else lost
+
+    def tests_txt(n):
+        return f"{n} test{'s' if n != 1 else ''}"
+
+    def top_subject(g):
+        return max(g["subjects"].items(), key=lambda kv: kv[1])[0] if g["subjects"] else None
+
+    cands = []
+    for k, g in groups.items():
+        if g["questions"] < 2 or g["marks_lost"] <= 0:
+            continue
+        nq, nt = g["questions"], len(g["tests"])
+        base = {"marks_lost": _r(g["marks_lost"], 1), "questions": nq, "tests": nt,
+                "per_test": _r(g["marks_lost"] / n_tests, 1), "subject": top_subject(g)}
+        if k == "easy":
+            cands.append({**base, "kind": "easy", "source": "observed", "title": "Easy questions dropped",
+                          "detail": f"{nq} questions that at least {int(EASY_P * 100)}% of the batch got right, in {tests_txt(nt)}.",
+                          "action": "Slow down on questions that look easy and re-check before moving on."})
+        elif k == "rushed":
+            cands.append({**base, "kind": "rushed", "source": "observed", "title": "Rushed answers",
+                          "detail": f"{nq} wrong answers given in under {RUSHED_SEC} s, in {tests_txt(nt)}.",
+                          "action": "Read the whole question and every option before you choose."})
+        elif k == "slow":
+            cands.append({**base, "kind": "slow", "source": "observed", "title": "Stuck and still wrong",
+                          "detail": f"{nq} questions took over {SLOW_SEC // 60} min and were still wrong ({g['time_sec'] // 60} min in total), in {tests_txt(nt)}.",
+                          "action": "If you are stuck after 3 minutes, mark it and move on; come back at the end."})
+        elif k == "negative":
+            cands.append({**base, "kind": "negative", "source": "observed", "title": "Negative marking",
+                          "detail": f"Minus marks on {nq} wrong answers, in {tests_txt(nt)}.",
+                          "action": "Attempt only when you can rule out at least two options."})
+        elif k.startswith("reason:"):
+            _, r, subj = k.split(":", 2)
+            cands.append({**base, "kind": "reason", "reason": r, "subject": subj, "source": "you_marked",
+                          "title": f"{REASONS[r]} in {subj}",
+                          "detail": f"You marked {nq} wrong answers in {subj} as '{REASONS[r]}', in {tests_txt(nt)}.",
+                          "action": REASON_ACTIONS[r]})
+    c = next((w for w in weak if w["chapter"] != UNTAGGED), None)
+    if c is not None:
+        if c.get("marks_lost", 0) > 0:
+            cands.append({"kind": "chapter", "source": "observed", "title": f"{c['chapter']} ({c['subject']})",
+                          "subject": c["subject"], "chapter": c["chapter"],
+                          "marks_lost": _r(c["marks_lost"], 1), "questions": c.get("wrong", 0) + c.get("skipped", 0) + c.get("partial", 0),
+                          "tests": c["tests_appeared"], "per_test": _r(c["marks_lost"] / n_tests, 1),
+                          "detail": f"Your weakest chapter: {c['mistake_pct']}% wrong, {c['skip_pct']}% skipped in {tests_txt(c['tests_appeared'])}.",
+                          "action": c["advice"]})
+
+    # Only the biggest student-tagged reason, so the card is not three tags in a row
+    cands.sort(key=lambda x: (-x["marks_lost"], -x["questions"]))
+    out, seen_reason = [], False
+    for c in cands:
+        if c["kind"] == "reason":
+            if seen_reason:
+                continue
+            seen_reason = True
+        out.append(c)
+        if len(out) == limit:
+            break
+    return out
+
+
+def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None,
+                  attempt_ids: Optional[set] = None) -> dict:
     mine = sorted(
-        (s for s in cohorts.by_attempt.values() if s["student_id"] == student_id),
+        (s for s in cohorts.by_attempt.values()
+         if s["student_id"] == student_id and (attempt_ids is None or s["attempt_id"] in attempt_ids)),
         key=lambda s: s["date"] or datetime.min,
     )
 
@@ -818,6 +950,8 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
 
     best = max(timeline, key=lambda t: t["score_pct"]) if timeline else None
     return {
+        "leaks": _top_leaks(cohorts, mine, weak),
+        "error_reasons": _reason_summary(mine),
         "time_strategy": time_strategy,
         "difficulty": difficulty,
         "target": target_block,
@@ -842,15 +976,27 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
     }
 
 
-async def student_progress(db: AsyncSession, student_id: str) -> dict:
-    quiz_ids = (await db.execute(
-        select(QuizSession.quiz_id)
-        .join(Attempt, Attempt.session_id == QuizSession.id)
+LAST_CHOICES = (5, 10, 20)
+
+
+async def student_progress(db: AsyncSession, student_id: str, last: Optional[int] = None) -> dict:
+    """One student's progress; last=5/10/20 limits every panel to their latest N submitted tests."""
+    rows = (await db.execute(
+        select(Attempt.id, QuizSession.quiz_id)
+        .join(QuizSession, Attempt.session_id == QuizSession.id)
         .where(Attempt.student_id == student_id, Attempt.status.in_(DONE))
-    )).scalars().all()
+        .order_by(func.coalesce(Attempt.submitted_at, Attempt.started_at).desc(), Attempt.id.desc())
+    )).all()
+    total = len(rows)
+    attempt_ids = None
+    if last and last > 0 and total > last:
+        rows = rows[:last]
+        attempt_ids = {r.id for r in rows}
+    quiz_ids = [r.quiz_id for r in rows]
     from services.stats_store import load_cohorts
     cohorts = await load_cohorts(db, quiz_ids, student_id=student_id)
-    view = _student_view(cohorts, student_id, await _target_of(db, student_id))
+    view = _student_view(cohorts, student_id, await _target_of(db, student_id), attempt_ids)
+    view["range"] = {"last": last if attempt_ids is not None else None, "tests_total": total, "choices": list(LAST_CHOICES)}
     user = (await db.execute(select(User.id, User.name, User.email).where(User.id == student_id))).first()
     view["student"] = {"id": user.id, "name": user.name, "email": user.email} if user else {"id": student_id}
     return view

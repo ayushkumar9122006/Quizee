@@ -317,6 +317,7 @@ class Answer(Base):
     marks_awarded   : Mapped[float]    = mapped_column(Float, default=0.0, nullable=False)
     time_taken_sec  : Mapped[int]      = mapped_column(Integer, default=0, nullable=False)
     answered_at     : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+    error_reason    : Mapped[str|None] = mapped_column(String(20), nullable=True)  # student's own tag on a wrong answer (services/error_reasons.py)
 
     # relationships
     attempt  : Mapped["Attempt"]   = relationship("Attempt", back_populates="answers")

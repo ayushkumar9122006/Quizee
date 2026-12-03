@@ -4,6 +4,8 @@ import Lightbox from '../Common/Lightbox.jsx'
 import LiveLeaderboard from './LiveLeaderboard.jsx'
 import CombinedResult from './CombinedResult.jsx'
 import AttemptReport from '../Progress/AttemptReport.jsx'
+import { WhyWrongPanel, ReasonChips } from '../Progress/WhyWrong.jsx'
+import { getAttemptReasons, setAttemptReason } from '../../services/progressService.js'
 import { getExplanation } from '../../services/llmService.js'
 import { formatDuration } from '../../services/utils.js'
 import { viewSolutionPdf } from '../../services/quizService.js'
@@ -57,6 +59,28 @@ export default function Results({
   const [expanded, setExpanded] = useState(null)
   const [lightbox, setLightbox] = useState(null)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
+  // "Why did I get it wrong?" — wrong / partly right questions of this test and the tag on each
+  const [whyItems, setWhyItems] = useState(null)
+  const [reasons, setReasons] = useState({})
+
+  useEffect(() => {
+    if (!reportAttemptId) return
+    let alive = true
+    getAttemptReasons(reportAttemptId)
+      .then(d => {
+        if (!alive) return
+        setWhyItems(d.items || [])
+        setReasons(Object.fromEntries((d.items || []).filter(x => x.reason).map(x => [x.question_id, x.reason])))
+      })
+      .catch(() => { if (alive) setWhyItems(null) })   // older attempt or offline: the rest of the page still works
+    return () => { alive = false }
+  }, [reportAttemptId])
+
+  const saveReason = async (questionId, reason) => {
+    await setAttemptReason(reportAttemptId, questionId, reason)
+    setReasons(r => ({ ...r, [questionId]: reason }))
+  }
+  const taggable = new Set((whyItems || []).map(x => x.question_id))
 
   const handleDownloadResponseSheet = async () => {
     const attemptId = result.id || result.attempt_id || result.attemptId
@@ -361,7 +385,10 @@ export default function Results({
 
       {/* TAB 0: RANK, PERCENTILE, SUBJECT RANKS, MISTAKES BY CHAPTER, HISTORY */}
       {tab === 'report' && reportAttemptId && (
-        <AttemptReport attemptId={reportAttemptId} onOpenProgress={onOpenProgress} />
+        <>
+          <WhyWrongPanel items={whyItems} reasons={reasons} onSet={saveReason} />
+          <AttemptReport attemptId={reportAttemptId} onOpenProgress={onOpenProgress} />
+        </>
       )}
 
       {/* TAB 1: COMPREHENSIVE ANALYSIS */}
@@ -826,6 +853,13 @@ export default function Results({
                           {!isAttempted && (
                             <div style={{ marginTop: 8, fontSize: 12, color: '#64748b', fontWeight: 600, fontStyle: 'italic' }}>
                               — You did not submit an answer for this question.
+                            </div>
+                          )}
+
+                          {taggable.has(q.id || q.question_id) && (
+                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
+                              <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 6 }}>Why did you get it wrong?</div>
+                              <ReasonChips compact value={reasons[q.id || q.question_id] || null} onPick={r => saveReason(q.id || q.question_id, r)} />
                             </div>
                           )}
                         </div>

@@ -7,6 +7,7 @@
  *   title     — heading
  *   onBack    — back handler
  *   adminView — wording tweaks for the admin ("this student" vs "you")
+ *   last / onLast / busy — "All · Last 5 · Last 10 · Last 20" tests filter
  */
 import { useMemo, useState } from 'react'
 import { TrendingUp, Target, NotebookPen } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
 } from './ui.jsx'
 import { TargetPanel, TimeStrategySummary, DifficultySummary } from './StrategyPanels.jsx'
 import MotivationSection from './Motivation.jsx'
+import { LeaksCard, ReasonSummary, RangePicker } from './WhyWrong.jsx'
 
 const DIAG_LABEL = {
   avoiding: { text: 'Avoiding', color: '#92400e', bg: '#fef3c7' },
@@ -185,7 +187,7 @@ function ChapterTable({ chapters }) {
   )
 }
 
-export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook }) {
+export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook, last = null, onLast, busy = false }) {
   const timeline = data?.timeline || []
   const chartData = useMemo(() => timeline.map((t, i) => ({
     name: shortTitle(t.quiz_title) || `Test ${i + 1}`,
@@ -203,6 +205,10 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
   const trend = s.trend || {}
   const subjects = (data.subject_trends || []).map(x => x.subject)
   const you = adminView ? 'this student' : 'you'
+  // Tips already shown as a "top leak" card are not repeated below it
+  const LEAK_OF_INSIGHT = { easy_mistakes: 'easy', rushed: 'rushed', slow: 'slow', negative_marking: 'negative' }
+  const leakKinds = new Set((data.leaks || []).map(l => l.kind))
+  const insights = (data.insights || []).filter(ins => !leakKinds.has(LEAK_OF_INSIGHT[ins.kind]))
 
   return (
     <div className="page-wrap" style={{ maxWidth: 1000, margin: '0 auto', padding: '2rem 1.5rem' }}>
@@ -217,6 +223,14 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
         </div>
         {data.tests_taken > 0 && <TrendBadge label={trend.label} size={13} title={metricText(trend, adminView)} />}
       </div>
+
+      {data.range?.tests_total > 5 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-6px 0 16px' }}>
+          <span style={{ fontSize: 12, color: '#64748b', fontWeight: 700 }}>Tests:</span>
+          <RangePicker range={data.range} value={last} onChange={onLast} busy={busy} />
+          {busy && <span style={{ fontSize: 12, color: '#94a3b8' }}>Updating…</span>}
+        </div>
+      )}
 
       {data.tests_taken === 0 ? (
         <div style={{ textAlign: 'center', padding: '3.5rem 1.5rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
@@ -238,9 +252,11 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             </div>
           </div>
 
-          {data.insights?.length > 0 && (
+          <LeaksCard leaks={data.leaks} adminView={adminView} tests={data.tests_taken} />
+
+          {insights.length > 0 && (
             <div style={{ display: 'grid', gap: 8, marginBottom: 18 }}>
-              {data.insights.map((ins, i) => (
+              {insights.map((ins, i) => (
                 <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '11px 14px', background: ins.kind === 'trend' && trend.label === 'improving' ? '#ecfdf5' : '#fffbeb', border: `1px solid ${ins.kind === 'trend' && trend.label === 'improving' ? '#a7f3d0' : '#fde68a'}`, borderRadius: 12, fontSize: 13.5, color: '#1f2937', lineHeight: 1.5 }}>
                   <span aria-hidden>{ins.kind === 'negative_marking' ? '⚠️' : ins.kind === 'trend' ? (trend.label === 'improving' ? '📈' : '📉') : ins.kind === 'subject_gap' ? '⚖️' : ins.kind === 'untagged' ? '🏷️' : '💡'}</span>
                   <span>{ins.text}</span>
@@ -356,6 +372,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             </Panel>
           )}
 
+          <ReasonSummary data={data.error_reasons} adminView={adminView} />
           <DifficultySummary d={data.difficulty} />
           <TimeStrategySummary ts={data.time_strategy} />
 

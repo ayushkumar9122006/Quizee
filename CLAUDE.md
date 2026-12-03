@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0016), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0017), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -123,6 +123,13 @@ Phase 6 done: lucide-react icons on student home, test screen, result page, hist
 streak flame, badge pictures and medals are kept on purpose);
 compact test cards; result score counts up (off with reduced motion); option tap feedback; transitions off with
 reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
+Phase 8 code done (Dec 2026, items 1–3 of an outside feature list; the rest was already built or left for later):
+"why did I get it wrong" tags (answers.error_reason, migration 0017, services/error_reasons.py; chips on the result page
+Report tab + question review and in the Mistake Notebook; wrong / partial answers only, owner only), My Progress
+"All · Last 5 / 10 / 20" (GET /progress/me?last=, also /progress/students/{id}?last=), "Your top leaks" card and
+"Why marks were lost" panel (progress_service._top_leaks / _reason_summary: rules + counts, no AI; facts vs "you marked";
+tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong.jsx. test_error_reasons.py.
+Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
    other screens; available tests first on student home; show "180 min" (minutes only); result page duplicate line and "−0 marks";

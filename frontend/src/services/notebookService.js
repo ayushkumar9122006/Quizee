@@ -20,6 +20,12 @@ export async function answerMistake(itemId, answer) {
   return data
 }
 
+/** Tag why a notebook question was wrong (saved on the original test answer); null clears it. */
+export async function setMistakeReason(itemId, reason) {
+  const { data } = await api.put(`/mistakes/${itemId}/reason`, { reason })
+  return data
+}
+
 export async function createWeakChapterPractice() {
   const { data } = await api.post('/practice/weak-chapters', null, { timeout: 60000 })
   return data
