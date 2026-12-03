@@ -125,7 +125,8 @@ compact test cards; result score counts up (off with reduced motion); option tap
 reduced motion. Remaining: Phase 7 manual check on the live site (owner), plus contact details for Phase 4.
 Phase 8 code done (Dec 2026, items 1–3 of an outside feature list; the rest was already built or left for later):
 "why did I get it wrong" tags (answers.error_reason, migration 0017, services/error_reasons.py; chips on the result page
-Report tab + question review and in the Mistake Notebook; wrong / partial answers only, owner only), My Progress
+Report tab + question review and in the Mistake Notebook; wrong / partial answers get 6 reasons, skipped ones get
+concept / formula / time / unsure (a blank answer row is made if the question was never opened); owner only), My Progress
 "All · Last 5 / 10 / 20" (GET /progress/me?last=, also /progress/students/{id}?last=), "Your top leaks" card and
 "Why marks were lost" panel (progress_service._top_leaks / _reason_summary: rules + counts, no AI; facts vs "you marked";
 tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong.jsx. test_error_reasons.py.

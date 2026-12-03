@@ -265,7 +265,7 @@ def _summarize(att: dict, qs: list[dict], ans_map: dict[str, dict]) -> dict:
             "question_id": q["id"], "kind": kind, "marks": marks, "max": mm, "time": t,
             "subject": q["subject_key"], "chapter": q["chapter_key"], "number": (q["order_index"] or 0) + 1,
             "question_type": q["question_type"] or "single_correct",
-            "reason": (a.get("error_reason") if a and kind in ("wrong", "partial") else None),
+            "reason": (a.get("error_reason") if a and kind != "correct" else None),
         })
 
     tot = _finish(total)
@@ -649,21 +649,23 @@ def _chapter_view(mine: list[dict]) -> tuple[list[dict], list[dict], list[dict],
 # ── "why my score is stuck": reasons and top leaks ───────────────────────────
 
 def _reason_summary(mine: list[dict]) -> dict:
-    """Student-tagged reasons on wrong / partly right answers across these tests."""
+    """Student-tagged reasons on wrong, partly right and skipped questions across these tests."""
     from services.error_reasons import REASONS, labels
     rows: dict[str, dict] = {}
     tagged = untagged = 0
     for s in mine:
         for pq in s["per_question"]:
-            if pq["kind"] not in ("wrong", "partial"):
+            if pq["kind"] not in ("wrong", "partial", "skipped"):
                 continue
             r = pq.get("reason")
             if r not in REASONS:
                 untagged += 1
                 continue
             tagged += 1
-            row = rows.setdefault(r, {"reason": r, "label": REASONS[r], "questions": 0, "marks_lost": 0.0, "subjects": defaultdict(int)})
+            row = rows.setdefault(r, {"reason": r, "label": REASONS[r], "questions": 0, "wrong": 0, "skipped": 0,
+                                      "marks_lost": 0.0, "subjects": defaultdict(int)})
             row["questions"] += 1
+            row["skipped" if pq["kind"] == "skipped" else "wrong"] += 1
             row["marks_lost"] += pq["max"] - pq["marks"]
             row["subjects"][pq["subject"]] += 1
     out = sorted(rows.values(), key=lambda x: (-x["marks_lost"], -x["questions"]))
@@ -704,9 +706,9 @@ def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> l
                     keys.append("slow")
                 if pq["marks"] < 0:
                     keys.append("negative")
-                r = pq.get("reason")
-                if r in REASONS:
-                    keys.append(f"reason:{r}:{pq['subject']}")
+            r = pq.get("reason")
+            if r in REASONS:
+                keys.append(f"reason:{r}:{pq['subject']}")
             for k in keys:
                 g = groups[k]
                 # negative marking counts only the minus part; others the full marks missed
@@ -749,7 +751,7 @@ def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> l
             _, r, subj = k.split(":", 2)
             cands.append({**base, "kind": "reason", "reason": r, "subject": subj, "source": "you_marked",
                           "title": f"{REASONS[r]} in {subj}",
-                          "detail": f"You marked {nq} wrong answers in {subj} as '{REASONS[r]}', in {tests_txt(nt)}.",
+                          "detail": f"You marked {nq} wrong or skipped questions in {subj} as '{REASONS[r]}', in {tests_txt(nt)}.",
                           "action": REASON_ACTIONS[r]})
     c = next((w for w in weak if w["chapter"] != UNTAGGED), None)
     if c is not None:

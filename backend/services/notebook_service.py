@@ -209,7 +209,7 @@ async def due_items(db: AsyncSession, student_id: str, chapter: Optional[str] = 
         {
             "item_id": m.id, "origin": m.origin, "times_right": m.correct_streak, "needed": MASTERY_STREAK,
             "review_count": m.review_count, "next_due_at": m.next_due_at, "last_result": m.last_result,
-            "reason": reasons.get(m.id), "can_tag": bool(m.source_attempt_id) and m.origin in ("wrong", "partial"),
+            "reason": reasons.get(m.id), "can_tag": bool(m.source_attempt_id),
             "question": question_payload(qq),
         }
         for m, qq in rows

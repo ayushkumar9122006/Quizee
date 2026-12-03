@@ -59,18 +59,32 @@ async def main():
     async with sf() as db:
         me, others, attempts = await seed(db)
 
-        # 1. Reasons list for one attempt: the 2 wrong answers only (skipped / right are not taggable)
+        # 1. Reasons list for one attempt: the 2 wrong answers and the skipped one (right answers are not listed)
         aid, qs = attempts[-1]
         data = await er.attempt_reasons(db, aid)
-        assert data["total"] == 2 and data["tagged"] == 0, data
-        assert {i["number"] for i in data["items"]} == {1, 2}
+        assert data["total"] == 3 and data["tagged"] == 0, data
+        assert {i["number"]: i["kind"] for i in data["items"]} == {1: "wrong", 2: "wrong", 5: "skipped"}
         assert data["items"][0]["marks_lost"] == 5.0
 
         # 2. Set / clear; right and skipped answers refuse a tag
         assert await er.set_reason(db, aid, qs[0].id, "calculation") == "ok"
-        assert await er.set_reason(db, aid, qs[2].id, "calculation") == "not_wrong"
-        assert await er.set_reason(db, aid, qs[4].id, "calculation") == "not_wrong"
+        assert await er.set_reason(db, aid, qs[2].id, "calculation") == "not_wrong"     # right answer
+        assert await er.set_reason(db, aid, qs[4].id, "calculation") == "bad_reason"    # skipped: no calculation slip
+        assert await er.set_reason(db, aid, qs[0].id, "unsure") == "bad_reason"         # wrong: "left it" does not fit
         assert await er.set_reason(db, aid, "nope", "calculation") == "not_found"
+        assert await er.set_reason(db, aid, attempts[0][1][0].id, "time") == "not_found" # question of another test
+        # skipped question: with an answer row (Q5) and with none at all (Q5 row removed below)
+        assert await er.set_reason(db, aid, qs[4].id, "time") == "ok"
+        await db.commit()
+        data = await er.attempt_reasons(db, aid)
+        assert data["tagged"] == 2 and next(i for i in data["items"] if i["number"] == 5)["reason"] == "time"
+        row = (await db.execute(select(Answer).where(Answer.attempt_id == aid, Answer.question_id == qs[4].id))).scalar_one()
+        await db.delete(row); await db.commit()
+        assert await er.set_reason(db, aid, qs[4].id, "unsure") == "ok"                 # creates a blank answer row
+        await db.commit()
+        data = await er.attempt_reasons(db, aid)
+        assert next(i for i in data["items"] if i["number"] == 5) == {**next(i for i in data["items"] if i["number"] == 5), "kind": "skipped", "reason": "unsure", "marks_lost": 4.0}
+        assert await er.set_reason(db, aid, qs[4].id, None) == "ok"
         await db.commit()
         data = await er.attempt_reasons(db, aid)
         assert data["tagged"] == 1 and next(i for i in data["items"] if i["number"] == 1)["reason"] == "calculation"
@@ -96,7 +110,7 @@ async def main():
 
         # 4. Reason summary
         rs = full["error_reasons"]
-        assert rs["tagged"] == 10 and rs["untagged"] == 4, rs
+        assert rs["tagged"] == 10 and rs["untagged"] == 11, rs
         assert [r["reason"] for r in rs["rows"]] == ["calculation", "concept"]
         assert rs["rows"][0]["questions"] == 7 and rs["rows"][0]["marks_lost"] == 35.0 and rs["rows"][0]["subjects"] == {"Physics": 7}
 
@@ -118,6 +132,13 @@ async def main():
             ps.Cohorts(await ps._load(db)),
             [s for s in ps.Cohorts(await ps._load(db)).by_attempt.values() if s["student_id"] == me.id], [], limit=10)}
         assert {"easy", "rushed", "slow", "negative", "reason"} <= all_kinds, all_kinds
+        # a skipped question's tag counts too
+        for a_id, q_list in attempts:
+            await er.set_reason(db, a_id, q_list[4].id, "unsure")
+        await db.commit()
+        rs = (await ps.student_progress(db, me.id))["error_reasons"]
+        unsure = next(r for r in rs["rows"] if r["reason"] == "unsure")
+        assert unsure["skipped"] == 7 and unsure["wrong"] == 0 and unsure["marks_lost"] == 28.0 and rs["untagged"] == 4, rs
 
         # 6. Notebook: item shows the reason and can set it
         await nb.sync_from_history(db, me.id); await db.commit()
@@ -125,10 +146,11 @@ async def main():
         tagged = [d for d in due if d["reason"] == "calculation"]
         assert tagged and all(d["can_tag"] for d in tagged)
         skipped = [d for d in due if d["origin"] == "skipped"]
-        assert skipped and not any(d["can_tag"] for d in skipped)
+        assert skipped and all(d["can_tag"] for d in skipped) and all(d["reason"] == "unsure" for d in skipped)
         assert await er.set_reason_for_item(db, me.id, tagged[0]["item_id"], "misread") == "ok"
         assert await er.set_reason_for_item(db, others[0].id, tagged[0]["item_id"], "misread") == "not_found"
-        assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "misread") == "not_wrong"
+        assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "misread") == "bad_reason"
+        assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "concept") == "ok"
         await db.commit()
         due = await nb.due_items(db, me.id, include_upcoming=True, limit=60)
         assert next(d for d in due if d["item_id"] == tagged[0]["item_id"])["reason"] == "misread"
@@ -146,7 +168,8 @@ async def main():
     app_main.app.dependency_overrides[get_db] = _db
     app_main.app.dependency_overrides[get_current_user] = lambda: current["u"]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_main.app), base_url="http://t") as c:
-        r = await c.get(f"/progress/attempts/{aid}/reasons"); assert r.status_code == 200 and r.json()["total"] == 2, r.text
+        r = await c.get(f"/progress/attempts/{aid}/reasons"); assert r.status_code == 200 and r.json()["total"] == 3, r.text
+        r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[4].id, "reason": "calculation"}); assert r.status_code == 422
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "time"}); assert r.status_code == 200, r.text
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "lazy"}); assert r.status_code == 422
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[2].id, "reason": "time"}); assert r.status_code == 400

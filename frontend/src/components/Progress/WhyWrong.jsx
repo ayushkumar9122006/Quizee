@@ -1,8 +1,8 @@
 /**
  * Phase 8 — "Why my score is stuck".
  *
- *   ReasonChips    one-tap "why did I get it wrong" (tap again to clear)
- *   WhyWrongPanel  every wrong / partly right question of one test, with chips (result page)
+ *   ReasonChips    one-tap "why did I get it wrong / leave it" (tap again to clear)
+ *   WhyWrongPanel  every wrong, partly right and skipped question of one test, with chips (result page)
  *   LeaksCard      "Your top 3 leaks" on My Progress
  *   ReasonSummary  tagged reasons across the chosen tests
  *   RangePicker    All · Last 5 · Last 10 · Last 20
@@ -11,17 +11,25 @@ import { useState } from 'react'
 import { Droplets, HelpCircle, Eye, UserCheck } from 'lucide-react'
 import { Panel, SubjectDot } from './ui.jsx'
 
+// wrong: fits a wrong / partly right answer; skipped: fits a question left blank (server checks the same)
 export const REASONS = [
-  { key: 'concept', label: 'Concept not clear', short: 'Concept' },
-  { key: 'formula', label: 'Formula slip', short: 'Formula' },
-  { key: 'calculation', label: 'Calculation mistake', short: 'Calculation' },
-  { key: 'misread', label: 'Misread the question', short: 'Misread' },
-  { key: 'guess', label: 'Guessed', short: 'Guessed' },
-  { key: 'time', label: 'Time pressure', short: 'Time' },
+  { key: 'concept', label: 'Concept not clear', short: 'Concept', wrong: true, skipped: true },
+  { key: 'formula', label: 'Formula slip', short: 'Formula', wrong: true, skipped: true },
+  { key: 'calculation', label: 'Calculation mistake', short: 'Calculation', wrong: true },
+  { key: 'misread', label: 'Misread the question', short: 'Misread', wrong: true },
+  { key: 'guess', label: 'Guessed', short: 'Guessed', wrong: true },
+  { key: 'time', label: 'Time pressure', short: 'Time', wrong: true, skipped: true },
+  { key: 'unsure', label: 'Not sure, left it', short: 'Not sure', skipped: true },
 ]
+
+/** Question heading for the chips: wrong vs not attempted */
+export function reasonPrompt(kind) {
+  return kind === 'skipped' ? 'Why did you leave it?' : 'Why did you get it wrong?'
+}
 const LABEL = Object.fromEntries(REASONS.map(r => [r.key, r.label]))
 
-export function ReasonChips({ value = null, onPick, compact = false }) {
+export function ReasonChips({ value = null, onPick, compact = false, kind = 'wrong' }) {
+  const list = REASONS.filter(r => (kind === 'skipped' ? r.skipped : r.wrong))
   const [saving, setSaving] = useState(null)
   const [err, setErr] = useState(null)
   const pick = async (key) => {
@@ -31,8 +39,8 @@ export function ReasonChips({ value = null, onPick, compact = false }) {
   }
   return (
     <div>
-      <div role="group" aria-label="Why did you get it wrong?" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-        {REASONS.map(r => {
+      <div role="group" aria-label={reasonPrompt(kind)} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {list.map(r => {
           const on = value === r.key
           return (
             <button
@@ -60,7 +68,7 @@ export function ReasonChips({ value = null, onPick, compact = false }) {
 }
 
 /**
- * items:  [{ question_id, number, subject, chapter, kind, marks_lost, reason }]
+ * items:  [{ question_id, number, subject, chapter, kind (wrong | partial | skipped), marks_lost, reason }]
  * reasons: { [question_id]: reason }  (owned by the result page, shared with question review)
  */
 export function WhyWrongPanel({ items, reasons, onSet }) {
@@ -74,7 +82,7 @@ export function WhyWrongPanel({ items, reasons, onSet }) {
       right={<span style={{ fontSize: 12, color: tagged === items.length ? '#047857' : '#64748b', fontWeight: 700 }}>{tagged} of {items.length} tagged</span>}
     >
       <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 12px', lineHeight: 1.5 }}>
-        One tap per question. Only you know why; My Progress adds these up across tests to show your repeated mistakes.
+        One tap for each wrong or skipped question. Only you know why; My Progress adds these up across tests to show your repeated mistakes.
       </p>
       <div style={{ display: 'grid', gap: 10 }}>
         {items.map(i => (
@@ -83,11 +91,11 @@ export function WhyWrongPanel({ items, reasons, onSet }) {
               <span style={{ fontWeight: 900, color: '#0f172a' }}>Q{i.number}</span>
               <SubjectDot subject={i.subject} />
               <span style={{ color: '#475569', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{i.subject}{i.chapter && i.chapter !== 'Untagged' ? ` · ${i.chapter}` : ''}</span>
-              <span style={{ marginLeft: 'auto', fontWeight: 800, color: i.kind === 'partial' ? '#5b21b6' : '#b91c1c', whiteSpace: 'nowrap' }}>
-                {i.kind === 'partial' ? 'Partial' : 'Wrong'} · −{i.marks_lost} marks
+              <span style={{ marginLeft: 'auto', fontWeight: 800, color: i.kind === 'partial' ? '#5b21b6' : i.kind === 'skipped' ? '#64748b' : '#b91c1c', whiteSpace: 'nowrap' }}>
+                {i.kind === 'partial' ? `Partial · −${i.marks_lost} marks` : i.kind === 'skipped' ? `Not attempted · ${i.marks_lost} marks missed` : `Wrong · −${i.marks_lost} marks`}
               </span>
             </div>
-            <ReasonChips compact value={reasons[i.question_id] || null} onPick={r => onSet(i.question_id, r)} />
+            <ReasonChips compact kind={i.kind} value={reasons[i.question_id] || null} onPick={r => onSet(i.question_id, r)} />
           </div>
         ))}
       </div>
@@ -165,12 +173,12 @@ export function ReasonSummary({ data, adminView = false }) {
   const max = Math.max(1, ...rows.map(r => r.marks_lost))
   return (
     <Panel title="Why marks were lost" icon={<HelpCircle size={18} color="#6366f1" aria-hidden />}
-      right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{tagged} of {tagged + untagged} wrong answers tagged</span>}>
+      right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{tagged} of {tagged + untagged} wrong or skipped questions tagged</span>}>
       {!tagged ? (
         <p style={{ fontSize: 13, color: '#64748b', margin: 0, lineHeight: 1.5 }}>
           {adminView
-            ? 'This student has not tagged any wrong answers yet.'
-            : <>No reasons tagged yet. Open a test result and, under <strong>Why did you lose these marks?</strong>, tap one reason for each wrong answer. Your repeated mistakes will show here.</>}
+            ? 'This student has not tagged any wrong or skipped questions yet.'
+            : <>No reasons tagged yet. Open a test result and, under <strong>Why did you lose these marks?</strong>, tap one reason for each wrong or skipped question. Your repeated mistakes will show here.</>}
         </p>
       ) : (
         <>
@@ -180,7 +188,7 @@ export function ReasonSummary({ data, adminView = false }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                   <span style={{ fontWeight: 800, color: '#1e293b' }}>{LABEL[r.reason] || r.label}</span>
                   <span style={{ color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
-                    {r.questions} Q · −{r.marks_lost} marks
+                    {r.skipped ? (r.wrong ? `${r.wrong} wrong + ${r.skipped} skipped` : `${r.skipped} skipped`) : `${r.questions} Q`} · −{r.marks_lost} marks
                     <span style={{ color: '#94a3b8' }}> · {Object.entries(r.subjects || {}).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${s} ${n}`).join(', ')}</span>
                   </span>
                 </div>
@@ -191,7 +199,7 @@ export function ReasonSummary({ data, adminView = false }) {
             ))}
           </div>
           {untagged > 0 && !adminView && (
-            <p style={{ fontSize: 12, color: '#94a3b8', margin: '10px 0 0' }}>{untagged} wrong answer{untagged !== 1 ? 's are' : ' is'} not tagged yet. Tag them on each test's result page for a clearer picture.</p>
+            <p style={{ fontSize: 12, color: '#94a3b8', margin: '10px 0 0' }}>{untagged} wrong or skipped question{untagged !== 1 ? 's are' : ' is'} not tagged yet. Tag them on each test's result page for a clearer picture.</p>
           )}
         </>
       )}
