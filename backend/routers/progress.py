@@ -4,8 +4,8 @@ Progress Router — long-term performance analytics for JEE full-syllabus tests.
 Student:
   GET  /progress/me?last=5|10|20                 own progress across all (or the latest N) tests
   GET  /progress/attempts/{attempt_id}/report    one test: rank, percentile, subject ranks, mistakes by chapter
-  GET  /progress/attempts/{attempt_id}/reasons   wrong answers of one test with the student's "why" tag
-  PUT  /progress/attempts/{attempt_id}/reasons   set / clear the tag on one answer (owner only)
+  GET  /progress/attempts/{attempt_id}/reasons   wrong + skipped questions of one test with the student's "why" tag
+  PUT  /progress/attempts/{attempt_id}/reasons   set / clear the tag on one of them (owner only)
 Admin:
   GET  /progress/students                        every student with trend + weakest chapter
   GET  /progress/students/{student_id}           one student's full progress
@@ -82,7 +82,9 @@ async def put_reason(attempt_id: str, payload: ReasonIn, db: AsyncSession = Depe
     if res == "not_found":
         raise HTTPException(status_code=404, detail="Answer not found")
     if res == "not_wrong":
-        raise HTTPException(status_code=400, detail="Only wrong or partly right answers can be tagged")
+        raise HTTPException(status_code=400, detail="A correct answer needs no reason")
+    if res == "bad_reason":
+        raise HTTPException(status_code=422, detail="That reason does not fit this question (wrong vs not attempted)")
     await db.commit()
     return {"question_id": payload.question_id, "reason": payload.reason}
 

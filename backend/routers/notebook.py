@@ -72,7 +72,9 @@ async def mistakes_reason(item_id: str, data: ReasonIn, db: AsyncSession = Depen
     if res == "not_found":
         raise HTTPException(status_code=404, detail="Notebook item not found")
     if res == "not_wrong":
-        raise HTTPException(status_code=400, detail="Only wrong or partly right answers can be tagged")
+        raise HTTPException(status_code=400, detail="This question has no test answer to tag")
+    if res == "bad_reason":
+        raise HTTPException(status_code=422, detail="That reason does not fit this question (wrong vs not attempted)")
     await db.commit()
     return {"item_id": item_id, "reason": data.reason}
 
