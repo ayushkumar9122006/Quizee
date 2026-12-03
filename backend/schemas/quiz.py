@@ -433,6 +433,7 @@ class ChapterSuggestion(BaseModel):
     source: Optional[str] = None
     confidence: float = 0.0
     read_text: Optional[str] = None  # text the AI read from the picture (save it as tag_text)
+    read_error: Optional[str] = None  # why a picture could not be read (shown to the admin)
 
 
 class QuestionChapterUpdate(BaseModel):

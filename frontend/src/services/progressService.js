@@ -42,7 +42,7 @@ export async function getBatchInsights() {
 export async function suggestChapters(items, useAi = true, onProgress = null) {
   const out = []
   // backend caps a request at 60 items; picture questions are read by AI first, so send fewer
-  const size = items.some(it => it.image) ? 8 : 40
+  const size = items.some(it => it.image) ? 10 : 40
   for (let i = 0; i < items.length; i += size) {
     const { data } = await api.post('/progress/chapters/suggest', { items: items.slice(i, i + size), use_ai: useAi }, { timeout: 180000 })
     out.push(...data)

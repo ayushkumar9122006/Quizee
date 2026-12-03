@@ -140,9 +140,11 @@ export default function QuestionReviewScreen({
         }
         return { ...q, subject: forceSubject || r.subject || q.subject, chapter: r.chapter, chapter_source: r.source, chapter_confidence: r.confidence }
       }))
-      setTagStatus({ state: 'done', done: res.filter(r => r.chapter).length, total: targets.length })
-    } catch {
-      setTagStatus({ state: 'error', done: 0, total: targets.length })
+      const unread = res.filter(r => r.read_error)
+      setTagStatus({ state: 'done', done: res.filter(r => r.chapter).length, total: targets.length, unread: unread.length, readError: unread[0]?.read_error || null })
+    } catch (e) {
+      const d = e?.response?.data?.detail
+      setTagStatus({ state: 'error', done: 0, total: targets.length, msg: (typeof d === 'string' ? d : '') || e?.message || '' })
     }
   }
   useEffect(() => {
@@ -581,9 +583,14 @@ export default function QuestionReviewScreen({
         <span style={{ fontSize: 18 }} aria-hidden>🏷</span>
         <div style={{ flex: 1, minWidth: 220, fontSize: 13, color: '#4c1d95' }}>
           <b>Chapters for weak-chapter analysis.</b>{' '}
-          {tagStatus.state === 'running' && `Suggesting chapters… ${tagStatus.done} of ${tagStatus.total} (picture questions are read by AI first, about 1 min per 10)`}
+          {tagStatus.state === 'running' && `Suggesting chapters… ${tagStatus.done} of ${tagStatus.total} (picture questions: the AI looks at 5 pictures at a time; can take a few minutes)`}
           {tagStatus.state === 'done' && (untaggedCount ? `${untaggedCount} question${untaggedCount !== 1 ? 's' : ''} still need a chapter (pick these by hand; picture questions are read by AI only when the AI key is set).` : (checkCount ? `Every question has a chapter. ${checkCount} marked "⚠ Check chapter" need a quick look.` : 'Every question has a chapter. Check the suggestions on each card.'))}
-          {tagStatus.state === 'error' && 'Suggestion failed. Pick chapters on each card.'}
+          {tagStatus.state === 'done' && tagStatus.unread > 0 && (
+            <span style={{ display: 'block', marginTop: 4, color: '#b91c1c', fontWeight: 600 }}>
+              AI could not read {tagStatus.unread} picture question{tagStatus.unread !== 1 ? 's' : ''}: {tagStatus.readError}
+            </span>
+          )}
+          {tagStatus.state === 'error' && `Suggestion failed${tagStatus.msg ? ` (${tagStatus.msg})` : ''}. Press "Suggest missing" to try again, or pick chapters on each card.`}
           {tagStatus.state === 'idle' && 'Pick a chapter on each card.'}
           {syllabus && !syllabus.ai_enabled && <span style={{ color: '#92400e' }}> (No AI key on server: keyword guesses only.)</span>}
         </div>
