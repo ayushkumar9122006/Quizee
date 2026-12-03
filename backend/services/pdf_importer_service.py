@@ -645,6 +645,20 @@ async def analyze_pdf(
         # Strip accidental section header text from problem statement
         statement = re.sub(r"^SECTION\s+[A-Z]\s*—?[^\n]*\n+", "", statement, flags=re.IGNORECASE).strip()
 
+        # Options printed inside the question's picture (e.g. a table pasted from an official
+        # paper): the letters can't be read as text, so add plain A–D choices; the student reads
+        # the options in the picture and taps a letter.
+        options_in_picture = False
+        if (use_layout and not options_dict_list and lq.get("section_kind") != "Numerical"
+                and (lq.get("diagram") or lq.get("statement_image"))
+                and lq.get("answer_raw") and re.fullmatch(r"\(?[A-Da-d]\)?(?:\s*(?:,|and|&)?\s*\(?[A-Da-d]\)?)*", lq["answer_raw"].strip())):
+            options_dict_list = [
+                {"order_index": i, "label": L, "text": f"Option {L}", "image": None}
+                for i, L in enumerate("ABCD")
+            ]
+            correct_idx, raw_ans = _layout_answer(lq["answer_raw"], options_dict_list)
+            options_in_picture = True
+
         # Classify question type
         q_type = detect_question_type(statement + " " + (full_raw_body), options_dict_list, raw_ans)
         # The section's instructions name the type for every question in it (JEE Advanced prints
@@ -846,6 +860,9 @@ async def analyze_pdf(
             ready_count += 1
 
         review_status = "needs_review" if needs_review else "verified"
+
+        if options_in_picture:
+            review_notes.append("Options are inside the question picture; students choose A, B, C or D")
 
         # chapter printed in the PDF (admin's own data: kept, never replaced by AI suggestions)
         pdf_chapter = None

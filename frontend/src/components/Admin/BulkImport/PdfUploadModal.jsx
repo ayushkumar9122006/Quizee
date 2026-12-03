@@ -246,7 +246,10 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
     } catch (err) {
       clearInterval(interval)
       setAnalyzing(false)
-      setError(err?.response?.data?.detail || err.message || 'Failed to extract questions from PDF.')
+      const timedOut = err?.code === 'ECONNABORTED' || /timeout/i.test(err?.message || '')
+      setError(timedOut
+        ? 'The server took too long (it may have been restarting after an update). Wait a minute and press Extract again.'
+        : (err?.response?.data?.detail || err.message || 'Failed to extract questions from PDF.'))
     }
   }
 

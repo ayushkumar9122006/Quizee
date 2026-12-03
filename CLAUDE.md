@@ -100,7 +100,10 @@ returned as read_error (shown in red on the review screen); /health shows ai_key
 test_image_chapter_tagging.py (simulated model; real models not reachable from the cloud session). Optional "Chapter: <name>" line under a
 question's answer in the PDF (layout parser CHAPTER_RE + text path) sets the chapter as admin-confirmed; names are
 matched by jee_syllabus.match_chapter (exact, NCERT/coaching aliases, contains, spelling slips; unknown → review note);
-AI only fills questions without it. test_pdf_chapter_line.py; format guide section "Chapter line". confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
+AI only fills questions without it. test_pdf_chapter_line.py; format guide section "Chapter line". Options inside the question
+picture (no "(A)" text, e.g. official-paper tables pasted as images): layout path adds plain "Option A–D" choices
+(not numerical sections, answer must be letters), note "Options are inside the question picture"
+(test_options_in_picture.py; owner's JEE_Advanced_Mock_Paper_1.pdf: 48/48 ready). confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
 (plain text of image-only statements) + chapter_confidence saved (migration 0016). test_chapter_tagging.py with
 tests_data/chapter_benchmark.py: keywords 100% tuned set / 77% held-out; AI flow tested with a simulated model only.
 Audience per test (quizzes.audience: all | main | advanced) and Test planner (test_plans table, routers/test_plans.py,
