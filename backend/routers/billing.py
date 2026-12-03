@@ -3,6 +3,7 @@ Billing Router — free trial + ₹100 / 30-day passes through Razorpay.
 
 Student:
   GET  /billing/status                  trial / active / expired, days left, price (also sends the 2-days-left email once)
+  GET  /billing/payments                the student's own paid passes and free days
   POST /billing/order                   create a Razorpay order for one pass
   POST /billing/verify                  check Razorpay's signature, then add the days
 Razorpay:
@@ -49,6 +50,21 @@ async def status(background: BackgroundTasks, db: AsyncSession = Depends(get_db)
     out = await bs.status_for(db, user)
     await bs.maybe_send_reminder(db, user)
     return out
+
+
+@router.get("/payments")
+async def my_payments(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """The student's own paid passes and free days (newest first) for the Subscription page."""
+    rows = (await db.execute(
+        select(Payment).where(Payment.user_id == user.id, Payment.status.in_(["paid", "granted"]))
+        .order_by(Payment.created_at.desc()).limit(50)
+    )).scalars().all()
+    names = {k: v["name"] for k, v in bs.plans().items()}
+    return [{
+        "id": r.id, "plan": r.plan, "plan_name": names.get(r.plan, r.plan), "status": r.status,
+        "amount_paise": r.amount_paise, "days": r.days, "payment_id": r.razorpay_payment_id,
+        "paid_at": r.paid_at or r.created_at, "access_until": r.access_until,
+    } for r in rows]
 
 
 @router.post("/order")

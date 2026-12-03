@@ -6,6 +6,11 @@ export async function getBillingStatus() {
   return data
 }
 
+export async function getMyPayments() {
+  const { data } = await api.get('/billing/payments')
+  return data
+}
+
 export async function getSubscribers({ page = 1, q = '', status = '' } = {}) {
   const { data } = await api.get('/billing/subscribers', { params: { page, q, status } })
   return data
