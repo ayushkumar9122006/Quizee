@@ -80,8 +80,10 @@ app.include_router(test_plans.router)
 
 @app.get("/health")
 async def health():
+    from services.chapter_tagger import vision_status as _vision_status
     return {
         "status": "ok",
         "version": "3.0.0",
         "model": settings.openrouter_model,
+        **_vision_status(),
     }

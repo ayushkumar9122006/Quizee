@@ -14,6 +14,7 @@ tagging / review screens (which stores chapter_source = "admin").
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from collections import Counter
 from typing import Optional
@@ -21,6 +22,8 @@ from typing import Optional
 from database.config import settings
 from services.jee_syllabus import SYLLABUS, SUBJECTS, keyword_scores, keyword_suggest, normalize_subject
 from utils.openrouter import call_openrouter
+
+log = logging.getLogger("chapter_tagger")
 
 _MAX_CONCURRENCY = 4
 _MAX_TEXT = 1500
@@ -93,9 +96,32 @@ _VISION_MODELS = [
     "qwen/qwen2.5-vl-72b-instruct:free",
     "meta-llama/llama-3.2-11b-vision-instruct:free",
     "mistralai/mistral-small-3.1-24b-instruct:free",
+    "google/gemma-3-12b-it:free",
+    "google/gemini-2.0-flash-exp:free",
     "google/gemini-2.0-flash-001",
+    "openai/gpt-4o-mini",
 ]
 _vision_working: Optional[str] = None
+_vision_last_error: str = ""
+
+
+def _short_error(e: Exception) -> str:
+    resp = getattr(e, "response", None)
+    if resp is not None:
+        try:
+            body = resp.json().get("error", {})
+            msg = body.get("message") if isinstance(body, dict) else str(body)
+        except Exception:
+            msg = (resp.text or "")[:200]
+        return f"HTTP {resp.status_code}: {msg}"[:240]
+    return (f"{type(e).__name__}: {e}")[:240]
+
+
+def vision_status() -> dict:
+    """For /health: is reading pictures set up, and which model worked last (no secrets)."""
+    return {"ai_key_set": bool(settings.openrouter_api_key),
+            "vision_model": _vision_working or settings.openrouter_vision_model or None,
+            "vision_last_error": _vision_last_error or None}
 _READ_PROMPT = (
     "This image is one question from a JEE (Physics / Chemistry / Mathematics) exam paper. "
     "Copy out the question text and its options as plain text. Write maths simply (x^2, sqrt(x), "
@@ -109,9 +135,10 @@ def _image_ok(image: Optional[str]) -> bool:
 
 async def read_image_text(image: str) -> str:
     """Plain text of an image-only question, read by a vision model ("" when not possible)."""
-    global _vision_working
+    global _vision_working, _vision_last_error
     if not settings.openrouter_api_key or not _image_ok(image):
         return ""
+    errors = []
     models = [m for m in [settings.openrouter_vision_model, _vision_working] if m] + _VISION_MODELS
     seen = set()
     for model in models:
@@ -124,14 +151,21 @@ async def read_image_text(image: str) -> str:
                     {"type": "text", "text": _READ_PROMPT},
                     {"type": "image_url", "image_url": {"url": image}},
                 ]}],
-                max_tokens=500, model=model, temperature=0,
+                max_tokens=500, model=model, temperature=0, timeout=60,
             )
-        except Exception:
+        except Exception as e:
+            errors.append(f"{model} → {_short_error(e)}")
+            if model == _vision_working:
+                _vision_working = None
             continue
         out = (out or "").strip()
         if len(out) >= 8:
             _vision_working = model
+            _vision_last_error = ""
             return out[:4000]
+        errors.append(f"{model} → empty answer")
+    _vision_last_error = errors[-1] if errors else "no model answered"
+    log.warning("Reading a picture question failed with every model: %s", " | ".join(errors))
     return ""
 
 
@@ -192,14 +226,20 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
 
     async def one(item: dict) -> dict:
         read_text = None
+        read_error = None
         async with sem:
             # image-only question: let a vision model read it first
             if use_ai and len((item.get("text") or "").strip()) < 8 and _image_ok(item.get("image")):
-                read_text = await read_image_text(item["image"]) or None
-                if read_text:
-                    item["text"] = read_text
+                if not settings.openrouter_api_key:
+                    read_error = "OPENROUTER_API_KEY is not set on the server"
+                else:
+                    read_text = await read_image_text(item["image"]) or None
+                    if read_text:
+                        item["text"] = read_text
+                    else:
+                        read_error = _vision_last_error or "the AI could not read the picture"
             res = await suggest_chapter(item.get("text", ""), item.get("subject"), use_ai=use_ai)
-        return {"key": item.get("key"), **res, "read_text": read_text}
+        return {"key": item.get("key"), **res, "read_text": read_text, "read_error": read_error}
 
     results = list(await asyncio.gather(*(one(i) for i in items)))
 
@@ -216,7 +256,7 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
             async def again(i: int) -> None:
                 async with sem:
                     res = await suggest_chapter(items[i].get("text", ""), top, use_ai=use_ai)
-                results[i] = {"key": items[i].get("key"), **res, "subject": top, "read_text": results[i].get("read_text")}
+                results[i] = {"key": items[i].get("key"), **res, "subject": top, "read_text": results[i].get("read_text"), "read_error": results[i].get("read_error")}
 
             await asyncio.gather(*(again(i) for i in redo))
     return results
