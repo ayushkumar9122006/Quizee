@@ -269,6 +269,11 @@ async def submit_attempt(
             "marks_awarded":     marks_awarded,
         })
 
+    # Questions with no answer row at all (never opened, or an abandoned attempt auto-submitted
+    # with nothing saved) are skipped too, so the header counts add up to the question count.
+    submitted_ids = {a.question_id for a in submission.answers}
+    skipped_count += sum(1 for q in questions if q.id not in submitted_ids and has_answer_key(q))
+
     accuracy = round((correct_count / attempted_count) * 100, 1) if attempted_count > 0 else 0.0
 
     attempt.score = score
@@ -436,6 +441,17 @@ async def finalize_expired_attempts_for_student(db: AsyncSession, student_id: st
             await submit_attempt(db, att.id, sub, quiz.questions, auto=True)
 
 
+def _skipped_of(questions, answers, stored: int) -> int:
+    """Skipped = keyed questions not attempted (older attempts did not count questions without an answer row)."""
+    keyed = {q.id for q in questions if has_answer_key(q)}
+    q_by_id = {q.id: q for q in questions}
+    attempted = sum(
+        1 for a in answers
+        if a.question_id in keyed and evaluate_answer(q_by_id[a.question_id], a.selected_option, a.response_text)["kind"] != "skipped"
+    )
+    return max(stored or 0, len(keyed) - attempted)
+
+
 async def get_student_attempts(db: AsyncSession, student_id: str) -> List[dict]:
     """
     Returns only completed/submitted attempts belonging strictly to student_id.
@@ -557,7 +573,7 @@ async def get_student_attempts(db: AsyncSession, student_id: str) -> List[dict]:
             "attempted_count": att.correct_count + att.incorrect_count,
             "correct_count": att.correct_count,
             "incorrect_count": att.incorrect_count,
-            "skipped_count": att.skipped_count,
+            "skipped_count": _skipped_of(questions, att.answers or [], att.skipped_count),
             "marked_count": att.marked_count,
             "accuracy": att.accuracy,
             "percentage": pct,

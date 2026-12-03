@@ -130,6 +130,9 @@ concept / formula / time / unsure (a blank answer row is made if the question wa
 "All · Last 5 / 10 / 20" (GET /progress/me?last=, also /progress/students/{id}?last=), "Your top leaks" card and
 "Why marks were lost" panel (progress_service._top_leaks / _reason_summary: rules + counts, no AI; facts vs "you marked";
 tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong.jsx. test_error_reasons.py.
+Reason chips live under each question in Question-by-Question Review (filter "Wrong & skipped"); the Rank & Mistakes tab
+only shows "x of y tagged" + a button that opens the review. Submit now counts questions with no answer row as skipped
+(old attempts corrected when read, crud/session._skipped_of); test_skipped_count.py.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
