@@ -2,14 +2,14 @@
  * Phase 8 — "Why my score is stuck".
  *
  *   ReasonChips    one-tap "why did I get it wrong / leave it" (tap again to clear)
- *   WhyWrongPanel  every wrong, partly right and skipped question of one test, with chips (result page)
+ *   WhyWrongPanel  result page card: "x of y tagged" + button to Question Review (chips are under each question)
  *   LeaksCard      "Your top 3 leaks" on My Progress
  *   ReasonSummary  tagged reasons across the chosen tests
  *   RangePicker    All · Last 5 · Last 10 · Last 20
  */
 import { useState } from 'react'
 import { Droplets, HelpCircle, Eye, UserCheck } from 'lucide-react'
-import { Panel, SubjectDot } from './ui.jsx'
+import { Panel } from './ui.jsx'
 
 // wrong: fits a wrong / partly right answer; skipped: fits a question left blank (server checks the same)
 export const REASONS = [
@@ -68,37 +68,30 @@ export function ReasonChips({ value = null, onPick, compact = false, kind = 'wro
 }
 
 /**
- * items:  [{ question_id, number, subject, chapter, kind (wrong | partial | skipped), marks_lost, reason }]
+ * Short card on the result page: how many wrong / skipped questions still need a reason,
+ * and a button that opens Question-by-Question Review (the chips sit under each question there,
+ * so the student sees the question while choosing).
+ * items:  [{ question_id, kind (wrong | partial | skipped), ... }]
  * reasons: { [question_id]: reason }  (owned by the result page, shared with question review)
  */
-export function WhyWrongPanel({ items, reasons, onSet }) {
-  if (!items) return null
-  if (!items.length) return null
+export function WhyWrongPanel({ items, reasons, onOpen }) {
+  if (!items || !items.length) return null
   const tagged = items.filter(i => reasons[i.question_id]).length
+  const wrong = items.filter(i => i.kind !== 'skipped').length
+  const skipped = items.length - wrong
+  const done = tagged === items.length
   return (
     <Panel
       title="Why did you lose these marks?"
       icon={<HelpCircle size={18} color="#6366f1" aria-hidden />}
-      right={<span style={{ fontSize: 12, color: tagged === items.length ? '#047857' : '#64748b', fontWeight: 700 }}>{tagged} of {items.length} tagged</span>}
+      right={<span style={{ fontSize: 12, color: done ? '#047857' : '#64748b', fontWeight: 700 }}>{tagged} of {items.length} tagged</span>}
     >
       <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 12px', lineHeight: 1.5 }}>
-        One tap for each wrong or skipped question. Only you know why; My Progress adds these up across tests to show your repeated mistakes.
+        {wrong} wrong{skipped ? ` and ${skipped} skipped` : ''}. Look at each question again and tap why. My Progress adds these up across tests to show your repeated mistakes.
       </p>
-      <div style={{ display: 'grid', gap: 10 }}>
-        {items.map(i => (
-          <div key={i.question_id} style={{ padding: '10px 12px', border: '1px solid #eef2f7', borderRadius: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, fontSize: 13 }}>
-              <span style={{ fontWeight: 900, color: '#0f172a' }}>Q{i.number}</span>
-              <SubjectDot subject={i.subject} />
-              <span style={{ color: '#475569', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{i.subject}{i.chapter && i.chapter !== 'Untagged' ? ` · ${i.chapter}` : ''}</span>
-              <span style={{ marginLeft: 'auto', fontWeight: 800, color: i.kind === 'partial' ? '#5b21b6' : i.kind === 'skipped' ? '#64748b' : '#b91c1c', whiteSpace: 'nowrap' }}>
-                {i.kind === 'partial' ? `Partial · −${i.marks_lost} marks` : i.kind === 'skipped' ? `Not attempted · ${i.marks_lost} marks missed` : `Wrong · −${i.marks_lost} marks`}
-              </span>
-            </div>
-            <ReasonChips compact kind={i.kind} value={reasons[i.question_id] || null} onPick={r => onSet(i.question_id, r)} />
-          </div>
-        ))}
-      </div>
+      <button type="button" className="btn btn-primary" onClick={onOpen} style={{ minHeight: 44 }}>
+        {done ? 'See questions in Question Review' : tagged ? 'Continue tagging in Question Review' : 'Tag reasons question by question'}
+      </button>
     </Panel>
   )
 }

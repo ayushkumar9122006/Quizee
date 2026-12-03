@@ -62,6 +62,7 @@ export default function Results({
   // "Why did I get it wrong / leave it?" — wrong, partly right and skipped questions of this test and the tag on each
   const [whyItems, setWhyItems] = useState(null)
   const [reasons, setReasons] = useState({})
+  const [onlyToTag, setOnlyToTag] = useState(false)   // review tab: show only wrong / skipped questions
 
   useEffect(() => {
     if (!reportAttemptId) return
@@ -386,7 +387,8 @@ export default function Results({
       {/* TAB 0: RANK, PERCENTILE, SUBJECT RANKS, MISTAKES BY CHAPTER, HISTORY */}
       {tab === 'report' && reportAttemptId && (
         <>
-          <WhyWrongPanel items={whyItems} reasons={reasons} onSet={saveReason} />
+          <WhyWrongPanel items={whyItems} reasons={reasons}
+            onOpen={() => { setOnlyToTag(true); setTab('review'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
           <AttemptReport attemptId={reportAttemptId} onOpenProgress={onOpenProgress} />
         </>
       )}
@@ -540,8 +542,25 @@ export default function Results({
       {/* TAB 2: QUESTION-BY-QUESTION REVIEW */}
       {tab === 'review' && (
         <div style={{ display: 'grid', gap: 22 }}>
+          {taggable.size > 0 && (
+            <div role="group" aria-label="Questions to show" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[[false, `All questions (${questions.length})`], [true, `Wrong & skipped (${taggable.size})`]].map(([v, label]) => (
+                <button key={label} type="button" onClick={() => setOnlyToTag(v)} aria-pressed={onlyToTag === v}
+                  style={{ minHeight: 36, padding: '6px 14px', borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                    border: `1px solid ${onlyToTag === v ? '#6366f1' : '#e2e8f0'}`, background: onlyToTag === v ? '#eef2ff' : '#fff',
+                    color: onlyToTag === v ? '#4338ca' : '#475569' }}>
+                  {label}
+                </button>
+              ))}
+              <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+                {Object.keys(reasons).filter(id => taggable.has(id)).length} of {taggable.size} tagged
+              </span>
+            </div>
+          )}
           {sections.map(sec => {
             const secQuestions = questions.filter(q => (q.section || 'General') === sec)
+              .filter(q => !onlyToTag || taggable.has(q.id || q.question_id))
+            if (!secQuestions.length) return null
             return (
               <div key={sec}>
                 <h3 style={{ fontSize: 16, fontWeight: 800, color: '#111827', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 9 }}>
