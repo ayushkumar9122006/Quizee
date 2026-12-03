@@ -1,71 +1,75 @@
 """
-Image-only questions (whole statement is a picture, no text layer): the tagger asks a
-vision model to read the picture first, then tags the chapter from that text, and
-returns the text (read_text) so it can be saved as tag_text.
-Uses a simulated OpenRouter (no network). Run: python test_image_chapter_tagging.py
+Image-only questions (whole statement is a picture, no text layer): the AI looks at several
+pictures in ONE request (free OpenRouter models allow ~50 requests a day) and returns a
+chapter number per picture. The admin's own model (OPENROUTER_MODEL) is tried first, a
+failing model falls through to the next, 429 is retried, and the reason is reported when
+nothing works. Simulated OpenRouter (no network). Run: python test_image_chapter_tagging.py
 """
 import asyncio
+import httpx
 import services.chapter_tagger as T
 from database.config import settings
 
-READ = "The velocity of a particle is v = -x i + 2y j - z k m/s. The magnitude of acceleration at point (1,2,4) is"
-calls = {"vision": [], "text": 0}
+calls = []
 
 
-async def fake_openrouter(messages, max_tokens=1000, model=None, temperature=None, timeout=30):
+def chapters_numbered(prompt, names):
+    nums = []
+    for name in names:
+        for line in prompt.splitlines():
+            if name in line and line.strip()[:1].isdigit():
+                nums.append(line.strip().split(".")[0])
+                break
+    return nums
+
+
+async def fake(messages, max_tokens=1000, model=None, temperature=None, timeout=30):
     content = messages[-1]["content"]
-    if isinstance(content, list):                    # vision request
-        calls["vision"].append(model)
-        if model == "google/gemma-3-27b-it:free":   # first free model "is down"
-            raise RuntimeError("404 no endpoints")
-        assert content[1]["image_url"]["url"].startswith("data:image/")
-        return READ
-    calls["text"] += 1
-    # answer with the number of the Kinematics chapter in the numbered list
-    for line in content.splitlines():
-        if "Kinematics" in line and line.strip()[:1].isdigit():
-            return line.strip().split(".")[0]
-    return "1"
+    assert isinstance(content, list)
+    pics = [c for c in content if c["type"] == "image_url"]
+    calls.append((model, len(pics)))
+    if model == "my/own-model:free" and len(pics) == 5 and calls.count(("my/own-model:free", 5)) == 1:
+        req = httpx.Request("POST", "https://openrouter.ai")      # first try: too many requests
+        raise httpx.HTTPStatusError("429", request=req, response=httpx.Response(429, request=req, headers={"retry-after": "0"}))
+    if model == "my/own-model:free" and len(pics) == 2:
+        raise RuntimeError("model is down")                       # falls through to the next model
+    nums = chapters_numbered(content[0]["text"], ["Kinematics", "Laws of Motion"])
+    return "\n".join(f"{i + 1}: {nums[i % 2]}" for i in range(len(pics)))
 
 
 async def main():
+    real_sleep = asyncio.sleep
+    T.asyncio.sleep = lambda s: real_sleep(0)          # don't really wait on 429
     settings.openrouter_api_key = "test-key"
-    T.call_openrouter = fake_openrouter
+    settings.openrouter_model = "my/own-model:free"
+    T.call_openrouter = fake
     img = "data:image/png;base64,iVBORw0KGgo="
-    res = await T.suggest_many([
-        {"key": "1", "text": "", "subject": "Physics", "image": img},
-        {"key": "2", "text": "", "subject": "Physics"},                     # no text, no picture
-    ])
-    r1, r2 = res
-    assert r1["read_text"] == READ, r1
-    assert r1["chapter"] and "Kinematic" in r1["chapter"], r1
-    assert calls["vision"][:2] == ["google/gemma-3-27b-it:free", "qwen/qwen2.5-vl-72b-instruct:free"], calls
-    assert T._vision_working == "qwen/qwen2.5-vl-72b-instruct:free"
-    assert r2["chapter"] is None and r2["read_text"] is None and r2["read_error"] is None, r2
-    assert r1["read_error"] is None, r1
+    items = [{"key": str(i), "text": "", "subject": "Physics", "image": img} for i in range(7)]
+    items.append({"key": "no-pic", "text": "", "subject": "Physics"})
+    res = {r["key"]: r for r in await T.suggest_many(items)}
 
-    # the working model is remembered: next picture goes straight to it
-    calls["vision"].clear()
-    await T.suggest_many([{"key": "3", "text": "", "subject": "Physics", "image": img}])
-    assert calls["vision"] == ["qwen/qwen2.5-vl-72b-instruct:free"], calls
+    # 7 pictures → 2 batches (5 + 2); first call 429 then retried, then own model down → next model
+    assert sorted(calls) == sorted([("my/own-model:free", 5), ("my/own-model:free", 5),     # 429 → retried
+                                    ("my/own-model:free", 2), ("google/gemma-3-27b-it:free", 2)]), calls
+    assert "Kinematic" in res["0"]["chapter"] and res["1"]["chapter"] == "Laws of Motion", res
+    assert all(res[str(i)]["chapter"] and res[str(i)]["source"] == "ai" and not res[str(i)]["read_error"] for i in range(7))
+    assert res["no-pic"]["chapter"] is None and not res["no-pic"]["read_error"]
 
     # every model failing → the reason is reported (shown on the review screen)
-    async def all_fail(messages, max_tokens=1000, model=None, temperature=None, timeout=30):
-        if isinstance(messages[-1]["content"], list):
-            raise RuntimeError("No endpoints found matching your data policy")
-        return "1"
+    async def all_fail(messages, **kw):
+        raise RuntimeError("No endpoints found matching your data policy")
     T.call_openrouter = all_fail
-    [r] = await T.suggest_many([{"key": "5", "text": "", "subject": "Physics", "image": img}])
+    T._vision_working = None
+    [r] = await T.suggest_many([{"key": "x", "text": "", "subject": "Physics", "image": img}])
     assert r["chapter"] is None and "data policy" in (r["read_error"] or ""), r
     assert T.vision_status()["vision_last_error"]
 
     # without an AI key nothing is sent and the reason says so
-    T.call_openrouter = fake_openrouter
     settings.openrouter_api_key = ""
-    calls["vision"].clear()
-    [r] = await T.suggest_many([{"key": "4", "text": "", "subject": "Physics", "image": img}])
-    assert r["chapter"] is None and not calls["vision"]
-    assert "OPENROUTER_API_KEY" in r["read_error"], r
+    calls.clear()
+    T.call_openrouter = fake
+    [r] = await T.suggest_many([{"key": "y", "text": "", "subject": "Physics", "image": img}])
+    assert r["chapter"] is None and not calls and "OPENROUTER_API_KEY" in r["read_error"], r
     print("test_image_chapter_tagging PASSED")
 
 

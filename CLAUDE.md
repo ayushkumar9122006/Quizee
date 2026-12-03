@@ -93,9 +93,11 @@ on the "Q1." line, accepts "Q.15" / "Ans. B" / "(B)", numerical ranges "2.30 to 
 Chapter tagging (services/chapter_tagger.py, jee_syllabus.py): keywords match at word starts, strong phrases ×3,
 formula patterns; AI prompt lists each chapter with its topics, temperature 0, optional OPENROUTER_TAG_MODEL; when AI and
 keywords disagree a second AI call picks between the two. Image-only questions (no text layer, e.g. every question
-a picture): a vision model reads the picture first (chapter_tagger.read_image_text; tries OPENROUTER_VISION_MODEL then a
-list of free vision models, remembers the first that works), the text is returned as read_text and saved as tag_text;
-needs OPENROUTER_API_KEY (test_image_chapter_tagging.py, simulated model; real models not reachable from the cloud session). confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
+a picture): chapter_tagger.tag_pictures sends 5 pictures per request (free OpenRouter models allow ~50 requests/day) and
+asks for one chapter number per picture; models tried: OPENROUTER_VISION_MODEL, OPENROUTER_TAG_MODEL, OPENROUTER_MODEL
+(owner set google/gemma-4-26b-a4b-it:free), then a list of vision models; 429 waits and retries; failures logged and
+returned as read_error (shown in red on the review screen); /health shows ai_key_set + vision_last_error.
+test_image_chapter_tagging.py (simulated model; real models not reachable from the cloud session). confidence < 0.7 shows "⚠ Check chapter". questions.tag_text
 (plain text of image-only statements) + chapter_confidence saved (migration 0016). test_chapter_tagging.py with
 tests_data/chapter_benchmark.py: keywords 100% tuned set / 77% held-out; AI flow tested with a simulated model only.
 Audience per test (quizzes.audience: all | main | advanced) and Test planner (test_plans table, routers/test_plans.py,

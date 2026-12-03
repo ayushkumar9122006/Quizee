@@ -88,9 +88,9 @@ async def _ai_pick(text: str, a: tuple[str, str], b: tuple[str, str]) -> Optiona
     return a if m.group(0) == "1" else b
 
 
-# Vision models tried (in order) to read the text of image-only questions. Free models
-# come and go on OpenRouter, so a few are tried and the first that works is remembered.
-# OPENROUTER_VISION_MODEL puts your own choice first.
+# Vision models tried (in order) for image-only questions. Your own models come first
+# (OPENROUTER_VISION_MODEL, OPENROUTER_TAG_MODEL, OPENROUTER_MODEL); free models come and go
+# on OpenRouter, so a few more are tried and the first that works is remembered.
 _VISION_MODELS = [
     "google/gemma-3-27b-it:free",
     "qwen/qwen2.5-vl-72b-instruct:free",
@@ -101,8 +101,13 @@ _VISION_MODELS = [
     "google/gemini-2.0-flash-001",
     "openai/gpt-4o-mini",
 ]
+_PICS_PER_CALL = 5      # several pictures per request: free models allow only ~50 requests a day
 _vision_working: Optional[str] = None
 _vision_last_error: str = ""
+
+
+def _image_ok(image: Optional[str]) -> bool:
+    return isinstance(image, str) and (image.startswith("data:image/") or image.startswith("http"))
 
 
 def _short_error(e: Exception) -> str:
@@ -122,51 +127,101 @@ def vision_status() -> dict:
     return {"ai_key_set": bool(settings.openrouter_api_key),
             "vision_model": _vision_working or settings.openrouter_vision_model or None,
             "vision_last_error": _vision_last_error or None}
-_READ_PROMPT = (
-    "This image is one question from a JEE (Physics / Chemistry / Mathematics) exam paper. "
-    "Copy out the question text and its options as plain text. Write maths simply (x^2, sqrt(x), "
-    "integral, theta). Output only the text, nothing else."
-)
 
 
-def _image_ok(image: Optional[str]) -> bool:
-    return isinstance(image, str) and (image.startswith("data:image/") or image.startswith("http"))
+def _vision_models() -> list[str]:
+    out = []
+    for m in [settings.openrouter_vision_model, _vision_working, settings.openrouter_tag_model,
+              settings.openrouter_model, *_VISION_MODELS]:
+        if m and m not in out:
+            out.append(m)
+    return out
 
 
-async def read_image_text(image: str) -> str:
-    """Plain text of an image-only question, read by a vision model ("" when not possible)."""
-    global _vision_working, _vision_last_error
-    if not settings.openrouter_api_key or not _image_ok(image):
-        return ""
-    errors = []
-    models = [m for m in [settings.openrouter_vision_model, _vision_working] if m] + _VISION_MODELS
-    seen = set()
-    for model in models:
-        if model in seen:
-            continue
-        seen.add(model)
+async def _call_with_retry(messages: list, model: str, max_tokens: int) -> str:
+    """One model; waits and retries when OpenRouter says 'too many requests' (429)."""
+    for attempt in range(3):
         try:
-            out = await call_openrouter(
-                [{"role": "user", "content": [
-                    {"type": "text", "text": _READ_PROMPT},
-                    {"type": "image_url", "image_url": {"url": image}},
-                ]}],
-                max_tokens=500, model=model, temperature=0, timeout=60,
-            )
+            return await call_openrouter(messages, max_tokens=max_tokens, model=model, temperature=0, timeout=90)
+        except Exception as e:
+            resp = getattr(e, "response", None)
+            if resp is not None and resp.status_code == 429 and attempt < 2:
+                try:
+                    wait = float(resp.headers.get("retry-after") or 0)
+                except ValueError:
+                    wait = 0
+                await asyncio.sleep(min(max(wait, 8 * (attempt + 1)), 30))
+                continue
+            raise
+    return ""
+
+
+async def _tag_picture_batch(batch: list[dict], subject: Optional[str]) -> dict:
+    """batch: [{key, image}] (same subject) → {key: (subject, chapter)}; one request for all pictures."""
+    global _vision_working, _vision_last_error
+    choices = _numbered_chapters(subject)
+    listing = "\n".join(
+        (f"{i + 1}. {ch}" if subject in SYLLABUS else f"{i + 1}. {subj}: {ch}") + f"  ({_topics(subj, ch)})"
+        for i, (subj, ch) in enumerate(choices)
+    )
+    n = len(batch)
+    content = [{"type": "text", "text": (
+        f"{'Subject: ' + subject if subject else 'Subject: Physics, Chemistry or Mathematics'}\n\n"
+        f"Below are {n} pictures, each one question from a JEE exam paper (picture 1 to {n}, in order).\n\n"
+        f"Chapters (typical topics in brackets):\n{listing}\n\n"
+        "Read each picture and decide which chapter it tests, by the concept needed to SOLVE it. "
+        f"Reply with exactly {n} lines, one per picture, in the form 'picture number: chapter number', "
+        "e.g. '1: 7'. Nothing else."
+    )}]
+    for i, it in enumerate(batch):
+        content.append({"type": "text", "text": f"Picture {i + 1}:"})
+        content.append({"type": "image_url", "image_url": {"url": it["image"]}})
+    messages = [{"role": "user", "content": content}]
+
+    errors = []
+    for model in _vision_models():
+        try:
+            out = await _call_with_retry(messages, model, max_tokens=20 + 12 * n)
         except Exception as e:
             errors.append(f"{model} → {_short_error(e)}")
             if model == _vision_working:
                 _vision_working = None
             continue
-        out = (out or "").strip()
-        if len(out) >= 8:
+        found = {}
+        for a, b in re.findall(r"(\d+)\s*[:.)=\-–]\s*(\d+)", out or ""):
+            pi, ci = int(a) - 1, int(b) - 1
+            if 0 <= pi < n and 0 <= ci < len(choices):
+                found[batch[pi]["key"]] = choices[ci]
+        if not found and n == 1:                       # a bare "7" for a single picture
+            m = re.search(r"\d+", out or "")
+            if m and 0 < int(m.group(0)) <= len(choices):
+                found[batch[0]["key"]] = choices[int(m.group(0)) - 1]
+        if found:
             _vision_working = model
             _vision_last_error = ""
-            return out[:4000]
-        errors.append(f"{model} → empty answer")
+            return found
+        errors.append(f"{model} → answer had no chapter numbers: {(out or '')[:80]!r}")
     _vision_last_error = errors[-1] if errors else "no model answered"
-    log.warning("Reading a picture question failed with every model: %s", " | ".join(errors))
-    return ""
+    log.warning("Tagging picture questions failed with every model: %s", " | ".join(errors))
+    return {}
+
+
+async def tag_pictures(items: list[dict]) -> dict:
+    """items: [{key, image, subject}] → {key: (subject, chapter)} (missing keys = not tagged)."""
+    groups: dict = {}
+    for it in items:
+        groups.setdefault(normalize_subject(it.get("subject")), []).append(it)
+    sem = asyncio.Semaphore(2)
+    found: dict = {}
+
+    async def run(batch, subj):
+        async with sem:
+            found.update(await _tag_picture_batch(batch, subj))
+
+    jobs = [run(group[i:i + _PICS_PER_CALL], subj)
+            for subj, group in groups.items() for i in range(0, len(group), _PICS_PER_CALL)]
+    await asyncio.gather(*jobs)
+    return found
 
 
 async def suggest_chapter(text: str, subject: Optional[str] = None, use_ai: bool = True) -> dict:
@@ -224,22 +279,26 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
     """items: [{key, text, subject}] → [{key, subject, chapter, source, confidence}]"""
     sem = asyncio.Semaphore(_MAX_CONCURRENCY)
 
+    # Picture-only questions (no text): the AI looks at the pictures, several per request
+    pics = [it for it in items
+            if use_ai and len((it.get("text") or "").strip()) < 8 and _image_ok(it.get("image"))]
+    pic_keys = {id(it) for it in pics}
+    pic_tags = await tag_pictures(pics) if (pics and settings.openrouter_api_key) else {}
+    pic_error = None if pic_tags else ("OPENROUTER_API_KEY is not set on the server" if not settings.openrouter_api_key
+                                       else _vision_last_error or "the AI could not read the pictures")
+
     async def one(item: dict) -> dict:
-        read_text = None
-        read_error = None
+        if id(item) in pic_keys:
+            hit = pic_tags.get(item.get("key"))
+            if hit:
+                return {"key": item.get("key"), "subject": hit[0], "chapter": hit[1], "source": "ai",
+                        "confidence": 0.75, "read_text": None, "read_error": None}
+            return {"key": item.get("key"), "subject": normalize_subject(item.get("subject")), "chapter": None,
+                    "source": None, "confidence": 0.0, "read_text": None,
+                    "read_error": pic_error or _vision_last_error or "the AI gave no chapter for this picture"}
         async with sem:
-            # image-only question: let a vision model read it first
-            if use_ai and len((item.get("text") or "").strip()) < 8 and _image_ok(item.get("image")):
-                if not settings.openrouter_api_key:
-                    read_error = "OPENROUTER_API_KEY is not set on the server"
-                else:
-                    read_text = await read_image_text(item["image"]) or None
-                    if read_text:
-                        item["text"] = read_text
-                    else:
-                        read_error = _vision_last_error or "the AI could not read the picture"
             res = await suggest_chapter(item.get("text", ""), item.get("subject"), use_ai=use_ai)
-        return {"key": item.get("key"), **res, "read_text": read_text, "read_error": read_error}
+        return {"key": item.get("key"), **res, "read_text": None, "read_error": None}
 
     results = list(await asyncio.gather(*(one(i) for i in items)))
 
@@ -251,7 +310,7 @@ async def suggest_many(items: list[dict], use_ai: bool = True) -> list[dict]:
     if len(hits) >= 5:
         top, n = Counter(hits).most_common(1)[0]
         if n / len(hits) >= 0.6:
-            redo = [i for i in unknown if results[i].get("subject") != top]
+            redo = [i for i in unknown if results[i].get("subject") != top and id(items[i]) not in pic_keys]
 
             async def again(i: int) -> None:
                 async with sem:
