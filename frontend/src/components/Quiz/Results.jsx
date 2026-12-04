@@ -113,7 +113,6 @@ export default function Results({
   const pct = totalMarks > 0 ? Math.max(0, Math.round((score / totalMarks) * 100)) : 0
   const shownPct = useCountUp(pct)
   const sc = pct >= 70 ? '#059669' : pct >= 40 ? '#d97706' : '#dc2626'
-  const sbg = pct >= 70 ? '#d1fae5' : pct >= 40 ? '#fef3c7' : '#fee2e2'
 
   // Authoritative calculations: Fallback calculation from questions array if backend summary fields not directly on result
   let computedCorrect = 0
@@ -197,7 +196,7 @@ export default function Results({
   }
 
   return (
-    <div className="page-wrap" style={{ maxWidth: 840, margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
       <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
 
       {/* Top Header */}
@@ -237,83 +236,36 @@ export default function Results({
       <CombinedResult quizId={quiz.id || quiz.quiz_id} />
 
       {/* Score Hero Card */}
-      <div style={{
-        textAlign: 'center',
-        padding: '2.2rem 2rem',
-        background: sbg,
-        borderRadius: 24,
-        marginBottom: 24,
-        border: `1.5px solid ${sc}40`,
-        boxShadow: '0 10px 30px -5px rgba(0,0,0,0.05)'
-      }}>
-        <div style={{ fontSize: 72, fontWeight: 900, color: sc, lineHeight: 1, fontVariantNumeric: 'tabular-nums', letterSpacing: '-.02em' }}>{shownPct}%</div>
-        <div style={{ fontSize: 22, color: sc, fontWeight: 900, marginTop: 10 }}>
-          {score} / {totalMarks} Marks
+      <div className="score-hero">
+        <div className="score-ring" style={{ '--ring': sc }}>
+          <svg viewBox="0 0 120 120" aria-hidden>
+            <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="10" />
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--ring)" strokeWidth="10" strokeLinecap="round"
+              strokeDasharray={2 * Math.PI * 52} strokeDashoffset={2 * Math.PI * 52 * (1 - Math.min(100, Math.max(0, shownPct)) / 100)}
+              style={{ transform: 'rotate(-90deg)', transformOrigin: '60px 60px', transition: 'stroke-dashoffset .2s linear' }} />
+          </svg>
+          <div className="score-ring-num"><span>{shownPct}%</span><small>score</small></div>
         </div>
 
-        {/* Summary Badges */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          gap: 10,
-          marginTop: 14,
-          flexWrap: 'wrap'
-        }}>
-          <span style={{ background: '#ecfdf5', color: '#059669', border: '1px solid #a7f3d0', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-            ✓ {correctCount} Correct
-          </span>
-          <span style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-            ✗ {incorrectCount} Incorrect
-          </span>
-          <span style={{ background: '#f3f4f6', color: '#4b5563', border: '1px solid #e5e7eb', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-            — {skippedCount} Skipped
-          </span>
-          <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-            <Bookmark size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {markedCount} Marked for Review
-          </span>
-          {rank && (
-            <span style={{ background: '#e0e7ff', color: '#4338ca', border: '1px solid #c7d2fe', padding: '4px 12px', borderRadius: 20, fontSize: 13, fontWeight: 800 }}>
-              Rank <span style={{ fontSize: 17 }}>#{rank}</span> of {totalParticipants}
-            </span>
+        <div className="score-hero-main">
+          <div className="score-hero-marks">{score} <span>/ {totalMarks} marks</span></div>
+          <div className="score-hero-msg">
+            {pct >= 70 ? 'Excellent performance! Well done!' : pct >= 40 ? 'Good attempt! Review the areas for improvement below.' : 'Needs practice. Go through the explanations below.'}
+          </div>
+          {result.auto && (
+            <div style={{ display: 'inline-block', marginTop: 10, padding: '4px 12px', background: 'rgba(251,191,36,.18)', color: '#fde68a', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
+              ⏰ Auto-submitted on timer expiry
+            </div>
           )}
-        </div>
 
-        <div style={{ fontSize: 14, color: sc, marginTop: 12, fontWeight: 700 }}>
-          {pct >= 70 ? 'Excellent performance! Well done!' : pct >= 40 ? 'Good attempt! Review the areas for improvement below.' : 'Needs practice. Go through the explanations below.'}
-        </div>
-
-        {result.auto && (
-          <div style={{ display: 'inline-block', marginTop: 10, padding: '4px 14px', background: '#fef3c7', color: '#92400e', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
-            ⏰ Auto-submitted on timer expiry
+          <div className="score-stats">
+            <div><b style={{ color: '#6ee7b7' }}>{correctCount}</b><span>Correct</span></div>
+            <div><b style={{ color: '#fca5a5' }}>{incorrectCount}</b><span>Incorrect</span></div>
+            <div><b>{skippedCount}</b><span>Skipped</span></div>
+            <div><b style={{ color: '#fcd34d' }}>{markedCount}</b><span><Bookmark size={11} aria-hidden style={{ verticalAlign: '-1px' }} /> Marked</span></div>
+            {rank && <div><b style={{ color: '#c7d2fe' }}>#{rank}</b><span>Rank of {totalParticipants}</span></div>}
           </div>
-        )}
-
-        {(result.id || result.attempt_id) && (
-          <div style={{ marginTop: 16 }}>
-            <button
-              className="btn-pri"
-              style={{
-                fontSize: 13,
-                padding: '8px 18px',
-                background: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 10,
-                fontWeight: 800,
-                cursor: downloadingPdf ? 'wait' : 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)'
-              }}
-              disabled={downloadingPdf}
-              onClick={handleDownloadResponseSheet}
-            >
-              <Download size={15} aria-hidden />
-              <span>{downloadingPdf ? 'Generating PDF…' : 'Download Response Sheet (PDF)'}</span>
-            </button>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Major Navigation Tabs */}

@@ -32,7 +32,7 @@ export default function AdminFeedback({ onBack }) {
   )
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto', padding: '2rem 1.25rem 3rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.25rem 3rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <h2 style={{ margin: 0, fontSize: 24, fontWeight: 900, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>

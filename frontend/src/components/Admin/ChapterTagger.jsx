@@ -138,7 +138,7 @@ export default function ChapterTagger({ quizId, onBack }) {
   if (!quiz && !error) return <Loading text="Loading questions…" />
 
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 240 }}>

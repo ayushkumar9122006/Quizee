@@ -34,7 +34,7 @@ export default function WeakChapterPractice({ onBack, onNotebook, autoStart = fa
   useEffect(() => { loadList(); if (autoStart) create() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (active && !summary) return (
-    <div style={{ maxWidth: 820, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <button className="btn-ghost" onClick={() => { setActive(null); loadList() }}>← Back</button>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '10px 0 14px' }}>
         {active.chapters.map(c => (
@@ -60,7 +60,7 @@ export default function WeakChapterPractice({ onBack, onNotebook, autoStart = fa
   )
 
   return (
-    <div style={{ maxWidth: 820, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 220 }}>

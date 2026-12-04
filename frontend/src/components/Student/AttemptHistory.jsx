@@ -43,7 +43,7 @@ export default function AttemptHistory({ attempts = [], onView, onBack }) {
   }
 
   return (
-    <div style={{ maxWidth: 780, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div>

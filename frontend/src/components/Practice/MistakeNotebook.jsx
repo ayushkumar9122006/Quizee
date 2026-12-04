@@ -69,7 +69,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
   }
 
   if (session) return (
-    <div style={{ maxWidth: 820, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={() => { setSession(null); load(); refreshStreak() }}>← Back to notebook</button>
         <StreakChip streak={streak} compact />
@@ -90,7 +90,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
     </div>
   )
 
-  if (error && !summary) return <div style={{ maxWidth: 900, margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
+  if (error && !summary) return <div style={{ maxWidth: 'var(--page-max)', margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
   if (!summary) return <Loading text="Opening your mistake notebook…" />
 
   const subjects = ['All', ...Array.from(new Set(summary.chapters.map(c => c.subject)))]
@@ -98,7 +98,7 @@ export default function MistakeNotebook({ onBack, onPractice }) {
   const empty = summary.open + summary.mastered === 0
 
   return (
-    <div className="page-wrap" style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 220 }}>
@@ -140,11 +140,11 @@ export default function MistakeNotebook({ onBack, onPractice }) {
             </div>
           }
         >
-          <div style={{ display: 'grid', gap: 8 }}>
+          <div className="card-grid" style={{ gap: 8 }}>
             {chapters.map(c => {
               const total = c.open + c.mastered
               return (
-                <div key={c.subject + c.chapter} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 150px auto', gap: 12, alignItems: 'center', padding: '10px 12px', border: '1px solid #eef2f7', borderRadius: 12 }}>
+                <div key={c.subject + c.chapter} className="nb-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 150px auto', gap: 12, alignItems: 'center', padding: '10px 12px', border: '1px solid #eef2f7', borderRadius: 12 }}>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, color: '#1e293b' }}><SubjectDot subject={c.subject} />{c.chapter}</div>
                     <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>

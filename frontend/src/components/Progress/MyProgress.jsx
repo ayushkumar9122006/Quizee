@@ -27,7 +27,7 @@ export default function MyProgress({ studentId = null, onBack, title, onPractice
     try { await load(true, n) } finally { setBusy(false) }
   }
 
-  if (error) return <div style={{ maxWidth: 900, margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
+  if (error) return <div style={{ maxWidth: 'var(--page-max)', margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
   if (!data) return <Loading text="Analysing all tests…" />
   return (
     <ProgressDashboard
