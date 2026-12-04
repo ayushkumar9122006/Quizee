@@ -70,7 +70,7 @@ export function PctBar({ value = 0, color = '#ef4444', width = 120, label }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: width }}>
       <div style={{ flex: 1, height: 7, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ width: `${v}%`, height: '100%', background: color, borderRadius: 4 }} />
+        <div className="qz-bar-fill" style={{ width: `${v}%`, height: '100%', background: color, borderRadius: 4 }} />
       </div>
       <span style={{ fontSize: 12, fontWeight: 800, color: '#334155', minWidth: 38, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{label ?? `${Math.round(v)}%`}</span>
     </div>

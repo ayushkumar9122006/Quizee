@@ -333,8 +333,17 @@ export default function StudentHome({
       )}
 
       {loading && (
-        <div style={{ textAlign: 'center', color: '#9ca3af', padding: '3rem' }}>
-          Loading active tests…
+        <div className="card-grid" aria-busy="true" aria-label="Loading active tests…">
+          {[0, 1].map(i => (
+            <div key={i} className="skel-card">
+              <div className="skel" style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0 }} />
+              <div style={{ flex: 1, display: 'grid', gap: 9 }}>
+                <div className="skel" style={{ height: 16, width: '60%' }} />
+                <div className="skel" style={{ height: 12, width: '35%' }} />
+                <div className="skel" style={{ height: 12, width: '80%' }} />
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
