@@ -278,7 +278,7 @@ export default function StudentHome({
     .filter(x => x.left > 0 || x.quiz.in_progress)
 
   return (
-    <div className="student-home" style={{ maxWidth: 740, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="student-home" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26, flexWrap: 'wrap', gap: 12 }}>
         <div>
@@ -410,7 +410,7 @@ export default function StudentHome({
       {[['available', 'Available now'], ['scheduled', 'Upcoming'], ['closed', 'Closed']].map(([key, title]) => groups[key].length > 0 && (
         <section key={key} style={{ marginBottom: 22 }}>
           <h3 className="home-group-title">{title} <span>({groups[key].length})</span></h3>
-          <div style={{ display: 'grid', gap: 14 }}>
+          <div className="card-grid">
             {groups[key].map(renderCard)}
           </div>
         </section>
@@ -422,7 +422,7 @@ export default function StudentHome({
             <span>{showCompleted ? '▾' : '▸'} Completed tests ({groups.completed.length})</span>
           </button>
           {showCompleted && (
-            <div style={{ display: 'grid', gap: 14, marginTop: 12 }}>
+            <div className="card-grid" style={{ marginTop: 12 }}>
               {groups.completed.map(renderCard)}
             </div>
           )}

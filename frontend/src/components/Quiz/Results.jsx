@@ -197,7 +197,7 @@ export default function Results({
   }
 
   return (
-    <div className="page-wrap" style={{ maxWidth: 840, margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem 4rem' }}>
       <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
 
       {/* Top Header */}

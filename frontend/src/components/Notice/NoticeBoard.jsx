@@ -86,7 +86,7 @@ export default function NoticeBoard({ onBack, onMarkedRead }) {
   }, [onMarkedRead])
 
   return (
-    <div style={{ maxWidth: 780, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       {/* Header bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
         <div>

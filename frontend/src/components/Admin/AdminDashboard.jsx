@@ -373,7 +373,7 @@ export default function AdminDashboard({ onLogout }) {
 
   // ── Dashboard ────────────────────────────────────────────────────────────────
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <PdfUploadModal
         open={showBulkModal}
         onClose={() => { setShowBulkModal(false); setBulkTargetQuizId(null) }}
@@ -567,7 +567,7 @@ export default function AdminDashboard({ onLogout }) {
       )}
 
       {/* Quizzes List */}
-      <div style={{ display: 'grid', gap: 14 }}>
+      <div className="card-grid">
         {quizzes.map(quiz => {
           const hasPdf = Boolean(quiz.has_solution_pdf || quiz.solution_pdf_name)
           const isBusy = uploadingPdfQuizId === quiz.id

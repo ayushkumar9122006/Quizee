@@ -52,7 +52,7 @@ export default function AnalyticsDashboard({ quiz, onBack }) {
   const headerBg = 'linear-gradient(135deg,#6366f1,#8b5cf6)'
 
   return (
-    <div style={{ maxWidth:900, margin:'0 auto', padding:'2rem 1.5rem 4rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin:'0 auto', padding:'2rem 1.5rem 4rem' }}>
 
       {/* Top bar */}
       <div style={{ display:'flex', alignItems:'center', gap:14, marginBottom:24 }}>

@@ -55,7 +55,7 @@ export default function BatchInsights({ onBack }) {
   const students = list?.students || []
 
   if (student) return <MyProgress studentId={student.student_id} onBack={() => setStudent(null)} />
-  if (error) return <div style={{ maxWidth: 900, margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
+  if (error) return <div style={{ maxWidth: 'var(--page-max)', margin: '2rem auto', padding: '0 1.5rem' }}><button className="btn-ghost" onClick={onBack}>← Back</button><div style={{ marginTop: 12 }}><ErrorBox text={error} onRetry={load} /></div></div>
   if (!data) return <Loading text="Analysing the batch…" />
 
   const tc = data.trend_counts || {}
@@ -66,7 +66,7 @@ export default function BatchInsights({ onBack }) {
   const SUBJ_COL = { Physics: '#2563eb', Chemistry: '#059669', Mathematics: '#d97706' }
 
   return (
-    <div style={{ maxWidth: 1040, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1 }}>

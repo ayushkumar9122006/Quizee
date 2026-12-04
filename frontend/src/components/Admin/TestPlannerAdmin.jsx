@@ -39,7 +39,7 @@ export default function TestPlannerAdmin({ onBack }) {
   }
 
   return (
-    <div className="page-wrap" style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 1.5rem' }}>
+    <div className="page-wrap" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
         <button className="btn-ghost" onClick={onBack}>← Back</button>
         <div style={{ flex: 1, minWidth: 200 }}>
