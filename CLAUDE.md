@@ -39,7 +39,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
   (optional, model for chapter tagging), OPENROUTER_VISION_MODEL (optional, model that reads image-only questions),
   plus the defaults in render.yaml.
 - Payments (Phase 5, off until set): PAYMENTS_ENABLED=true, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET;
-  optional PASS_MAIN_PAISE (9900), PASS_ADVANCED_PAISE (19900), PASS_DAYS (30), TRIAL_DAYS (10). Razorpay webhook URL: <backend>/billing/webhook
+  optional PASS_MAIN_PAISE (9900), PASS_ADVANCED_PAISE (19900), PASS_DAYS (30), TRIAL_DAYS (7). Razorpay webhook URL: <backend>/billing/webhook
   (events payment.captured, order.paid, payment.failed).
 
 ## Local development
@@ -146,7 +146,7 @@ Left for later on purpose: weak-topic retest + before/after, answer-change track
 3. Test categories on import: JEE Main, Part syllabus, JEE Advanced (multi-correct + partial marking already exists), Formula-based;
    presets for sections/marks/duration (editable). Solution PDF upload after creation already exists.
 4. Policy pages (Razorpay needs: About, Contact, Pricing, Terms, Privacy, Refund) + Disclaimer. privacy.html and terms.html exist.
-5. Payments: 10-day free trial, then 30-day plans via Razorpay: JEE Main ₹99, JEE Main + Advanced ₹199 (one-time, signature check + webhook).
+5. Payments: 7-day free trial, then 30-day plans via Razorpay: JEE Main ₹99, JEE Main + Advanced ₹199 (one-time, signature check + webhook).
    Vercel Hobby is non-commercial → Vercel Pro once charging.
 6. UI polish: one icon set, compact test cards, small animations.
 7. Final manual test on the live site.
