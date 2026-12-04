@@ -11,6 +11,19 @@ function AuthShell({ children }) {
   return (
     <div className="auth-shell">
       <aside className="auth-brand">
+        <span className="auth-orb" aria-hidden style={{ width: 340, height: 340, left: -80, top: -60, background: '#818cf8' }} />
+        <span className="auth-orb" aria-hidden style={{ width: 300, height: 300, right: -60, bottom: -40, background: '#a855f7', animationDelay: '-7s' }} />
+        <div className="auth-preview" aria-hidden>
+          <div style={{ fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: '#a5b4fc', fontWeight: 700 }}>Sample report</div>
+          <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-.03em', marginTop: 4 }}>184 <span style={{ fontSize: 13, color: '#c7d2fe', fontWeight: 600 }}>/ 300</span></div>
+          {[['Physics', 72, '#60a5fa'], ['Chemistry', 58, '#34d399'], ['Maths', 44, '#fbbf24']].map(([n, v, c], i) => (
+            <div key={n} className="auth-preview-row">
+              <span style={{ width: 62 }}>{n}</span>
+              <span className="auth-preview-bar"><i style={{ width: `${v}%`, background: c, animationDelay: `${0.4 + i * 0.15}s` }} /></span>
+            </div>
+          ))}
+          <div style={{ marginTop: 10, fontSize: 11.5, color: '#fde68a' }}>Top leak: Negative marking −16</div>
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="brand-mark" aria-hidden>Q</div>
           <span style={{ fontWeight: 800, fontSize: 18, color: '#fff', letterSpacing: '-.03em' }}>QuiZee</span>
