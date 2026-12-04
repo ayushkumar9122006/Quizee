@@ -65,14 +65,14 @@ export default function App() {
   if (loading) return (
     <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:'#f4f6fb' }}>
       <div style={{ textAlign:'center' }}>
-        <div style={{ width:48,height:48,borderRadius:14,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:22,margin:'0 auto 14px' }}>📝</div>
+        <div className="brand-mark" style={{ width:48,height:48,borderRadius:14,fontSize:22,margin:'0 auto 14px' }} aria-hidden>Q</div>
         <p style={{ color:'#9ca3af', fontSize:14, margin:0 }}>Loading…</p>
       </div>
     </div>
   )
 
   return (
-    <div style={{ minHeight:'100vh', background:'#f4f6fb' }}>
+    <div className="app-shell">
 
       {/* Global nav — only when logged in */}
       {user && (
@@ -91,8 +91,8 @@ export default function App() {
             title={inTest ? 'Finish or submit the test to leave this page' : 'Home'}
             style={{ display:'flex', alignItems:'center', gap:9, cursor: inTest ? 'default' : 'pointer', flexShrink:0 }}
           >
-            <div style={{ width:29,height:29,borderRadius:8,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:14 }}>📝</div>
-            <span style={{ fontWeight:800,fontSize:15,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent' }}>QuiZee</span>
+            <div className="brand-mark" aria-hidden>Q</div>
+            <span className="brand-word">QuiZee</span>
           </div>
           <div style={{ display:'flex', alignItems:'center', gap:11, minWidth:0 }}>
             <div style={{ display:'flex', alignItems:'center', gap:7, fontSize:13, color:'#6b7280', minWidth:0 }}>

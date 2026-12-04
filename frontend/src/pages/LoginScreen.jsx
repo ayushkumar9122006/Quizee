@@ -1,10 +1,35 @@
 import { useState, useEffect } from 'react'
-import { GraduationCap, Settings, KeyRound, Mail, Lock, FileText } from 'lucide-react'
+import { GraduationCap, Settings, KeyRound, Mail, Lock, Timer, Target, NotebookPen, ChevronRight } from 'lucide-react'
 import PolicyLinks from '../components/Common/PolicyLinks.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { sendForgotOtp, verifyForgotOtp, resetPasswordWithOtp } from '../services/authService.js'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
 import GoogleSignInButton from '../components/Common/GoogleSignInButton.jsx'
+
+// Login / sign-up frame: brand panel on the left (laptops), the form on the right.
+function AuthShell({ children }) {
+  return (
+    <div className="auth-shell">
+      <aside className="auth-brand">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="brand-mark" aria-hidden>Q</div>
+          <span style={{ fontWeight: 800, fontSize: 18, color: '#fff', letterSpacing: '-.03em' }}>QuiZee</span>
+        </div>
+        <div>
+          <h1>JEE mock tests that show you what to fix next.</h1>
+          <p className="auth-lead">Write full JEE Main and Advanced papers in a real exam screen, then see exactly where your marks went.</p>
+          <ul className="auth-points">
+            <li><span className="ic"><Timer size={16} aria-hidden /></span><span><b>Real exam screen.</b> Timer, question palette, mark for review and the official marking. Your answers are saved as you go.</span></li>
+            <li><span className="ic"><Target size={16} aria-hidden /></span><span><b>Analysis after every test.</b> Rank, marks lost by chapter, and the reason behind each mistake.</span></li>
+            <li><span className="ic"><NotebookPen size={16} aria-hidden /></span><span><b>Mistake Notebook.</b> Every wrong or skipped question comes back until you get it right.</span></li>
+          </ul>
+        </div>
+        <div className="auth-small">JEE Main · JEE Advanced · Part syllabus tests</div>
+      </aside>
+      <main className="auth-main"><div className="auth-main-inner">{children}</div></main>
+    </div>
+  )
+}
 
 export default function LoginScreen() {
   const { login, register, loginWithGoogle } = useAuth()
@@ -176,36 +201,35 @@ export default function LoginScreen() {
 
   // ── Role picker ──────────────────────────────────────────────────────────────
   if (!role) return (
-    <div style={{ minHeight:'100vh', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', padding:'2rem', background:'#f4f6fb' }}>
-      <div style={{ textAlign:'center', marginBottom:'2.2rem' }}>
-        <div style={{ width:76,height:76,borderRadius:22,background:'linear-gradient(135deg,#6366f1,#8b5cf6)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:34,margin:'0 auto 18px',boxShadow:'0 8px 32px rgba(99,102,241,.3)' }}><FileText size={34} color="#fff" aria-hidden /></div>
-        <h1 style={{ fontSize:32,fontWeight:900,margin:'0 0 7px',background:'linear-gradient(135deg,#6366f1,#8b5cf6)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent' }}>QuiZee</h1>
-        <p style={{ color:'#6b7280', margin:0, fontSize:15 }}>Who are you?</p>
+    <AuthShell>
+      <div style={{ marginBottom:'1.8rem' }}>
+        <div className="brand-mark" style={{ width:52,height:52,borderRadius:15,fontSize:24,marginBottom:18 }} aria-hidden>Q</div>
+        <h1 style={{ fontSize:28,fontWeight:800,margin:'0 0 6px',color:'#0f172a',letterSpacing:'-.03em' }}>Welcome to QuiZee</h1>
+        <p style={{ color:'#64748b', margin:0, fontSize:15 }}>Choose how you want to sign in.</p>
       </div>
-      <div style={{ display:'grid', gap:14, width:'100%', maxWidth:420 }}>
+      <div style={{ display:'grid', gap:12, width:'100%' }}>
         {[
-          { icon:<GraduationCap size={26} aria-hidden />, title:"I'm a Student", desc:'Take quizzes published by your admin', r:'student', accent:'#6366f1' },
-          { icon:<Settings size={26} aria-hidden />, title:"I'm an Admin",  desc:'Create, manage and publish quizzes',  r:'admin',   accent:'#8b5cf6' },
+          { icon:<GraduationCap size={26} aria-hidden />, title:"I'm a Student", desc:'Write tests, see your rank and fix your mistakes', r:'student', accent:'#6366f1' },
+          { icon:<Settings size={26} aria-hidden />, title:"I'm an Admin",  desc:'Import papers, publish tests and track students',  r:'admin',   accent:'#8b5cf6' },
         ].map(({ icon,title,desc,r,accent }) => (
-          <button key={r} onClick={() => { setRole(r); setMode('login'); setIsRecovering(false); setErr('') }}
-            style={{ display:'flex',alignItems:'center',gap:16,padding:'19px 20px',borderRadius:15,border:'1.5px solid #e5e7eb',background:'#fff',cursor:'pointer',textAlign:'left',transition:'all .15s',width:'100%' }}
-            onMouseEnter={e => { e.currentTarget.style.borderColor=accent; e.currentTarget.style.boxShadow=`0 4px 24px ${accent}22` }}
-            onMouseLeave={e => { e.currentTarget.style.borderColor='#e5e7eb'; e.currentTarget.style.boxShadow='none' }}>
-            <div style={{ width:52,height:52,borderRadius:13,background:`${accent}18`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,flexShrink:0,color:accent }}>{icon}</div>
-            <div>
-              <div style={{ fontWeight:800,fontSize:15,marginBottom:3,color:'#111827' }}>{title}</div>
-              <div style={{ fontSize:13,color:'#6b7280' }}>{desc}</div>
+          <button key={r} className="role-btn" onClick={() => { setRole(r); setMode('login'); setIsRecovering(false); setErr('') }}>
+            <div style={{ width:48,height:48,borderRadius:13,background:`${accent}14`,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,color:accent }}>{icon}</div>
+            <div style={{ flex:1 }}>
+              <div style={{ fontWeight:700,fontSize:15,marginBottom:3,color:'#0f172a' }}>{title}</div>
+              <div style={{ fontSize:13,color:'#64748b' }}>{desc}</div>
             </div>
+            <ChevronRight size={18} color="#94a3b8" aria-hidden />
           </button>
         ))}
       </div>
-    </div>
+      <PolicyLinks style={{ padding: '22px 0 0' }} />
+    </AuthShell>
   )
 
   // ── Password Recovery Flow View ────────────────────────────────────────────
   if (isRecovering) {
     return (
-      <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', background:'#f4f6fb' }}>
+      <AuthShell>
         <div className="login-card" style={{ maxWidth: 440, width: '100%' }}>
           <button className="btn-ghost" onClick={handleCancelRecovery} style={{ marginBottom: 18 }}>
             ← Back to Sign In
@@ -420,13 +444,13 @@ export default function LoginScreen() {
             </div>
           )}
         </div>
-      </div>
+      </AuthShell>
     )
   }
 
   // ── Login / Register form ────────────────────────────────────────────────────
   return (
-    <div style={{ minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center', padding:'2rem', background:'#f4f6fb' }}>
+    <AuthShell>
       <div className="login-card">
         <button className="btn-ghost" onClick={() => { setRole(null); setMode('login'); setErr('') }} style={{ marginBottom:18 }}>← Back</button>
 
@@ -439,12 +463,13 @@ export default function LoginScreen() {
 
         {/* Tab switcher: ONLY displayed for student. Admin registration is removed from UI. */}
         {role === 'student' && (
-          <div style={{ display:'flex', gap:0, marginBottom:20, border:'1.5px solid #e5e7eb', borderRadius:10, overflow:'hidden' }}>
+          <div style={{ display:'flex', gap:4, marginBottom:20, padding:4, background:'#f1f5f9', borderRadius:12 }}>
             {['login','register'].map(m => (
               <button key={m} onClick={() => { setMode(m); setErr('') }}
-                style={{ flex:1, padding:'9px', border:'none', cursor:'pointer', fontSize:13, fontWeight:700,
-                  background: mode===m ? 'linear-gradient(135deg,#6366f1,#8b5cf6)' : '#fff',
-                  color: mode===m ? '#fff' : '#6b7280' }}>
+                style={{ flex:1, padding:'8px', border:'none', borderRadius:9, cursor:'pointer', fontSize:13, fontWeight:700, transition:'all .15s',
+                  background: mode===m ? '#fff' : 'transparent',
+                  boxShadow: mode===m ? '0 1px 3px rgba(15,23,42,.12)' : 'none',
+                  color: mode===m ? '#0f172a' : '#64748b' }}>
                 {m==='login'?'Sign in':'Create account'}
               </button>
             ))}
@@ -505,6 +530,6 @@ export default function LoginScreen() {
 
         <PolicyLinks style={{ padding: '14px 0 0' }} />
       </div>
-    </div>
+    </AuthShell>
   )
 }

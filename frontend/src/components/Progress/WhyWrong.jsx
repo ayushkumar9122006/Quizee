@@ -89,7 +89,7 @@ export function WhyWrongPanel({ items, reasons, onOpen }) {
       <p style={{ fontSize: 13, color: '#64748b', margin: '0 0 12px', lineHeight: 1.5 }}>
         {wrong} wrong{skipped ? ` and ${skipped} skipped` : ''}. Look at each question again and tap why. My Progress adds these up across tests to show your repeated mistakes.
       </p>
-      <button type="button" className="btn btn-primary" onClick={onOpen} style={{ minHeight: 44 }}>
+      <button type="button" className="btn-pri" onClick={onOpen} style={{ minHeight: 44 }}>
         {done ? 'See questions in Question Review' : tagged ? 'Continue tagging in Question Review' : 'Tag reasons question by question'}
       </button>
     </Panel>

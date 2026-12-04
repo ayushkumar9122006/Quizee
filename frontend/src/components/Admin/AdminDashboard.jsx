@@ -487,17 +487,15 @@ export default function AdminDashboard({ onLogout }) {
       )}
 
       {/* Top Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26, flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 26, flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h2 style={{ fontSize: 24, fontWeight: 900, margin: '0 0 4px', color: '#111827' }}>Admin Dashboard</h2>
-          <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>
-            {loading ? 'Loading…' : `${quizzes.length} quiz${quizzes.length !== 1 ? 'zes' : ''} total`}
-          </p>
+          <p className="home-eyebrow">{loading ? 'Loading…' : `${quizzes.length} test${quizzes.length !== 1 ? 's' : ''} · ${quizzes.filter(q => q.status === 'published').length} published`}</p>
+          <h2 className="home-title">Admin Dashboard</h2>
         </div>
         <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
           <button
             className="btn-sec"
-            style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff', fontWeight: 800 }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#4338ca', borderColor: '#c7d2fe', background: '#eef2ff' }}
             onClick={() => setScreen('batch')}
           >
             <Users size={16} aria-hidden /> Students & Progress
@@ -533,7 +531,7 @@ export default function AdminDashboard({ onLogout }) {
           </button>
           <button
             className="btn-pri"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', display: 'flex', alignItems: 'center', gap: 6 }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
             onClick={() => { setBulkTargetQuizId(null); setShowBulkModal(true) }}
           >
             <FileUp size={16} aria-hidden /> Bulk Import PDF

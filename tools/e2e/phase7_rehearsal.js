@@ -137,7 +137,7 @@ if (require.main === module) (async () => {
     }
     await page.waitForSelector('text=Quiz Results & Analytics', { timeout: 5000 });
     const body = await page.locator('body').innerText();
-    if (!/12 \/ 60 Marks/.test(body)) throw new Error('expected 12 / 60 marks (3 correct × 4, 15 questions)');
+    if (!/12 \/ 60 marks/i.test(body)) throw new Error('expected 12 / 60 marks (3 correct × 4, 15 questions)');
   });
   await step('Response sheet PDF downloads', async () => {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.getByRole('button', { name: /Response Sheet PDF/ }).click()]);

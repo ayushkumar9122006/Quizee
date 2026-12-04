@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot } from 'lucide-react'
+import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -8,6 +8,11 @@ import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
 import TestPlannerCard from './TestPlannerCard.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
+
+function greeting() {
+  const h = Number(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }))
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
 
 function formatIST(dateStr) {
   if (!dateStr) return ''
@@ -122,76 +127,43 @@ export default function StudentHome({
       const secs = quiz.sections?.length ? quiz.sections.map(x => x.name) : [...new Set((quiz.questions || []).map(q => q.section || 'General'))]
       const subjectsCount = (quiz.subjects || []).length || new Set(secs.map(n => (n.match(/physics|chemistry|math/i) || [n])[0].toLowerCase())).size
 
+      const isAdv = quiz.category === 'jee_advanced'
+      const icTone = availability.status === 'available'
+        ? { bg: '#ecfdf5', fg: '#059669' }
+        : availability.status === 'completed' ? { bg: '#fffbeb', fg: '#d97706' } : { bg: '#eef2ff', fg: '#4f46e5' }
+
       return (
-        <div
-          key={quiz.id}
-          style={{
-            background: '#fff',
-            borderRadius: 18,
-            border: '1.5px solid #e2e8f0',
-            overflow: 'hidden',
-            transition: 'box-shadow .2s',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
-          }}
-          onMouseEnter={e => e.currentTarget.style.boxShadow = '0 8px 24px rgba(0,0,0,0.06)'}
-          onMouseLeave={e => e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.02)'}
-        >
-          <div style={{ padding: '1.3rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <div style={{
-              width: 52,
-              height: 52,
-              borderRadius: 15,
-              background: availability.status === 'available' ? 'linear-gradient(135deg, #dcfce7, #bbf7d0)' : 'linear-gradient(135deg, #ede9fe, #ddd6fe)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: 24,
-              color: availability.status === 'available' ? '#15803d' : '#6d28d9',
-              flexShrink: 0
-            }}>
-              {availability.status === 'completed' ? <Trophy size={24} aria-hidden /> : availability.status === 'scheduled' ? <Clock size={24} aria-hidden /> : <FileText size={24} aria-hidden />}
+        <div key={quiz.id} className="tcard">
+          <div className="tcard-body">
+            <div className="tcard-ic" style={{ background: icTone.bg, color: icTone.fg }}>
+              {availability.status === 'completed' ? <Trophy size={21} aria-hidden /> : availability.status === 'scheduled' ? <Clock size={21} aria-hidden /> : <FileText size={21} aria-hidden />}
             </div>
 
-            <div style={{ flex: 1, minWidth: 0, flexBasis: 220 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                <span style={{ fontWeight: 800, fontSize: 17, color: '#111827' }}>{quiz.title}</span>
-                <span style={{ padding: '2px 8px', borderRadius: 20, background: quiz.category === 'jee_advanced' ? '#fdf2f8' : '#f1f5f9', color: quiz.category === 'jee_advanced' ? '#9d174d' : '#475569', fontSize: 11, fontWeight: 800 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h4 className="tcard-title">{quiz.title}</h4>
+              <div className="tcard-chips">
+                <span className="tcard-chip" style={{ background: isAdv ? '#fdf2f8' : '#f1f5f9', color: isAdv ? '#9d174d' : '#475569' }}>
                   {categoryLabel(quiz.category)}
                 </span>
                 {quiz.is_free && (
-                  <span style={{ padding: '2px 8px', borderRadius: 20, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: 11, fontWeight: 800 }}>
-                    Free
-                  </span>
+                  <span className="tcard-chip" style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0' }}>Free</span>
                 )}
-                <span style={{
-                  padding: '2px 9px',
-                  borderRadius: 20,
-                  background: availability.badgeBg,
-                  color: availability.badgeColor,
-                  border: `1px solid ${availability.badgeBorder}`,
-                  fontSize: 11,
-                  fontWeight: 800,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 4
-                }}>
+                <span className="tcard-chip" style={{ background: availability.badgeBg, color: availability.badgeColor, borderColor: availability.badgeBorder }}>
                   {availability.label}
                 </span>
               </div>
 
-              {/* One compact line: "3 subjects · 6 sections · 75 questions · 180 min" */}
-              <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 3 }}>
-                {[
-                  subjectsCount > 1 && `${subjectsCount} subjects`,
-                  secs.length > 1 && `${secs.length} sections`,
-                  `${totalQ} questions`,
-                  formatMinutes(mins),
-                ].filter(Boolean).join(' · ')}
+              <div className="tcard-meta">
+                <span><ListChecks size={14} aria-hidden /> {totalQ} questions</span>
+                <span><Timer size={14} aria-hidden /> {formatMinutes(mins)}</span>
+                {subjectsCount > 1 && <span>{subjectsCount} subjects</span>}
+                {secs.length > 1 && <span>{secs.length} sections</span>}
               </div>
-              <div style={{ fontSize: 12, color: '#4f46e5', fontWeight: 600 }}>{availability.detail}</div>
             </div>
+          </div>
 
-            {/* Right Action Button */}
+          <div className="tcard-foot">
+            <span className="tcard-detail">{availability.detail}</span>
             <div className="quiz-card-actions" style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
               {onAnalytics && (
                 <button
@@ -279,42 +251,40 @@ export default function StudentHome({
 
   return (
     <div className="student-home" style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.5rem' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26, flexWrap: 'wrap', gap: 12 }}>
+      {/* Header: greeting + streak */}
+      <div className="home-hero">
         <div>
-          <h2 style={{ fontSize: 24, fontWeight: 900, margin: '0 0 4px', color: '#111827' }}>Your Tests</h2>
-          <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>Welcome back, <strong style={{ color: '#111827' }}>{user?.name}</strong>!</p>
-          {streak && <div style={{ marginTop: 10 }}><StreakChip streak={streak} onClick={onNotebook} /></div>}
+          <p className="home-eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <h2 className="home-title">{greeting()}, <em>{(user?.name || '').split(' ')[0] || 'there'}</em></h2>
         </div>
-        <div className="page-actions" style={{ display: 'flex', gap: 9, flexWrap: 'wrap' }}>
-          {onProgress && (
-            <button className="btn-pri" onClick={onProgress} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <TrendingUp size={16} aria-hidden /> My Progress
-            </button>
-          )}
-          {onNotebook && (
-            <button className="btn-sec" onClick={onNotebook} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <NotebookPen size={16} aria-hidden /> Mistake Notebook
-            </button>
-          )}
-          <button className="btn-sec" onClick={onOpenNotices} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Megaphone size={16} aria-hidden /> Notices {unreadCount > 0 && <span style={{ background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 10, padding: '1px 6px' }}>{unreadCount}</span>}
-          </button>
-          <button className="btn-sec" onClick={onHistory} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <History size={16} aria-hidden /> My Test History ({histCount || attempts.length})
-          </button>
-          {onSubscription && (
-            <button className="btn-sec" onClick={onSubscription} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Crown size={16} aria-hidden /> Subscription
-            </button>
-          )}
-          {onFeedback && (
-            <button className="btn-sec" onClick={onFeedback} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <MessageSquare size={16} aria-hidden /> Requests &amp; Feedback
-            </button>
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {streak && <StreakChip streak={streak} onClick={onNotebook} />}
           <InstallAppButton />
         </div>
+      </div>
+
+      {/* Shortcuts */}
+      <nav className="home-tiles" aria-label="Shortcuts">
+        {[
+          onProgress && { key: 'progress', primary: true, icon: <TrendingUp size={18} aria-hidden />, title: 'My Progress', desc: 'Score trend, weak chapters', onClick: onProgress },
+          onNotebook && { key: 'notebook', icon: <NotebookPen size={18} aria-hidden />, tone: ['#fff7ed', '#ea580c'], title: 'Mistake Notebook', desc: 'Revise wrong questions', onClick: onNotebook },
+          { key: 'history', icon: <History size={18} aria-hidden />, tone: ['#eef2ff', '#4f46e5'], title: `Test History${(histCount || attempts.length) ? ` (${histCount || attempts.length})` : ''}`, desc: 'Results and response sheets', onClick: onHistory },
+          { key: 'notices', icon: <Megaphone size={18} aria-hidden />, tone: ['#f0f9ff', '#0284c7'], title: 'Notices', badge: unreadCount, desc: 'Updates from your teacher', onClick: onOpenNotices },
+          onSubscription && { key: 'sub', icon: <Crown size={18} aria-hidden />, tone: ['#fefce8', '#ca8a04'], title: 'Subscription', desc: 'Plans and payments', onClick: onSubscription },
+          onFeedback && { key: 'feedback', icon: <MessageSquare size={18} aria-hidden />, tone: ['#f0fdf4', '#16a34a'], title: 'Requests & Feedback', desc: 'Ask for a test, report a problem', onClick: onFeedback },
+        ].filter(Boolean).map(t => (
+          <button key={t.key} type="button" className={`home-tile${t.primary ? ' primary' : ''}`} onClick={t.onClick}>
+            <span className="home-tile-ic" style={t.tone ? { background: t.tone[0], color: t.tone[1] } : undefined}>{t.icon}</span>
+            <span style={{ minWidth: 0 }}>
+              <span className="home-tile-t">{t.title}{t.badge > 0 && <span className="home-tile-badge">{t.badge}</span>}</span>
+              <span className="home-tile-d">{t.desc}</span>
+            </span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="home-section-head">
+        <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: '#0f172a' }}>Your Tests</h3>
       </div>
 
       {/* Notice Alert Banner (if unread notices exist) */}
@@ -325,14 +295,14 @@ export default function StudentHome({
           style={{
             marginBottom: 20,
             padding: '12px 18px',
-            background: 'linear-gradient(135deg, #eef2ff, #ede9fe)',
-            border: '1.5px solid #c7d2fe',
+            background: '#fff',
+            border: '1px solid #c7d2fe',
             borderRadius: 16,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             cursor: 'pointer',
-            boxShadow: '0 2px 10px rgba(99, 102, 241, 0.08)',
+            boxShadow: '0 1px 2px rgba(15,23,42,.04), 0 0 0 4px rgba(99,102,241,.06)',
             transition: 'transform 0.15s ease'
           }}
         >
@@ -429,17 +399,13 @@ export default function StudentHome({
         </section>
       )}
       {onProgress && (histCount || attempts.length) > 0 && (
-        <div
-          onClick={onProgress}
-          role="button"
-          style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 16, cursor: 'pointer', background: 'linear-gradient(135deg,#eef2ff,#f5f3ff)', border: '1px solid #c7d2fe', display: 'flex', alignItems: 'center', gap: 14 }}
-        >
-          <span style={{ color: '#4338ca', display: 'flex' }} aria-hidden><Target size={28} /></span>
+        <div onClick={onProgress} role="button" className="insight-banner">
+          <span style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(255,255,255,.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} aria-hidden><Target size={22} /></span>
           <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 800, color: '#312e81', fontSize: 15 }}>See if you're improving</div>
-            <div style={{ fontSize: 13, color: '#4f46e5' }}>Your score curve across {histCount || attempts.length} test{(histCount || attempts.length) !== 1 ? 's' : ''}, the chapters you keep getting wrong, and what to revise next.</div>
+            <div style={{ fontWeight: 700, fontSize: 15.5, letterSpacing: '-.01em' }}>See if you're improving</div>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,.8)' }}>Your score curve across {histCount || attempts.length} test{(histCount || attempts.length) !== 1 ? 's' : ''}, the chapters you keep getting wrong, and what to revise next.</div>
           </div>
-          <span style={{ fontWeight: 800, color: '#4338ca' }}>→</span>
+          <ArrowRight size={18} aria-hidden />
         </div>
       )}
     </div>
