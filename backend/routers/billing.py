@@ -4,6 +4,7 @@ Billing Router — free trial + ₹100 / 30-day passes through Razorpay.
 Student:
   GET  /billing/status                  trial / active / expired, days left, price (also sends the 2-days-left email once)
   GET  /billing/payments                the student's own paid passes and free days
+  GET  /billing/payments/{id}/receipt   PDF bill for one paid pass
   POST /billing/order                   create a Razorpay order for one pass
   POST /billing/verify                  check Razorpay's signature, then add the days
 Razorpay:
@@ -16,6 +17,7 @@ import json
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,7 +66,24 @@ async def my_payments(db: AsyncSession = Depends(get_db), user: User = Depends(g
         "id": r.id, "plan": r.plan, "plan_name": names.get(r.plan, r.plan), "status": r.status,
         "amount_paise": r.amount_paise, "days": r.days, "payment_id": r.razorpay_payment_id,
         "paid_at": r.paid_at or r.created_at, "access_until": r.access_until,
+        "has_bill": r.status == "paid",
     } for r in rows]
+
+
+@router.get("/payments/{payment_id}/receipt")
+async def payment_receipt(payment_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """PDF bill for one paid pass: the student's own, or any for the admin."""
+    from services.billing_receipt import build_receipt_pdf, receipt_number
+    p = (await db.execute(select(Payment).where(Payment.id == payment_id))).scalar_one_or_none()
+    if not p or (p.user_id != user.id and user.role != UserRole.admin):
+        raise HTTPException(status_code=404, detail="Payment not found")
+    if p.status != "paid":
+        raise HTTPException(status_code=400, detail="A bill is available only for paid passes.")
+    owner = user if p.user_id == user.id else (await db.execute(select(User).where(User.id == p.user_id))).scalar_one()
+    plan_name = bs.plans().get(p.plan or "main", {}).get("name", "QuiZee")
+    pdf = build_receipt_pdf(p, owner.name, owner.email, plan_name)
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="QuiZee-bill-{receipt_number(p)}.pdf"'})
 
 
 @router.post("/order")

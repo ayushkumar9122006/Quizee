@@ -200,6 +200,24 @@ async def main():
         assert {p["plan_name"] for p in mine} >= {"JEE Main", "JEE Main + Advanced"}
         await db.refresh(admin)
         assert await br.my_payments(db, admin) == []
+
+        # 11. PDF bill: own paid pass only (free days have no bill); another student can't open it
+        paid = next(p for p in mine if p["status"] == "paid")
+        assert paid["has_bill"] and not next(p for p in mine if p["status"] == "granted")["has_bill"]
+        r = await br.payment_receipt(paid["id"], db, st)
+        assert r.media_type == "application/pdf" and r.body[:5] == b"%PDF-" and "QuiZee-bill-QZ-" in r.headers["content-disposition"]
+        import pymupdf
+        txt = pymupdf.open(stream=r.body, filetype="pdf")[0].get_text()
+        for want in ("PAYMENT RECEIPT", "Ravi", "r@t", paid["payment_id"], "Rs. ", "not registered under GST"):
+            assert want in txt, (want, txt)
+        assert (await br.payment_receipt(paid["id"], db, admin)).body[:5] == b"%PDF-"     # admin may open any
+        other = User(name="Other", email="o@t", hashed_password="x", role="student"); db.add(other); await db.commit()
+        for pid, who, code in ((paid["id"], other, 404), (next(p for p in mine if p["status"] == "granted")["id"], st, 400)):
+            try:
+                await br.payment_receipt(pid, db, who); raise SystemExit("bill should be refused")
+            except HTTPException as e:
+                assert e.status_code == code, e
+        open("/tmp/claude-0/sample_bill.pdf", "wb").write(r.body)
     await engine.dispose()
     print("test_billing PASSED")
 

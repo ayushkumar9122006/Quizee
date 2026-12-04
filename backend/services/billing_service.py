@@ -291,7 +291,8 @@ async def send_receipt(user_name: str, user_email: str, payment_id: str, amount_
         f"Plan: {plans().get(plan, {}).get('name', 'QuiZee')} · {days} days",
         f"Payment ID: {payment_id}",
         f"Your access is valid until {_fmt_day(until)}.",
-        "Keep this email as your receipt. For any problem, reply with your payment ID.",
+        "You can download a PDF bill any time: QuiZee → Subscription → Your payments → Download bill.",
+        "For any problem, reply with your payment ID.",
     ]
     await send_email(user_email, user_name, f"QuiZee receipt · ₹{amount_paise / 100:.0f} · {payment_id}", "\n".join(lines), simple_email_html("Payment receipt", lines))
 

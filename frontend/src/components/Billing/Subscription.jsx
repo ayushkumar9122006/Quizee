@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Crown, CheckCircle2, Clock, Receipt, ShieldCheck, Sparkles } from 'lucide-react'
-import { buyPass, getBillingStatus, getMyPayments } from '../../services/billingService.js'
+import { Crown, CheckCircle2, Clock, Receipt, ShieldCheck, Sparkles, Download } from 'lucide-react'
+import { buyPass, getBillingStatus, getMyPayments, downloadBill } from '../../services/billingService.js'
 import { freeTestsText } from './AccessBanner.jsx'
 
 /**
@@ -149,6 +149,12 @@ export default function Subscription({ onBack }) {
                 <span style={{ color: '#64748b' }}>{p.status === 'granted' ? `${p.days} free days` : `${rupees(p.amount_paise)} · ${p.days} days`}</span>
                 <span style={{ color: '#64748b' }}>{fmtDate(p.paid_at)}</span>
                 {p.access_until && <span style={{ marginLeft: 'auto', color: '#475569', fontWeight: 600 }}>until {fmtDate(p.access_until)}</span>}
+                {p.has_bill && (
+                  <button type="button" className="btn-sec" onClick={() => downloadBill(p.id).catch(() => alert('Could not download the bill. Please try again.'))}
+                    style={{ fontSize: 12, padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <Download size={13} aria-hidden /> Download bill
+                  </button>
+                )}
                 {p.payment_id && <span style={{ width: '100%', fontSize: 11.5, color: '#94a3b8', overflowWrap: 'anywhere' }}>Payment ID {p.payment_id}</span>}
               </div>
             ))}

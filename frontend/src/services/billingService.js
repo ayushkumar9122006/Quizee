@@ -11,6 +11,19 @@ export async function getMyPayments() {
   return data
 }
 
+/** Download the PDF bill of one paid pass. */
+export async function downloadBill(paymentId) {
+  const res = await api.get(`/billing/payments/${paymentId}/receipt`, { responseType: 'blob' })
+  const name = (res.headers?.['content-disposition'] || '').match(/filename="([^"]+)"/)?.[1] || 'QuiZee-bill.pdf'
+  const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  setTimeout(() => { window.URL.revokeObjectURL(url); a.remove() }, 100)
+}
+
 export async function getSubscribers({ page = 1, q = '', status = '' } = {}) {
   const { data } = await api.get('/billing/subscribers', { params: { page, q, status } })
   return data
