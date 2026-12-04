@@ -17,6 +17,7 @@ import MyProgress from '../components/Progress/MyProgress.jsx'
 import MistakeNotebook from '../components/Practice/MistakeNotebook.jsx'
 import WeakChapterPractice from '../components/Practice/WeakChapterPractice.jsx'
 import Subscription from '../components/Billing/Subscription.jsx'
+import FeedbackScreen from '../components/Feedback/FeedbackScreen.jsx'
 import { resumableSeconds, clearAttempt } from '../services/attemptStorage.js'
 import { enterFullscreen, exitFullscreen } from '../services/fullscreen.js'
 import { login as apiLogin } from '../services/authService.js'
@@ -517,6 +518,7 @@ export default function StudentPage({
         onProgress={() => setScreen('progress')}
         onNotebook={() => setScreen('notebook')}
         onSubscription={() => setScreen('subscription')}
+        onFeedback={() => setScreen('feedback')}
         onAnalytics={quiz => { setAnalyticsQuiz(quiz); setScreen('analytics') }}
         onLogout={onLogout}
         attempts={attempts}
@@ -546,6 +548,10 @@ export default function StudentPage({
 
   if (screen === 'practice') return (
     <WeakChapterPractice onBack={() => setScreen('home')} onNotebook={() => setScreen('notebook')} />
+  )
+
+  if (screen === 'feedback') return (
+    <FeedbackScreen onBack={() => setScreen('home')} />
   )
 
   if (screen === 'subscription') return (

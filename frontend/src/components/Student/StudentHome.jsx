@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TrendingUp, NotebookPen, Crown, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot } from 'lucide-react'
+import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -34,6 +34,7 @@ export default function StudentHome({
   onProgress,
   onNotebook,
   onSubscription,
+  onFeedback,
   onAnalytics,
   onLogout,
   attempts = [],
@@ -290,6 +291,11 @@ export default function StudentHome({
           {onSubscription && (
             <button className="btn-sec" onClick={onSubscription} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Crown size={16} aria-hidden /> Subscription
+            </button>
+          )}
+          {onFeedback && (
+            <button className="btn-sec" onClick={onFeedback} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <MessageSquare size={16} aria-hidden /> Requests &amp; Feedback
             </button>
           )}
           <InstallAppButton />

@@ -577,3 +577,23 @@ class TestPlan(Base):
     file_data   : Mapped[str|None] = mapped_column(Text, nullable=True)      # base64 data URL (like solution PDFs)
     creator_id  : Mapped[str|None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+# ── Requests & feedback (students → admin) ───────────────────────────────────
+
+class Feedback(Base):
+    """A student's request (new test / topic) or feedback (on a test or the app), with the admin's status and reply."""
+    __tablename__ = "feedback"
+
+    id          : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
+    user_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind        : Mapped[str]           = mapped_column(String(20), nullable=False, default="app_feedback")  # test_request | test_feedback | app_feedback | bug | other
+    quiz_id     : Mapped[str|None]      = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="SET NULL"), nullable=True)
+    quiz_title  : Mapped[str|None]      = mapped_column(String(255), nullable=True)   # kept if the test is deleted later
+    rating      : Mapped[int|None]      = mapped_column(Integer, nullable=True)       # 1–5, optional
+    message     : Mapped[str]           = mapped_column(Text, nullable=False)
+    status      : Mapped[str]           = mapped_column(String(20), nullable=False, default="new", index=True)  # new | seen | planned | done
+    admin_reply : Mapped[str|None]      = mapped_column(Text, nullable=True)
+    replied_at  : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
+    created_at  : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    updated_at  : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
