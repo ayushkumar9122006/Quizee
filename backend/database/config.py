@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     pass_main_paise: int = int(os.getenv("PASS_MAIN_PAISE", "9900"))           # JEE Main plan: ₹99
     pass_advanced_paise: int = int(os.getenv("PASS_ADVANCED_PAISE", "19900"))  # JEE Main + Advanced plan: ₹199
     pass_days: int = int(os.getenv("PASS_DAYS", "30"))
-    trial_days: int = int(os.getenv("TRIAL_DAYS", "10"))
+    trial_days: int = int(os.getenv("TRIAL_DAYS", "7"))
 
     @property
     def payments_enabled(self) -> bool:

@@ -50,7 +50,7 @@ export default function Subscription({ onBack }) {
   const enabled = Boolean(status?.enabled)
   const plans = status?.plans?.length ? status.plans : FALLBACK_PLANS
   const days = status?.pass_days || 30
-  const trialDays = status?.trial_days || 10
+  const trialDays = status?.trial_days || 7
 
   return (
     <div style={{ maxWidth: 820, margin: '0 auto', padding: '2rem 1.25rem 3rem' }}>

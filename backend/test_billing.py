@@ -65,11 +65,11 @@ async def main():
         assert (await bs.status_for(db, st))["status"] == "free"
         assert st.access_until is None
 
-        # 2. On: a 10-day trial starts at the first check
+        # 2. On: a 7-day trial starts at the first check
         settings.payments_enabled_flag, settings.razorpay_key_id, settings.razorpay_key_secret = True, "rzp_test_x", KEY_SECRET
         settings.razorpay_webhook_secret = HOOK_SECRET
         s = await bs.status_for(db, st)
-        assert s["status"] == "trial" and s["days_left"] == 10 and s["advanced_days_left"] == 10 and s["plan"] == "advanced", s
+        assert s["status"] == "trial" and s["days_left"] == 7 and s["advanced_days_left"] == 7 and s["plan"] == "advanced", s
         assert await bs.has_access(db, st, "jee_advanced")   # trial includes Advanced
 
         # 3. Expired: a NEW test is refused (402), a started one still opens

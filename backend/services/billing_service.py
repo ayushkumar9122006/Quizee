@@ -1,5 +1,5 @@
 """
-10-day free trial, then 30-day passes (one-time payment, no auto-renewal) via Razorpay. Two plans:
+7-day free trial, then 30-day passes (one-time payment, no auto-renewal) via Razorpay. Two plans:
 
   main      JEE Main plan (₹99):            JEE Main full syllabus, part syllabus and formula tests
   advanced  JEE Main + Advanced plan (₹199): everything above + JEE Advanced full syllabus tests

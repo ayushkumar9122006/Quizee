@@ -50,18 +50,18 @@ _Razorpay asks for these pages on your website before giving live payment keys: 
 - [ ] **4.2 Terms and conditions** — Who can use it, fair-use rules (no cheating, no sharing accounts), subscription terms, trial, auto-submit rules, your right to suspend accounts. (EXISTS update for payments)
 - [ ] **4.3 Refund and cancellation policy** — For a digital subscription: when refunds are given (e.g. charged twice, or payment taken but access not given), how to cancel, how long refunds take to reach the bank. (NEW)
 - [ ] **4.4 Disclaimer** — Mock tests are for practice only; not affiliated with NTA or IIT; no guarantee of exam results; answer keys may have errors that are fixed later. (NEW)
-- [ ] **4.5 Pricing / Subscription page** — "10 days free, then ₹100 per month", what's included, how to pay, how to cancel. Visible without logging in. (NEW)
+- [ ] **4.5 Pricing / Subscription page** — "7 days free, then ₹100 per month", what's included, how to pay, how to cancel. Visible without logging in. (NEW)
 - [ ] **4.6 About us and Contact us** — Who runs QuiZee, plus a support email, phone and address. Razorpay checks that these exist. (NEW YOU details)
 - [ ] **4.7 Footer links** — Links to all policy pages on the landing page, login page and every screen's footer. (NEW)
 
-## Phase 5 · 10-day free trial + ₹100/month with Razorpay
+## Phase 5 · 7-day free trial + ₹100/month with Razorpay
 
-_Goal: a new student gets 10 days of full access, then pays ₹100 for each month through Razorpay (UPI, cards, net banking)._
+_Goal: a new student gets 7 days of full access, then pays ₹100 for each month through Razorpay (UPI, cards, net banking)._
 
 > Suggested way to start: a simple ₹100 "30-day pass" (one-time payment, renewed by the student each month) rather than an automatic monthly debit. It's much easier to set up and approve, and students on UPI prefer it. You can switch to automatic renewal (Razorpay Subscriptions) later.
 
 - [ ] **5.1 Razorpay account YOU** — Sign up, complete KYC (PAN, bank account), add website URL and the Phase 4 pages, and get test keys and later live keys. Keys go only in Render's Environment, never in chat or GitHub. _Test:_ Dashboard shows "Activated".
-- [ ] **5.2 Trial on sign-up NEW** — Each new student gets access_until = signup + 10 days . Existing students also get 10 days from launch day. _Test:_ A new student sees "Trial: 10 days left".
+- [ ] **5.2 Trial on sign-up NEW** — Each new student gets access_until = signup + 7 days . Existing students also get 7 days from launch day. _Test:_ A new student sees "Trial: 7 days left".
 - [ ] **5.3 Pay ₹100 with Razorpay Checkout NEW** — A "Subscribe" button opens Razorpay. The server creates the order, checks Razorpay's signature, and only then adds 30 days. A webhook catches payments where the student closed the app before returning. _Test:_ Test mode: UPI success, card failure, closing midway. Access is only added on success.
 - [ ] **5.4 Lock after trial or expiry NEW** — Expired students can still log in and see old results, but starting a new test shows "Subscribe for ₹100 to continue". A test already in progress is never interrupted by expiry. _Test:_ Set a student's access to yesterday: Start Test asks for payment.
 - [ ] **5.5 Reminders and receipts NEW** — "2 days left" banner and email (via Brevo), and an emailed receipt with payment ID after each payment. Razorpay also asks for a sample invoice. _Test:_ Receipt email arrives after a test payment.
