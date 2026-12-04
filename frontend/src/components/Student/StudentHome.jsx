@@ -158,6 +158,11 @@ export default function StudentHome({
                 <span style={{ padding: '2px 8px', borderRadius: 20, background: quiz.category === 'jee_advanced' ? '#fdf2f8' : '#f1f5f9', color: quiz.category === 'jee_advanced' ? '#9d174d' : '#475569', fontSize: 11, fontWeight: 800 }}>
                   {categoryLabel(quiz.category)}
                 </span>
+                {quiz.is_free && (
+                  <span style={{ padding: '2px 8px', borderRadius: 20, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: 11, fontWeight: 800 }}>
+                    Free
+                  </span>
+                )}
                 <span style={{
                   padding: '2px 9px',
                   borderRadius: 20,
@@ -209,6 +214,16 @@ export default function StudentHome({
               ) : availability.canStart ? (
                 (() => {
                   const left = resumableSeconds(user?.id, quiz.id)
+                  if (quiz.locked && !(left > 0 || quiz.in_progress)) return (
+                    <button
+                      className="btn-sec"
+                      style={{ fontSize: 13, padding: '8px 16px', fontWeight: 800, color: '#6d28d9', borderColor: '#ddd6fe', background: '#f5f3ff', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      title="This test needs a plan. On the free trial you can write the free tests."
+                      onClick={() => (onSubscription ? onSubscription() : onTake(quiz))}
+                    >
+                      <Lock size={14} aria-hidden /> Subscribe to unlock
+                    </button>
+                  )
                   return (left > 0 || quiz.in_progress) ? (
                     <button
                       className="btn-pri"

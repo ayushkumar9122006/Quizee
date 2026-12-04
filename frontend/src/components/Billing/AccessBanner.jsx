@@ -48,6 +48,13 @@ export function SubscribeButton({ status, onDone, only = null, style }) {
   )
 }
 
+/** "JEE Main Test 1 and JEE Main Test 2" / "The free tests" */
+export function freeTestsText(list) {
+  const t = (list || []).filter(Boolean)
+  if (!t.length) return 'The free tests'
+  return t.length === 1 ? t[0] : `${t.slice(0, -1).join(', ')} and ${t[t.length - 1]}`
+}
+
 export default function AccessBanner({ status, onChange }) {
   if (!status?.enabled || status.status === 'free') return null
   const left = status.days_left
@@ -71,7 +78,7 @@ export default function AccessBanner({ status, onChange }) {
           {expired ? 'Your access has ended' : status.status === 'trial' ? `Free trial: ${left} day${left === 1 ? '' : 's'} left` : `${planName} plan: ${left} day${left === 1 ? '' : 's'} left`}
         </div>
         <div style={{ fontSize: 12.5 }}>
-          {expired ? 'Your results and progress are saved. Choose a plan to start new tests.' : status.status === 'trial' ? `All tests unlocked until ${fmt(status.access_until)}. Then choose a plan.` : `Until ${fmt(status.access_until)}.`}
+          {expired ? 'Your results and progress are saved. Choose a plan to start new tests.' : status.status === 'trial' ? `${freeTestsText(status.free_tests)} open until ${fmt(status.access_until)}. Choose a plan to unlock all tests.` : `Until ${fmt(status.access_until)}.`}
         </div>
       </div>
       <SubscribeButton status={status} onDone={onChange} />

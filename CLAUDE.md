@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0018), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0019), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -77,7 +77,12 @@ Student "Subscription" screen (home button → components/Billing/Subscription.j
 ("Available soon" while payments are off), how it works, own payments (GET /billing/payments). Goes live when Render has
 PAYMENTS_ENABLED=true + RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + RAZORPAY_WEBHOOK_SECRET.
 Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
-Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both. quizzes.category
+Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both.
+Free trial (Dec 2026, owner's rule): 7 days from the first check; an unpaid student can start ONLY tests marked
+"Free test" on the admin card (quizzes.is_free, migration 0019; owner: JEE Main Test 1 and Test 2, same two for every
+free account, however late they join); all other tests show "Subscribe to unlock"; after 7 days the free tests lock too.
+First payment / admin free days ends the trial (paid days count from that day). billing_service.Access / access_for;
+/quizzes/published returns locked per card; /billing/status returns free_tests. quizzes.category
 (default jee_main) is set per test on the admin card and by the import category.
 Phase 3 done (frontend only, services/importPresets.js): "Bulk Import PDF" starts with a category (JEE Main, Part syllabus,
 JEE Advanced, Formula) that fills sections, marks per question type, duration (fixed 180 or 2.4 / 1 min per question,

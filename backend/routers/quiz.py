@@ -64,9 +64,12 @@ async def published_quizzes(
     """Published quizzes as lightweight cards. Full questions come from GET /quizzes/{id} once a test starts."""
     cards = await list_quiz_summaries(db, published_only=True)
     if user.role == UserRole.student:   # tests limited to one plan are hidden from the other plan
-        from services.billing_service import viewer_plans, visible_to
+        from services.billing_service import access_for, viewer_plans, visible_to
         plans = await viewer_plans(db, user)
         cards = [c for c in cards if visible_to(c.get("audience"), plans)]
+        access = await access_for(db, user)   # locked = can't start it now (trial: free tests only)
+        for c in cards:
+            c["locked"] = not access.can_start(c.get("category"), bool(c.get("is_free")))
     open_ids = set((await db.execute(
         select(QuizSession.quiz_id).join(Attempt, Attempt.session_id == QuizSession.id)
         .where(Attempt.student_id == user.id, Attempt.status == AttemptStatus.in_progress.value)
@@ -296,15 +299,22 @@ async def start_quiz_attempt(
     resumed = False
     if not attempt and user.role != UserRole.admin:
         # Trial / pass check only for NEW tests: a test already started is never blocked
-        from services.billing_service import has_access, plan_for_category, plans, viewer_plans, visible_to
+        from services.billing_service import access_for, plan_for_category, plans, viewer_plans, visible_to
         if not visible_to(quiz.audience, await viewer_plans(db, user)):
             raise HTTPException(status_code=403, detail="This test is not part of your plan.")
-        if not await has_access(db, user, quiz.category):
+        access = await access_for(db, user)
+        why = access.lock_reason(quiz.category, bool(quiz.is_free))
+        if why:
             need = plans()[plan_for_category(quiz.category)]
-            if need["id"] == "advanced" and await has_access(db, user, "jee_main"):
+            if why == "trial":
+                msg = "On the free trial you can write only the free tests. Subscribe to unlock this test and all others."
+            elif why == "trial_over":
+                from database.config import settings as _settings
+                msg = f"Your {_settings.trial_days}-day free trial has ended. Subscribe to continue writing tests."
+            elif why == "advanced":
                 msg = f"JEE Advanced tests need the JEE Main + Advanced plan (₹{need['price_paise'] // 100} for {need['days']} days)."
             else:
-                msg = "Your free trial or pass has ended. Subscribe to continue writing tests."
+                msg = "Your pass has ended. Subscribe to continue writing tests."
             raise HTTPException(status_code=402, detail=msg)
     if attempt:
         resumed = True
