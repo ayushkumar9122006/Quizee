@@ -12,9 +12,11 @@ import QuestionReviewScreen from './BulkImport/QuestionReviewScreen.jsx'
 import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
 import Subscribers from './Subscribers.jsx'
+import AdminFeedback from '../Feedback/AdminFeedback.jsx'
+import { getAllFeedback } from '../../services/feedbackService.js'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
-import { Users, CreditCard, Megaphone, FileUp, CalendarDays } from 'lucide-react'
+import { Users, CreditCard, Megaphone, FileUp, CalendarDays, MessageSquare } from 'lucide-react'
 import AdminUsers from './AdminUsers.jsx'
 import TestPlannerAdmin from './TestPlannerAdmin.jsx'
 import { CATEGORIES, AUDIENCES } from '../../services/categories.js'
@@ -79,6 +81,12 @@ export default function AdminDashboard({ onLogout }) {
     return () => window.removeEventListener('admin:open', open)
   }, [])
   const [taggingQuizId, setTaggingQuizId] = useState(null)
+  // unread student requests / feedback, shown on the dashboard button
+  const [newFeedback, setNewFeedback] = useState(0)
+  useEffect(() => {
+    if (screen !== 'dash') return
+    getAllFeedback({ status: 'new' }).then(d => setNewFeedback(d?.counts?.new || 0)).catch(() => {})
+  }, [screen])
   const [uploadingPdfQuizId, setUploadingPdfQuizId] = useState(null)
   const [showBulkModal, setShowBulkModal] = useState(false)
   const [bulkTargetQuizId, setBulkTargetQuizId] = useState(null)
@@ -347,6 +355,10 @@ export default function AdminDashboard({ onLogout }) {
     <TestPlannerAdmin onBack={() => setScreen('dash')} />
   )
 
+  if (screen === 'feedback') return (
+    <AdminFeedback onBack={() => setScreen('dash')} />
+  )
+
   if (screen === 'subscribers') return (
     <Subscribers onBack={() => setScreen('dash')} />
   )
@@ -510,6 +522,14 @@ export default function AdminDashboard({ onLogout }) {
             onClick={() => setScreen('notices')}
           >
             <Megaphone size={16} aria-hidden /> Notice Board
+          </button>
+          <button
+            className="btn-sec"
+            style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            onClick={() => setScreen('feedback')}
+          >
+            <MessageSquare size={16} aria-hidden /> Requests &amp; Feedback
+            {newFeedback > 0 && <span aria-label={`${newFeedback} new`} style={{ background: '#ef4444', color: '#fff', fontSize: 10, fontWeight: 800, borderRadius: 10, padding: '1px 6px' }}>{newFeedback}</span>}
           </button>
           <button
             className="btn-pri"

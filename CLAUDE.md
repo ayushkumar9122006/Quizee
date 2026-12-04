@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0017), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0018), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -136,6 +136,9 @@ tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong
 Reason chips live under each question in Question-by-Question Review (filter "Wrong & skipped"); the Rank & Mistakes tab
 only shows "x of y tagged" + a button that opens the review. Submit now counts questions with no answer row as skipped
 (old attempts corrected when read, crud/session._skipped_of); test_skipped_count.py.
+Requests & Feedback (migration 0018 feedback table, routers/feedback.py, components/Feedback/): students send a test request,
+feedback on a test (with 1–5 stars), app feedback, a problem or other (20 a day max) and see status + reply; admin dashboard
+button "Requests & Feedback" (red count of new) lists all, filter by status / type, reply, set status, delete. test_feedback.py.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
