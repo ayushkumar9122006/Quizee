@@ -133,6 +133,7 @@ class Quiz(Base):
     difficulty     : Mapped[str|None]   = mapped_column(String(50), nullable=True)  # easy/medium/hard
     category       : Mapped[str]        = mapped_column(String(30), default="jee_main", server_default="jee_main", nullable=False)  # jee_main | jee_advanced | part_syllabus | formula
     audience       : Mapped[str]        = mapped_column(String(20), default="all", server_default="all", nullable=False)  # who sees it: all | main | advanced (plan)
+    is_free        : Mapped[bool]       = mapped_column(Boolean, default=False, server_default="false", nullable=False)  # free test: open to trial (unpaid) students
     paper_group    : Mapped[str|None]   = mapped_column(String(36), nullable=True, index=True)  # JEE Advanced: Paper 1 + Paper 2 share a group
     paper_no       : Mapped[int|None]   = mapped_column(Integer, nullable=True)                 # 1 or 2 within the group
     instructions   : Mapped[str|None]   = mapped_column(Text, nullable=True)

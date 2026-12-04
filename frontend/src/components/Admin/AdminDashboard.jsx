@@ -720,6 +720,22 @@ export default function AdminDashboard({ onLogout }) {
                 >
                   {AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.id === 'all' ? 'Visible: all students' : `Visible: ${a.label}`}</option>)}
                 </select>
+                <label
+                  title="Free test: students on the free trial (not paid) can write only the free tests"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                    padding: '5px 10px', borderRadius: 8, border: `1px solid ${quiz.is_free ? '#a7f3d0' : '#e5e7eb'}`,
+                    background: quiz.is_free ? '#ecfdf5' : '#fff', color: quiz.is_free ? '#047857' : '#475569' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(quiz.is_free)}
+                    onChange={async e => {
+                      try { await updateQuiz(quiz.id, { is_free: e.target.checked }); reload() }
+                      catch (err) { alert(err?.response?.data?.detail || 'Could not change the free test setting.') }
+                    }}
+                  />
+                  Free test
+                </label>
                 {quiz.category === 'jee_advanced' && (() => {
                   // Paper 1 + Paper 2 → combined score and rank for students
                   const partner = quiz.paper_group ? quizzes.find(o => o.paper_group === quiz.paper_group && o.id !== quiz.id) : null

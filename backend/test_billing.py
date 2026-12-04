@@ -1,4 +1,4 @@
-"""Phase 5: trial, Razorpay order / verify / webhook, lock after expiry, grants, reminders. SQLite, Razorpay mocked."""
+"""Phase 5: trial (free tests only), Razorpay order / verify / webhook, lock after expiry, grants, reminders. SQLite, Razorpay mocked."""
 import asyncio, hashlib, hmac, json, os, sys
 from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,7 +11,7 @@ from database.config import settings
 from models.all_models import Base, User, Quiz, QuizSession, Attempt, Payment
 from services import billing_service as bs
 from routers import billing as br
-from routers.quiz import start_quiz_attempt
+from routers.quiz import start_quiz_attempt, published_quizzes
 
 KEY_SECRET, HOOK_SECRET = "test_secret", "hook_secret"
 
@@ -56,8 +56,11 @@ async def main():
         quiz = Quiz(title="Mock", creator_id=admin.id, status="published")
         quiz2 = Quiz(title="Mock 2", creator_id=admin.id, status="published")
         adv = Quiz(title="Advanced 1", creator_id=admin.id, status="published", category="jee_advanced")
-        db.add_all([quiz, quiz2, adv]); await db.commit()
-        q1_id, q2_id, adv_id = quiz.id, quiz2.id, adv.id
+        free1 = Quiz(title="JEE Main Test 1", creator_id=admin.id, status="published", is_free=True)
+        free2 = Quiz(title="JEE Main Test 2", creator_id=admin.id, status="published", is_free=True)
+        late = User(name="Late", email="late@t", hashed_password="x", role="student")
+        db.add_all([quiz, quiz2, adv, free1, free2, late]); await db.commit()
+        q1_id, q2_id, adv_id, f1_id, f2_id, admin_id = quiz.id, quiz2.id, adv.id, free1.id, free2.id, admin.id
 
         # 1. Payments off: nothing changes, nobody is locked
         settings.payments_enabled_flag = False
@@ -69,16 +72,48 @@ async def main():
         settings.payments_enabled_flag, settings.razorpay_key_id, settings.razorpay_key_secret = True, "rzp_test_x", KEY_SECRET
         settings.razorpay_webhook_secret = HOOK_SECRET
         s = await bs.status_for(db, st)
-        assert s["status"] == "trial" and s["days_left"] == 7 and s["advanced_days_left"] == 7 and s["plan"] == "advanced", s
-        assert await bs.has_access(db, st, "jee_advanced")   # trial includes Advanced
+        assert s["status"] == "trial" and s["days_left"] == 7 and s["free_tests"] == ["JEE Main Test 1", "JEE Main Test 2"], s
+        # trial: only the free tests (same two for every free account), everything else locked
+        assert await bs.has_access(db, st, "jee_main", is_free=True)
+        assert not await bs.has_access(db, st, "jee_main") and not await bs.has_access(db, st, "jee_advanced")
+        cards = {c["title"]: c["locked"] for c in await published_quizzes(db, st)}
+        assert cards == {"Mock": True, "Mock 2": True, "Advanced 1": True, "JEE Main Test 1": False, "JEE Main Test 2": False}, cards
+        r = await start_quiz_attempt(f1_id, db, st); assert not r.resumed           # free test opens
+        await db.commit()
+        try:
+            await start_quiz_attempt(q2_id, db, st); raise SystemExit("paid test opened on the trial")
+        except HTTPException as e:
+            assert e.status_code == 402 and "free tests" in e.detail, e.detail
+        await db.rollback()
+        st = (await db.execute(select(User).where(User.email == "r@t"))).scalar_one()
+        # a student who first logs in later (new tests published since) still gets only Test 1 and Test 2
+        late = (await db.execute(select(User).where(User.email == "late@t"))).scalar_one()
+        db.add(Quiz(title="Mock 3", creator_id=admin_id, status="published")); await db.commit()
+        cards = {c["title"]: c["locked"] for c in await published_quizzes(db, late)}
+        assert sorted(t for t, lk in cards.items() if not lk) == ["JEE Main Test 1", "JEE Main Test 2"] and cards["Mock 3"], cards
+        # paying during the trial: the trial ends, the plan gets exactly 30 days from today
+        o0 = await br.order(br.OrderIn(plan="main"), db, late); await db.commit()
+        s = await br.verify(br.VerifyIn(razorpay_order_id=o0["order_id"], razorpay_payment_id="pay_0",
+                                        razorpay_signature=sign(o0["order_id"], "pay_0")), BackgroundTasks(), db, late)
+        assert s["status"] == "active" and s["days_left"] == 30 and s["advanced_days_left"] == 0, s
+        assert await bs.has_access(db, late, "jee_main") and not await bs.has_access(db, late, "jee_advanced")
+        assert await bs.has_access(db, late, "jee_main", is_free=True)
+        await db.delete(late); await db.execute(Payment.__table__.delete().where(Payment.user_id == late.id)); await db.commit()
 
         # 3. Expired: a NEW test is refused (402), a started one still opens
-        sess = QuizSession(quiz_id=quiz.id, status="active"); db.add(sess); await db.flush()
+        sess = QuizSession(quiz_id=q1_id, status="active"); db.add(sess); await db.flush()
         db.add(Attempt(session_id=sess.id, student_id=st.id, status="in_progress")); await db.commit()
         st.access_until = st.advanced_until = datetime.utcnow() - timedelta(hours=1); await db.commit()
         assert not await bs.has_access(db, st)
+        assert not await bs.has_access(db, st, "jee_main", is_free=True)   # after 7 days the free tests lock too
         resp = await start_quiz_attempt(q1_id, db, st)          # resume: allowed
         assert resp.resumed
+        try:
+            await start_quiz_attempt(f2_id, db, st); raise SystemExit("free test opened after the trial")
+        except HTTPException as e:
+            assert e.status_code == 402 and "trial has ended" in e.detail, e.detail
+        await db.rollback()
+        st = (await db.execute(select(User).where(User.email == "r@t"))).scalar_one()
         try:
             await start_quiz_attempt(q2_id, db, st); raise SystemExit("new test should be refused")
         except HTTPException as e:
@@ -92,7 +127,7 @@ async def main():
 
         # 4. Order: amount decided by the server from the plan (JEE Main ₹99)
         o = await br.order(br.OrderIn(plan="main"), db, st)
-        assert o["amount"] == 9900 and o["order_id"] == "order_TEST1" and o["plan"] == "main"
+        assert o["amount"] == 9900 and o["order_id"].startswith("order_TEST") and o["plan"] == "main"
         try:
             await br.order(br.OrderIn(plan="gold"), db, st); raise SystemExit("unknown plan accepted")
         except HTTPException as e:

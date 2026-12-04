@@ -139,6 +139,7 @@ class QuizUpdate(BaseModel):
     difficulty: Optional[str] = None
     category: Optional[str] = None
     audience: Optional[str] = None
+    is_free: Optional[bool] = None
 
     @field_validator("audience")
     @classmethod
@@ -192,6 +193,8 @@ class QuizOut(BaseModel):
     difficulty: Optional[str] = None
     category: str = "jee_main"
     audience: str = "all"
+    is_free: bool = False
+    locked: Optional[bool] = None
     paper_group: Optional[str] = None
     paper_no: Optional[int] = None
     creator_id: str
@@ -341,6 +344,8 @@ class QuizSummaryOut(BaseModel):
     difficulty: Optional[str] = None
     category: str = "jee_main"
     audience: str = "all"
+    is_free: bool = False
+    locked: Optional[bool] = None
     paper_group: Optional[str] = None
     paper_no: Optional[int] = None
     availability_start: Optional[datetime] = None

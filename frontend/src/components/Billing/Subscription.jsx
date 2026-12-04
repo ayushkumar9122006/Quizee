@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Crown, CheckCircle2, Clock, Receipt, ShieldCheck, Sparkles } from 'lucide-react'
 import { buyPass, getBillingStatus, getMyPayments } from '../../services/billingService.js'
+import { freeTestsText } from './AccessBanner.jsx'
 
 /**
  * Student "Subscription" screen: current access (trial / plan / ended), the two plans with
@@ -120,7 +121,7 @@ export default function Subscription({ onBack }) {
           <ShieldCheck size={18} color="#6366f1" aria-hidden /> How it works
         </div>
         <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-          <li>Every new student gets a <strong>{trialDays}-day free trial</strong> with all tests unlocked.</li>
+          <li>Every new student gets a <strong>{trialDays}-day free trial</strong> to write the free tests{status?.free_tests?.length ? ` (${freeTestsText(status.free_tests)})` : ''}. All other tests need a plan.</li>
           <li>One-time payment for {days} days. <strong>No auto-renewal</strong>: you are never charged again without choosing to.</li>
           <li>Buying again before your plan ends adds {days} days after your current end date; you don't lose any days.</li>
           <li>When access ends, your results, ranks and progress stay saved. A test you already started can always be finished.</li>
@@ -182,7 +183,7 @@ function StatusCard({ status }) {
       ? `Free trial: ${left} day${left === 1 ? '' : 's'} left`
       : `${planName} plan: ${left} day${left === 1 ? '' : 's'} left`
     text = status.status === 'trial'
-      ? `All tests unlocked until ${fmtDate(status.access_until)}.`
+      ? `${freeTestsText(status.free_tests)} open until ${fmtDate(status.access_until)}. Choose a plan to unlock all tests.`
       : status.plan === 'main'
         ? `JEE Main tests until ${fmtDate(status.access_until)}. JEE Advanced tests need the Main + Advanced plan.`
         : `All tests until ${fmtDate(status.advanced_until)}${status.days_left > status.advanced_days_left ? `; JEE Main tests until ${fmtDate(status.access_until)}` : ''}.`
