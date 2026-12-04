@@ -374,3 +374,25 @@ h1,h2,h3{letter-spacing:-.022em;}
   .score-hero-marks{font-size:28px;}
   .score-stats > div{flex:1 1 33%;border-bottom:1px solid rgba(255,255,255,.08);}
 }
+
+/* Shared analytics pieces (Progress/ui.jsx): stat cards and panels */
+.stat-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:15px 17px;box-shadow:var(--shadow-xs);min-width:0;}
+.stat-card-label{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em;}
+.stat-card-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.stat-card-value{font-size:28px;font-weight:800;margin-top:6px;font-variant-numeric:tabular-nums;line-height:1.1;letter-spacing:-.03em;}
+.stat-card-sub{font-size:12.5px;color:var(--faint);margin-top:4px;}
+.panel{box-shadow:var(--shadow-xs);}
+.panel-title{font-size:16px;font-weight:700;color:var(--ink);margin:0;display:flex;align-items:center;gap:10px;letter-spacing:-.015em;}
+.panel-ic{width:30px;height:30px;border-radius:9px;background:var(--accent-soft);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+.result-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:700 !important;}
+@media (max-width: 560px){
+  .result-tabs{position:static !important;}
+  .result-tabs button{padding:9px 8px !important;font-size:12.5px !important;}
+  .stat-card-value{font-size:23px;}
+}
+/* Tables inside panels: quieter headers, row hover */
+.panel table th{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.05em;}
+.panel table tbody tr{transition:background .12s;}
+.panel table tbody tr:hover{background:#f8fafc;}
+.leak-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;padding:14px 16px;border:1px solid var(--line);border-left:3px solid #f59e0b;background:#fff;border-radius:12px;}
+.leak-num{width:28px;height:28px;border-radius:50%;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;}

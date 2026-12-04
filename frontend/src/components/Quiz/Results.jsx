@@ -237,12 +237,14 @@ export default function Results({
 
       {/* Score Hero Card */}
       <div className="score-hero">
-        <div className="score-ring" style={{ '--ring': sc }}>
+        <div className="score-ring">
           <svg viewBox="0 0 120 120" aria-hidden>
             <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="10" />
-            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--ring)" strokeWidth="10" strokeLinecap="round"
+            {/* SVG rotate attribute (not CSS transform): Safari places CSS-rotated SVG circles wrongly */}
+            <circle cx="60" cy="60" r="52" fill="none" stroke={sc} strokeWidth="10" strokeLinecap="round"
+              transform="rotate(-90 60 60)"
               strokeDasharray={2 * Math.PI * 52} strokeDashoffset={2 * Math.PI * 52 * (1 - Math.min(100, Math.max(0, shownPct)) / 100)}
-              style={{ transform: 'rotate(-90deg)', transformOrigin: '60px 60px', transition: 'stroke-dashoffset .2s linear' }} />
+              style={{ transition: 'stroke-dashoffset .2s linear' }} />
           </svg>
           <div className="score-ring-num"><span>{shownPct}%</span><small>score</small></div>
         </div>
@@ -273,11 +275,14 @@ export default function Results({
         display: 'flex',
         gap: 8,
         marginBottom: 24,
-        background: '#f1f5f9',
-        padding: 5,
+        background: '#eef0f5',
+        padding: 4,
         borderRadius: 14,
-        border: '1px solid #e2e8f0'
-      }}>
+        position: 'sticky',
+        top: 58,
+        zIndex: 20,
+        boxShadow: '0 0 0 6px var(--bg)'
+      }} className="result-tabs">
         {reportAttemptId && (
           <button
             onClick={() => setTab('report')}
@@ -286,13 +291,13 @@ export default function Results({
               padding: '11px 18px',
               borderRadius: 10,
               border: 'none',
-              background: tab === 'report' ? '#6366f1' : 'transparent',
-              color: tab === 'report' ? '#fff' : '#475569',
+              background: tab === 'report' ? '#fff' : 'transparent',
+              color: tab === 'report' ? '#0f172a' : '#64748b',
               fontWeight: 800,
               fontSize: 14,
               cursor: 'pointer',
               transition: 'all .18s',
-              boxShadow: tab === 'report' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
+              boxShadow: tab === 'report' ? '0 1px 3px rgba(15,23,42,.12), 0 0 0 1px rgba(15,23,42,.04)' : 'none'
             }}
           >
             <Target size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Rank & Mistakes
@@ -305,13 +310,13 @@ export default function Results({
             padding: '11px 18px',
             borderRadius: 10,
             border: 'none',
-            background: tab === 'analytics' ? '#6366f1' : 'transparent',
-            color: tab === 'analytics' ? '#fff' : '#475569',
+            background: tab === 'analytics' ? '#fff' : 'transparent',
+            color: tab === 'analytics' ? '#0f172a' : '#64748b',
             fontWeight: 800,
             fontSize: 14,
             cursor: 'pointer',
             transition: 'all .18s',
-            boxShadow: tab === 'analytics' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
+            boxShadow: tab === 'analytics' ? '0 1px 3px rgba(15,23,42,.12), 0 0 0 1px rgba(15,23,42,.04)' : 'none'
           }}
         >
           <BarChart3 size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Comprehensive Analysis
@@ -323,13 +328,13 @@ export default function Results({
             padding: '11px 18px',
             borderRadius: 10,
             border: 'none',
-            background: tab === 'review' ? '#6366f1' : 'transparent',
-            color: tab === 'review' ? '#fff' : '#475569',
+            background: tab === 'review' ? '#fff' : 'transparent',
+            color: tab === 'review' ? '#0f172a' : '#64748b',
             fontWeight: 800,
             fontSize: 14,
             cursor: 'pointer',
             transition: 'all .18s',
-            boxShadow: tab === 'review' ? '0 2px 8px rgba(99,102,241,0.3)' : 'none'
+            boxShadow: tab === 'review' ? '0 1px 3px rgba(15,23,42,.12), 0 0 0 1px rgba(15,23,42,.04)' : 'none'
           }}
         >
           <ListOrdered size={15} aria-hidden style={{ verticalAlign: '-2px' }} /> Question-by-Question Review

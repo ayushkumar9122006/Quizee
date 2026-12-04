@@ -245,8 +245,8 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             <StatCard label="Average score" value={`${s.average_score_pct}%`} sub={s.best ? `Best ${s.best.score_pct}% · ${shortTitle(s.best.quiz_title)}` : null} accent="#0ea5e9" />
             <StatCard label="Average percentile" value={s.average_percentile ?? '—'} sub="share of batch at or below the score" accent="#8b5cf6" />
             <StatCard label="Last test" value={s.last ? `${s.last.score}/${s.last.total_marks}` : '—'} sub={s.last ? `Rank ${s.last.rank} of ${s.last.participants} · ${s.last.percentile} %ile` : null} accent="#f59e0b" />
-            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '14px 16px', borderTop: '3px solid #10b981' }}>
-              <div style={{ fontSize: 11, color: '#64748b', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.04em' }}>Trend</div>
+            <div className="stat-card">
+              <div className="stat-card-label"><span aria-hidden className="stat-card-dot" style={{ background: '#10b981', boxShadow: '0 0 0 3px #10b98122' }} />Trend</div>
               <div style={{ marginTop: 8 }}><TrendBadge label={trend.label} size={14} /></div>
               <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 6, lineHeight: 1.4 }}>{metricText(trend, adminView)}</div>
             </div>
