@@ -16,7 +16,7 @@ export const TREND_META = {
 export function TrendBadge({ label, size = 12, title }) {
   const m = TREND_META[label] || TREND_META.not_enough_data
   return (
-    <span title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 20, background: m.bg, color: m.color, fontWeight: 800, fontSize: size, whiteSpace: 'nowrap' }}>
+    <span title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 20, background: m.bg, color: m.color, fontWeight: 700, fontSize: size, whiteSpace: 'nowrap' }}>
       <span aria-hidden>{m.icon}</span>{m.label}
     </span>
   )
@@ -26,12 +26,15 @@ export function SubjectDot({ subject, size = 8 }) {
   return <span aria-hidden style={{ width: size, height: size, borderRadius: '50%', background: SUBJECT_COLORS[subject] || SUBJECT_COLORS.Other, display: 'inline-block', flexShrink: 0 }} />
 }
 
-export function StatCard({ label, value, sub, color = '#111827', accent }) {
+export function StatCard({ label, value, sub, color = '#0f172a', accent }) {
   return (
-    <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, padding: '14px 16px', borderTop: accent ? `3px solid ${accent}` : undefined }}>
-      <div style={{ fontSize: 11, color: '#64748b', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '.04em' }}>{label}</div>
-      <div style={{ fontSize: 26, fontWeight: 900, color, marginTop: 4, fontVariantNumeric: 'tabular-nums', lineHeight: 1.15 }}>{value}</div>
-      {sub && <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>{sub}</div>}
+    <div className="stat-card">
+      <div className="stat-card-label">
+        {accent && <span aria-hidden className="stat-card-dot" style={{ background: accent, boxShadow: `0 0 0 3px ${accent}22` }} />}
+        {label}
+      </div>
+      <div className="stat-card-value" style={{ color }}>{value}</div>
+      {sub && <div className="stat-card-sub">{sub}</div>}
     </div>
   )
 }
@@ -46,11 +49,12 @@ const PANEL_ICONS = {
 export function Panel({ title, icon, right, children, style }) {
   const Icon = typeof icon === 'string' ? PANEL_ICONS[icon] : null
   return (
-    <section className="card" style={{ padding: '1.25rem 1.35rem', borderRadius: 18, marginBottom: 18, ...style }}>
+    <section className="card panel" style={{ padding: '1.3rem 1.4rem', borderRadius: 18, marginBottom: 18, ...style }}>
       {(title || right) && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-          <h3 style={{ fontSize: 16, fontWeight: 800, color: '#111827', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            {icon && (Icon ? <Icon size={18} color="#6366f1" aria-hidden /> : <span aria-hidden>{icon}</span>)}{title}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
+          <h3 className="panel-title">
+            {icon && (Icon ? <span className="panel-ic"><Icon size={16} aria-hidden /></span>
+              : typeof icon === 'string' ? <span aria-hidden>{icon}</span> : <span className="panel-ic">{icon}</span>)}{title}
           </h3>
           {right}
         </div>

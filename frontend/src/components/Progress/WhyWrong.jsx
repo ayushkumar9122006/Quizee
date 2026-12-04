@@ -135,13 +135,13 @@ export function LeaksCard({ leaks, adminView = false, tests }) {
     >
       <div style={{ display: 'grid', gap: 10 }}>
         {leaks.map((l, idx) => (
-          <div key={l.kind + (l.reason || '') + idx} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: 12, padding: '12px 14px', border: '1px solid #fde68a', background: '#fffbeb', borderRadius: 14 }}>
-            <div style={{ width: 30, height: 30, borderRadius: '50%', background: '#f59e0b', color: '#fff', fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{idx + 1}</div>
+          <div key={l.kind + (l.reason || '') + idx} className="leak-row">
+            <div className="leak-num">{idx + 1}</div>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-                <span style={{ fontWeight: 900, color: '#111827', fontSize: 15 }}>{l.title}</span>
-                <span style={{ fontWeight: 900, color: '#b45309', fontSize: 15, fontVariantNumeric: 'tabular-nums' }}>−{l.marks_lost} marks</span>
-                <span style={{ fontSize: 12, color: '#92400e' }}>(about {l.per_test} per test)</span>
+                <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 15, letterSpacing: '-.01em' }}>{l.title}</span>
+                <span style={{ fontWeight: 700, color: '#dc2626', fontSize: 13, fontVariantNumeric: 'tabular-nums', background: '#fef2f2', padding: '1px 8px', borderRadius: 999 }}>−{l.marks_lost} marks</span>
+                <span style={{ fontSize: 12, color: '#64748b' }}>about {l.per_test} per test</span>
               </div>
               <div style={{ fontSize: 13, color: '#374151', marginTop: 3, lineHeight: 1.45 }}>{l.detail}</div>
               <div style={{ fontSize: 13, color: '#1f2937', marginTop: 6, lineHeight: 1.45 }}><strong>Next test:</strong> {l.action}</div>
