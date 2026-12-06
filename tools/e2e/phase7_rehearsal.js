@@ -116,20 +116,22 @@ if (require.main === module) (async () => {
     const card = page.locator('div', { has: page.locator(`text=${TITLE}`) }).filter({ has: page.getByRole('button', { name: /Start Test/ }) }).last();
     await card.getByRole('button', { name: /Start Test/ }).click();
     await page.getByRole('button', { name: /Start Test Now/ }).click();
-    await page.waitForSelector('text=/answered/', { timeout: 15000 });
-    await page.getByRole('button', { name: /second option/ }).click();             // Q1 key B
-    await page.getByRole('button', { name: /Next/ }).click();
-    await page.getByRole('button', { name: /Both statements are true/ }).click(); // Q2 key A
-    await page.getByRole('button', { name: /Next/ }).click();
-    await page.getByRole('button', { name: /^C A is true but R is false/ }).click().catch(() => page.getByRole('button', { name: /A is true but R is false/ }).click());
+    await page.waitForSelector('.cbt-root', { timeout: 15000 });
+    // JEE Main CBT rules: a choice counts once it is saved with SAVE & NEXT
+    const saveNext = () => page.getByRole('button', { name: 'SAVE & NEXT', exact: true }).click();
+    await page.locator('.cbt-opt', { hasText: /second option/ }).click(); await saveNext();            // Q1 key B
+    await page.locator('.cbt-opt', { hasText: /Both statements are true/ }).click(); await saveNext(); // Q2 key A
+    await page.locator('.cbt-opt', { hasText: /A is true but R is false/ }).first().click(); await saveNext();
     await page.waitForTimeout(1200);
     await page.reload(); await page.waitForTimeout(2500);
     await page.getByRole('button', { name: /Resume Test/ }).first().click();
-    await page.waitForSelector('text=/3\/15 answered/', { timeout: 15000 });
+    await page.waitForSelector('.cbt-root', { timeout: 15000 });
+    await page.getByRole('button', { name: 'SUBMIT', exact: true }).click();
+    const answered = await page.$$eval('.cbt-sum tbody tr', rows => rows.reduce((t, r) => t + Number(r.children[2].textContent), 0));
+    if (answered !== 3) throw new Error(`exam summary shows ${answered} answered, expected 3 after resume`);
   });
   await step('Student submits: result page with score and rank', async () => {
-    await page.getByRole('button', { name: /^Submit$/ }).click();
-    await page.getByRole('button', { name: /Submit now/ }).click();
+    await page.getByRole('button', { name: /Yes, submit/ }).click();
     for (let i = 0; i < 20 && !(await page.locator('text=Quiz Results & Analytics').count()); i++) {
       const cont = page.getByRole('button', { name: /View|Continue|Results|See/i });
       if (await cont.count()) await cont.first().click().catch(() => {});
