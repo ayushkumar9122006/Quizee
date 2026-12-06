@@ -173,7 +173,7 @@ Test screen = JEE Main CBT look (Dec 2026, components/Quiz/QuizAttempt.jsx + Pal
 phones), buttons SAVE & NEXT / CLEAR / SAVE & MARK FOR REVIEW / MARK FOR REVIEW & NEXT / BACK / NEXT / SUBMIT, exam summary
 table on submit. CBT rule: a choice counts only after a save button (Back / Next / palette keep the saved answer);
 Answered & Marked counts; statuses Not Visited (saved per attempt as 'visited') / Not Answered / Answered / Marked /
-Answered & Marked. Per-question auto-advance timer removed. tools/e2e/phase7_rehearsal.js updated: 15/15 desktop + phone.
+Answered & Marked. Per-question auto-move (back, Dec 2026): each question gets test duration ÷ number of questions (min 10 s), "This Question" clock in the header ("Q" on phones); at 0 the choice on screen is saved (if valid) and the next question opens; not on the last question, paused while the submit summary is open; resets when a question is opened again. tools/e2e/phase7_rehearsal.js updated: 15/15 desktop + phone.
 Import fix (Dec 2026): PDF text can hold control characters (NUL from maths fonts, e.g. a binomial coefficient) which Postgres rejects → 500 on "Import N questions"; now stripped in pdf_layout_parser._text_of and by schemas/quiz._CleanModel on every quiz / question / option save; test_control_chars.py.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
