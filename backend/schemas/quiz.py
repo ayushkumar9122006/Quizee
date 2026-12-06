@@ -3,9 +3,32 @@ from datetime import datetime
 from typing import Optional, List, Any
 from decimal import Decimal
 from models.all_models import QuizStatus, ContentType
+import re as _re
+
+# PDF text layers can hold control characters (e.g. NUL from maths fonts); Postgres rejects NUL in text.
+_CTRL_RE = _re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
-class OptionCreate(BaseModel):
+def clean_text(v):
+    if isinstance(v, str):
+        return _CTRL_RE.sub("", v)
+    if isinstance(v, list):
+        return [clean_text(x) for x in v]
+    return v
+
+
+class _CleanModel(BaseModel):
+    """Strips control characters from every string field before validation."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _strip_control_chars(cls, data):
+        if isinstance(data, dict):
+            return {k: clean_text(v) for k, v in data.items()}
+        return data
+
+
+class OptionCreate(_CleanModel):
     order_index: int
     text: str = ""
     image: Optional[str] = None
@@ -22,7 +45,7 @@ class OptionOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class QuestionCreate(BaseModel):
+class QuestionCreate(_CleanModel):
     order_index: int = 0
     section: str = "General"
     subject: Optional[str] = None
@@ -79,7 +102,7 @@ QUIZ_CATEGORIES = ("jee_main", "jee_advanced", "part_syllabus", "formula")
 AUDIENCES = ("all", "main", "advanced")
 
 
-class QuizCreate(BaseModel):
+class QuizCreate(_CleanModel):
     title: str = Field(min_length=2, max_length=500)
     description: Optional[str] = None
     instructions: Optional[str] = None
@@ -124,7 +147,7 @@ class QuizCreate(BaseModel):
         return float(round(dec, 2))
 
 
-class QuizUpdate(BaseModel):
+class QuizUpdate(_CleanModel):
     title: Optional[str] = None
     description: Optional[str] = None
     instructions: Optional[str] = None
@@ -370,14 +393,14 @@ class QuizSummaryOut(BaseModel):
 
 # ── Bulk Import Schemas ────────────────────────────────────────────────────────
 
-class BulkImportOptionItem(BaseModel):
+class BulkImportOptionItem(_CleanModel):
     order_index: int
     label: str = "" # "A", "B", "C", "D"
     text: str = ""
     image: Optional[str] = None # base64 data URL if cropped
 
 
-class BulkImportQuestionItem(BaseModel):
+class BulkImportQuestionItem(_CleanModel):
     question_number: int
     question_type: str = "single_correct" # "single_correct" | "multi_correct" | "numerical" | "assertion_reason" | "match_column"
     section: str = "General"

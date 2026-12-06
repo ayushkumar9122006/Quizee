@@ -213,7 +213,8 @@ def _text_of(spans: List[_Item]) -> str:
             out[-1] = out[-1] + " " + line
         else:
             out.append(line)
-    return re.sub(r"[ \t]+", " ", "\n".join(out)).strip()
+    txt = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", "\n".join(out))
+    return re.sub(r"[ \t]+", " ", txt).strip()
 
 
 def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0,
