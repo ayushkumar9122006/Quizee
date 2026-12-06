@@ -142,6 +142,37 @@ def best_match(solutions: list, questions: list) -> tuple:
     return (best[1], best[2]) if best else ("", [])
 
 
+async def _other_tests(db: AsyncSession, sols: list, exclude_id: str, limit: int = 3) -> list:
+    """Tests whose answer key fits the PDF's "Answer:" lines best (when the PDF does not fit the chosen test)."""
+    from sqlalchemy.orm import load_only
+    if sum(1 for s in sols if s.get("answer")) < 8:
+        return []
+    quizzes = (await db.execute(select(Quiz.id, Quiz.title).where(Quiz.id != exclude_id)
+                                .order_by(Quiz.created_at.desc()).limit(80))).all()
+    if not quizzes:
+        return []
+    titles = {qid: t for qid, t in quizzes}
+    rows = (await db.execute(
+        select(Question).options(load_only(
+            Question.id, Question.quiz_id, Question.order_index, Question.section, Question.subject, Question.question_type,
+            Question.correct_answer, Question.raw_answer, Question.positive_marks, Question.negative_marks, Question.marks))
+        .where(Question.quiz_id.in_(list(titles))).order_by(Question.quiz_id, Question.order_index)
+    )).scalars().all()
+    by_quiz: dict = {}
+    for q in rows:
+        by_quiz.setdefault(q.quiz_id, []).append(q)
+    out = []
+    for qid, qs in by_quiz.items():
+        _, pairs = best_match(sols, qs)
+        checks = [answer_agrees(qs[i], s.get("answer")) for i, s in pairs]
+        agree, compared = sum(1 for c in checks if c), sum(1 for c in checks if c is not None)
+        if compared >= 8 and agree >= 0.8 * compared:
+            out.append({"quiz_id": qid, "title": titles[qid], "agree": agree, "compared": compared,
+                        "question_count": len(qs)})
+    out.sort(key=lambda x: (-x["agree"] / x["compared"], -x["agree"]))
+    return out[:limit]
+
+
 def _test_answer(q) -> str:
     if q.raw_answer:
         return str(q.raw_answer)
@@ -200,11 +231,14 @@ async def read_solutions(
             "image": s["image"] if s else None,
             "pdf_number": s["number"] if s else None,
             "pdf_page": s["page"] if s else None,
+            "pdf_question": s.get("question") if s else None,
             "pdf_answer": s.get("answer") if s else None,
             "test_answer": _test_answer(q),
             "answer_check": "match" if check is True else "differs" if check is False else None,
         })
+    wrong_test = (agree + differ) >= 8 and agree < 0.6 * (agree + differ)
     return {
+        "suggestions": await _other_tests(db, sols, quiz_id) if wrong_test else [],
         "total_questions": len(questions),
         "found": len(sols),
         "matched": len(pairs),
@@ -213,7 +247,7 @@ async def read_solutions(
         "answers_agree": agree,
         "answers_differ": differ,
         # most answers disagree with the key: this PDF is almost surely for another test
-        "wrong_test": (agree + differ) >= 8 and agree < 0.6 * (agree + differ),
+        "wrong_test": wrong_test,
         "missing": [it["number"] for it in items if not it["image"]],
         "extra": [s["number"] for s in sols if id(s) not in used],
         "items": items,

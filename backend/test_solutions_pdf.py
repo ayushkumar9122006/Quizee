@@ -131,6 +131,31 @@ async def main():
         assert res["removed"] == 1 and res["with_solution"] == 4
         assert (await delete_solutions(quiz_id, BackgroundTasks(), db, admin))["removed"] == 4
 
+        # opened on the wrong test: flagged, and the right test is suggested; the PDF question is shown
+        right = Quiz(title="Right test", creator_id=admin.id, status="published")
+        wrong = Quiz(title="Wrong test", creator_id=admin.id, status="published")
+        db.add_all([right, wrong]); await db.commit()
+        right_id, wrong_id = right.id, wrong.id
+        keys = [i % 4 for i in range(12)]
+        db.add_all([Question(quiz_id=right_id, order_index=i, section="Physics", text=f"r{i}", correct_answer=k) for i, k in enumerate(keys)])
+        db.add_all([Question(quiz_id=wrong_id, order_index=i, section="Physics", text=f"w{i}", correct_answer=(k + 1) % 4) for i, k in enumerate(keys)])
+        await db.commit()
+        doc = pymupdf.open(); page, y = doc.new_page(), 50
+        for i, k in enumerate(keys):
+            if y > 700:
+                page, y = doc.new_page(), 50
+            page.insert_text((50, y), f"Q{i+1}.", fontsize=11); page.insert_text((90, y), f"Question {i+1} text", fontsize=11); y += 18
+            page.insert_text((90, y), f"Answer: {'ABCD'[k]}", fontsize=11); y += 18
+            page.insert_text((90, y), "Solution", fontsize=11); y += 18
+            page.insert_text((95, y), f"working {i+1}", fontsize=11); y += 30
+        pdf2 = doc.tobytes()
+        d2 = await read_solutions(wrong_id, UploadFile(file=io.BytesIO(pdf2), filename="s.pdf"), db, admin)
+        assert d2["wrong_test"] and d2["answers_agree"] == 0, (d2["answers_agree"], d2["answers_differ"])
+        assert [x["title"] for x in d2["suggestions"]] == ["Right test"] and d2["suggestions"][0]["agree"] == 12, d2["suggestions"]
+        assert d2["items"][0]["pdf_question"] and d2["items"][0]["pdf_question"].startswith("data:image/")
+        d3 = await read_solutions(right_id, UploadFile(file=io.BytesIO(pdf2), filename="s.pdf"), db, admin)
+        assert not d3["wrong_test"] and d3["answers_agree"] == 12 and d3["suggestions"] == []
+
         # a PDF without "Q1." headers → clear message
         empty = pymupdf.open(); empty.new_page().insert_text((50, 80), "Just some notes"); eb = empty.tobytes()
         try:
