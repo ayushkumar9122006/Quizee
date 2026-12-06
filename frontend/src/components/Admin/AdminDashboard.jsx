@@ -370,7 +370,7 @@ export default function AdminDashboard({ onLogout }) {
   )
 
   if (screen === 'solutions' && solutionsQuiz) return (
-    <SolutionsFromPdf quiz={solutionsQuiz} onBack={() => { setScreen('dash'); setSolutionsQuiz(null); reload() }} />
+    <SolutionsFromPdf quiz={solutionsQuiz} allQuizzes={quizzes} onBack={() => { setScreen('dash'); setSolutionsQuiz(null); reload() }} />
   )
 
   if (screen === 'chapters' && taggingQuizId) return (

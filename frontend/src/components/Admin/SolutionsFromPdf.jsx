@@ -6,7 +6,8 @@ import { readSolutionsPdf, saveSolutions, deleteSolutions, uploadSolutionPdf } f
  * Admin: add a worked solution under every question of an existing test, cut from a solution PDF
  * ("Q1." headers; the part under a "Solution" heading). Preview, untick wrong ones, save.
  */
-export default function SolutionsFromPdf({ quiz, onBack }) {
+export default function SolutionsFromPdf({ quiz: startQuiz, allQuizzes = [], onBack }) {
+  const [quiz, setQuiz] = useState(startQuiz)
   const fileRef = useRef(null)
   const [file, setFile] = useState(null)
   const [data, setData] = useState(null)
@@ -23,9 +24,22 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
     if (!f) return
     if (!f.name.toLowerCase().endsWith('.pdf')) { setErr('Please choose a PDF file.'); return }
     if (f.size > 40 * 1024 * 1024) { setErr('PDF must be under 40 MB. Please split it into parts.'); return }
-    setFile(f); setErr(null); setDone(null); setData(null); setBusy('read')
+    setFile(f)
+    await read(quiz, f)
+  }
+
+  // the PDF fits another test better: open that test and read the same PDF again
+  const switchTo = async s => {
+    const q = allQuizzes.find(x => x.id === s.quiz_id) || { id: s.quiz_id, title: s.title, question_count: s.question_count }
+    setQuiz(q); setExisting(q.solution_count || 0); setKeepPdf(!(q.has_solution_pdf || q.solution_pdf_name))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    await read(q, file)
+  }
+
+  const read = async (q, f) => {
+    setErr(null); setDone(null); setData(null); setBusy('read')
     try {
-      const d = await readSolutionsPdf(quiz.id, f)
+      const d = await readSolutionsPdf(q.id, f)
       setData(d)
       setUse(Object.fromEntries(d.items.map(it => [it.question_id, !d.wrong_test && Boolean(it.image) && it.answer_check !== 'differs'])))
     } catch (e2) {
@@ -104,7 +118,22 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
             <div role="alert" style={{ padding: '14px 16px', borderRadius: 12, background: '#fef2f2', border: '1.5px solid #fca5a5', color: '#991b1b', fontSize: 14, marginBottom: 14, lineHeight: 1.6 }}>
               <b><AlertTriangle size={16} style={{ verticalAlign: -3, marginRight: 6 }} aria-hidden />This PDF does not seem to be the solution of "{quiz.title}".</b><br />
               Only {data.answers_agree} of {data.answers_agree + data.answers_differ} answers in the PDF match this test's answer key (about 1 in 4 match by chance).
-              Go back and open the test this PDF belongs to, or choose the right PDF. Nothing is ticked; you can still tick rows by hand if you are sure.
+              {data.suggestions?.length > 0
+                ? <> It fits {data.suggestions.length === 1 ? 'this test' : 'these tests'} instead:</>
+                : <> No other test of yours matches it either: check that you chose the right PDF. Nothing is ticked.</>}
+              {data.suggestions?.length > 0 && (
+                <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+                  {data.suggestions.map(sg => (
+                    <div key={sg.quiz_id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', background: '#fff', border: '1px solid #fecaca', borderRadius: 10, padding: '8px 12px' }}>
+                      <span style={{ color: '#111827', fontWeight: 800 }}>{sg.title}</span>
+                      <span style={{ color: '#047857', fontWeight: 700, fontSize: 13 }}>{sg.agree} of {sg.compared} answers match</span>
+                      <button className="btn-pri" disabled={!!busy} onClick={() => switchTo(sg)} style={{ marginLeft: 'auto', fontSize: 13, padding: '7px 14px' }}>
+                        Use this PDF on “{sg.title}”
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <div style={{ padding: '12px 14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13.5, color: '#334155', marginBottom: 14, lineHeight: 1.7 }}>
@@ -140,6 +169,14 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
                     : it.question_image
                       ? <img src={it.question_image} alt={`Question ${it.number}`} loading="lazy" style={{ maxWidth: '100%', maxHeight: 140, objectFit: 'contain', objectPosition: 'left top' }} />
                       : <div style={{ fontSize: 12.5, color: '#94a3b8' }}>(picture question)</div>}
+                  {it.pdf_question && (
+                    <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed #e2e8f0' }}>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: it.answer_check === 'differs' ? '#b91c1c' : '#64748b', marginBottom: 4 }}>
+                        Same question in the PDF? (PDF Q{it.pdf_number})
+                      </div>
+                      <img src={it.pdf_question} alt={`PDF question ${it.pdf_number}`} loading="lazy" style={{ maxWidth: '100%', maxHeight: 160, objectFit: 'contain', objectPosition: 'left top', border: '1px solid #eef2f7', borderRadius: 6 }} />
+                    </div>
+                  )}
                 </div>
                 <div style={{ minWidth: 0 }}>
                   {it.image ? (

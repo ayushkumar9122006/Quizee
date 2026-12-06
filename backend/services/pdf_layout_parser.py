@@ -216,12 +216,14 @@ def _text_of(spans: List[_Item]) -> str:
     return re.sub(r"[ \t]+", " ", "\n".join(out)).strip()
 
 
-def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0) -> Optional[str]:
+def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0,
+          zoom: float = ZOOM) -> Optional[str]:
     """Render the content inside [g0, g1] (global y) as one PNG, stitched across pages."""
-    return _stitch(_crop_parts(doc, items, g0, g1, x0, pad))
+    return _stitch(_crop_parts(doc, items, g0, g1, x0, pad, zoom))
 
 
-def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0) -> list:
+def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0,
+                zoom: float = ZOOM) -> list:
     """Pixmaps (one per page) of the content inside [g0, g1]."""
     inside = [it for it in items if g0 <= it.gcy < g1]
     if not inside:
@@ -237,7 +239,7 @@ def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[floa
         )
         if rect.is_empty or rect.width < 2 or rect.height < 2:
             continue
-        parts.append(page.get_pixmap(matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=rect, alpha=False))
+        parts.append(page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False))
         # drop decoded pictures from MuPDF's cache (up to 256 MB) as we go
         pymupdf.TOOLS.store_shrink(100)
     return parts
@@ -313,7 +315,7 @@ def parse_solutions(doc) -> Dict[str, Any]:
     for gy0, gy1, num in heads:
         end = next((b for b in bounds if b > gy0 + 1), float("inf"))
         brows = [r for r in rows if gy0 - 2 <= min(x.gy0 for x in r) < end - 0.5]
-        _, start = _solution_start(brows)
+        sol_top, start = _solution_start(brows)
         subj = kind = None
         for bgy, bsubj, bkind in banners:
             if bgy >= gy0:
@@ -322,23 +324,27 @@ def parse_solutions(doc) -> Dict[str, Any]:
                 subj, kind = bsubj, None
             if bkind:
                 kind = None if bkind == "?" else bkind
-        answer = None
+        answer, q_end = None, sol_top
         for r in brows:
             if start is not None and min(x.gy0 for x in r) >= start:
                 break
-            am = ANSWER_RE.match(_row_text(r))
-            if am:
+            t = _row_text(r)
+            am = ANSWER_RE.match(t)
+            if am or CHAPTER_RE.match(t):
+                q_end = min(x.gy0 for x in r) if q_end is None else min(q_end, min(x.gy0 for x in r))
+            if am and answer is None:
                 answer = am.group(1).strip()
-                break
-        blocks.append((gy0, end, num, start, subj, kind, answer))
+        blocks.append((gy0, end, num, start, subj, kind, answer, q_end))
     with_heading = any(b[3] is not None for b in blocks)
     out = []
-    for gy0, end, num, start, subj, kind, answer in blocks:
+    for gy0, end, num, start, subj, kind, answer, q_end in blocks:
         if with_heading and start is None:
             image = None
         else:
             image = _crop(doc, items, start if start is not None else gy0 - 0.5, end - 0.5)
-        out.append({"number": num, "image": image, "page": int(gy0 // PAGE_STRIDE) + 1,
+        # the question as printed in the PDF (small preview, so the admin can compare it with the test)
+        question = _crop(doc, items, gy0 - 0.5, q_end - 0.5, zoom=1.3) if (q_end is not None and q_end > gy0 + 4) else None
+        out.append({"number": num, "image": image, "question": question, "page": int(gy0 // PAGE_STRIDE) + 1,
                     "subject": subj, "kind": kind, "answer": answer})
     return {"solutions": out, "with_heading": with_heading}
 
