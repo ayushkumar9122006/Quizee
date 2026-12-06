@@ -5,6 +5,7 @@ import AttemptHistory from '../components/Student/AttemptHistory.jsx'
 import QuizAttempt from '../components/Quiz/QuizAttempt.jsx'
 import DemoResult from '../components/Student/DemoResult.jsx'
 import { makeDemoQuiz, clearOldDemoRuns, gradeDemo } from '../services/demoTest.js'
+import { examOrder } from '../services/examOrder.js'
 import Results from '../components/Quiz/Results.jsx'
 import AnalyticsDashboard from '../components/Admin/Analytics/AnalyticsDashboard.jsx'
 import CelebrationOverlay from '../components/Quiz/CelebrationOverlay.jsx'
@@ -223,9 +224,14 @@ export default function StudentPage({
       const full = fromApiFormat(await getQuiz(target.id))
 
       // Update quiz effective duration if clamped by closing deadline
+      const category = full.category || target.category || 'jee_main'
       const configuredQuiz = {
         ...target,
         ...full,
+        category,
+        // JEE Main order on screen: Mathematics → Physics → Chemistry (JEE Advanced keeps its paper's order)
+        questions: examOrder(full.questions || [], category),
+        legacyOrderIds: (full.questions || []).map(q => q.id),   // order before this change, for tests already in progress
         savedAnswers: resp.saved_answers || [],
         savedTabSwitches: resp.tab_switches || 0,
         effectiveDurationSec: resp.duration_sec,

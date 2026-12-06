@@ -278,6 +278,7 @@ class QuizStudentOut(BaseModel):
     instructions: Optional[str] = None
     has_solution_pdf: bool = False   # the PDF itself is only served by GET /quizzes/{id}/solution-pdf
     solution_pdf_name: Optional[str] = None
+    category: str = "jee_main"   # sets the subject order on the test screen
     availability_start: Optional[datetime] = None
     availability_end: Optional[datetime] = None
     status: QuizStatus
