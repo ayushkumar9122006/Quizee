@@ -25,7 +25,7 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
     data.role = UserRole.student
     existing = await get_user_by_email(db, data.email.lower().strip())
     if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
+        raise HTTPException(status_code=400, detail="This email is already registered. Sign in to that account, or use a different email to create a new one.")
     user = await create_user(db, data)
     return user
 
