@@ -167,6 +167,12 @@ Parser: "Subject · Section B (Numerical)" banners; running page headers / foote
 (pdf_layout_parser._running_items, never lines like Solution / Q1. / Answer); importer reads only the leading option
 label ("(C) 2.22" = C). Response sheet PDF prints the solution picture under each question; fonts subset (27 MB → ~3 MB).
 "View Detailed Solutions" opens its tab on the tap (Safari pop-up blocker), else downloads.
+Test screen = JEE Main CBT look (Dec 2026, components/Quiz/QuizAttempt.jsx + Palette.jsx, .cbt-* in app.css): header
+(test name, Time Left), section tabs, question with radio / checkbox options, palette with legend on the right (drawer on
+phones), buttons SAVE & NEXT / CLEAR / SAVE & MARK FOR REVIEW / MARK FOR REVIEW & NEXT / BACK / NEXT / SUBMIT, exam summary
+table on submit. CBT rule: a choice counts only after a save button (Back / Next / palette keep the saved answer);
+Answered & Marked counts; statuses Not Visited (saved per attempt as 'visited') / Not Answered / Answered / Marked /
+Answered & Marked. Per-question auto-advance timer removed. tools/e2e/phase7_rehearsal.js updated: 15/15 desktop + phone.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and

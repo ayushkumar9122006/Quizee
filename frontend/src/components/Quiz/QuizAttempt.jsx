@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Hash, ListChecks, ArrowLeftRight, CircleDot, FileText, Bookmark, BookmarkCheck, AlertTriangle, Table2, Eraser, ClipboardCheck, Maximize, Siren } from 'lucide-react'
-import CircularTimer from '../Common/CircularTimer.jsx'
-import Palette       from './Palette.jsx'
+import { AlertTriangle, Table2, ClipboardCheck, Maximize, Siren, LayoutGrid, X } from 'lucide-react'
+import Palette from './Palette.jsx'
 import Lightbox      from '../Common/Lightbox.jsx'
 import { formatTime } from '../../services/utils.js'
 import { attemptKey, readAttempt, writeAttempt, clearAttempt } from '../../services/attemptStorage.js'
@@ -64,14 +63,24 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     const c = Number(readAttempt(userId, quiz.id, 'cur', 0))
     return Number.isInteger(c) && c >= 0 && c < questions.length ? c : 0
   })
-  const [qTime,    setQTime]    = useState(perQ)
   const [totLeft,  setTotLeft]  = useState(getInitialTotLeft)
   const [confirm,  setConfirm]  = useState(false)
   const [marked,   setMarked]   = useState(() => {
     const local = readAttempt(userId, quiz.id, 'marked', null)
     return local ? new Set(local) : new Set(serverCopy.current.marked)
   })
-  const [palette,  setPalette]  = useState(false)
+  const [palette,  setPalette]  = useState(false)   // palette drawer on small screens
+  // JEE Main CBT rules: a choice counts only once it is saved (Save & Next / Save & Mark for Review /
+  // Mark for Review & Next); moving away with Back, Next or the palette leaves the saved answer as it was.
+  const [draft,    setDraft]    = useState(() => answers[cur])
+  const [visited,  setVisited]  = useState(() => {
+    const v = readAttempt(userId, quiz.id, 'visited', null)
+    const s = new Set(Array.isArray(v) ? v : [])
+    Object.keys(answers || {}).forEach(k => s.add(Number(k)))
+    s.add(cur)
+    return s
+  })
+  const [hint, setHint] = useState('')
   const [lightbox, setLightbox] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError,  setSubmitError]  = useState(null)
@@ -156,6 +165,14 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   useEffect(() => { qTimesRef.current  = qTimes; if (!submittedRef.current) writeAttempt(userId, quiz.id, 'qtimes', qTimes) }, [qTimes]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { totalSpentRef.current = totalSpent; if (!submittedRef.current && totalSpent % 5 === 0) writeAttempt(userId, quiz.id, 'spent', totalSpent) }, [totalSpent]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { curRef.current = cur; if (!submittedRef.current) writeAttempt(userId, quiz.id, 'cur', cur) }, [cur]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!submittedRef.current) writeAttempt(userId, quiz.id, 'visited', [...visited]) }, [visited]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Opening a question: it is "visited", and the choice on screen starts from the saved answer
+  useEffect(() => {
+    setVisited(v => (v.has(cur) ? v : new Set(v).add(cur)))
+    setDraft(answersRef.current[cur])
+    setHint('')
+    setNumErrors(prev => { if (!(cur in prev)) return prev; const n = { ...prev }; delete n[cur]; return n })
+  }, [cur])
 
   // Warn before closing / refreshing the tab mid-test (answers are kept either way)
   useEffect(() => {
@@ -465,22 +482,6 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       })
       setTotalSpent(s => s + 1)
 
-      setQTime(v => {
-        const curSec = Math.max(0, Math.round(v))
-        if (curRef.current >= questions.length - 1) {
-          // On last question: timer counts down without looping and NEVER submits the quiz
-          return Math.max(0, curSec - 1)
-        }
-        if (curSec <= 1) {
-          setCur(c => {
-            if (c + 1 >= questions.length) { return c }
-            return c + 1
-          })
-          return perQ
-        }
-        return Math.max(0, curSec - 1)
-      })
-
       // Authoritative overall remaining time against absolute deadline
       const curRemaining = Math.max(0, Math.ceil((deadlineMsRef.current - Date.now()) / 1000))
       setTotLeft(curRemaining)
@@ -489,9 +490,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       }
     }, 1000)
     return () => clearInterval(t)
-  }, [questions.length, perQ, doSubmit])
-
-  useEffect(() => setQTime(perQ), [cur, perQ])
+  }, [questions.length, doSubmit])
 
   const isQuestionAnswered = (targetQ, ans) => {
     if (ans === undefined || ans === null) return false
@@ -501,10 +500,14 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   }
 
   const q        = questions[cur] || {}
-  const done     = questions.filter((item, idx) => isQuestionAnswered(item, answers[idx])).length
-  const totPct   = (totLeft / totalTime) * 100
-  const qPct     = (qTime   / perQ)      * 100
-  const isMrk    = marked.has(cur)
+  const statusOf = (i) => {
+    const a = isQuestionAnswered(questions[i], answers[i])
+    const m = marked.has(i)
+    if (a && m) return 'ansmark'
+    if (m) return 'mark'
+    if (a) return 'ans'
+    return visited.has(i) ? 'notans' : 'notvisited'
+  }
 
   // ── Sections metadata for top navigation bar ─────────────────────────────
   const sectionsMap = {}
@@ -544,15 +547,50 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     q.text?.toLowerCase().includes('match each')
   )
 
-  const toggleMark = () =>
-    setMarked(m => { const n = new Set(m); n.has(cur) ? n.delete(cur) : n.add(cur); return n })
+  const goTo = (i) => { setPalette(false); setCur(Math.max(0, Math.min(questions.length - 1, i))) }
+  const goNext = () => goTo(cur + 1 >= questions.length ? 0 : cur + 1)   // after the last question: back to the first
 
+  // Save the choice on screen as this question's answer. false = not saved (invalid numerical value)
+  const saveDraft = () => {
+    if (isNumerical && numErrors[cur]) { setHint(numErrors[cur]); return false }
+    const has = isQuestionAnswered(q, draft)
+    setAnswers(prev => {
+      const next = { ...prev }
+      if (has) next[cur] = draft
+      else delete next[cur]
+      return next
+    })
+    return true
+  }
+  const setMark = (on) => setMarked(m => {
+    if (m.has(cur) === on) return m
+    const n = new Set(m); on ? n.add(cur) : n.delete(cur); return n
+  })
+
+  const saveAndNext = () => {
+    if (!saveDraft()) return
+    setMark(false)
+    goNext()
+  }
+  const saveAndMark = () => {
+    if (!isQuestionAnswered(q, draft)) { setHint('Choose an answer first, or use "Mark for Review & Next".'); return }
+    if (!saveDraft()) return
+    setMark(true)
+    goNext()
+  }
+  const markAndNext = () => {
+    if (!saveDraft()) return
+    setMark(true)
+    goNext()
+  }
   const clearResponse = () => {
+    setHint('')
     setNumErrors(prev => {
       const next = { ...prev }
       delete next[cur]
       return next
     })
+    setDraft(undefined)
     setAnswers(prev => {
       const next = { ...prev }
       delete next[cur]
@@ -568,11 +606,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         delete next[cur]
         return next
       })
-      setAnswers(prev => {
-        const next = { ...prev }
-        delete next[cur]
-        return next
-      })
+      setDraft(undefined)
       return
     }
 
@@ -582,7 +616,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         ...prev,
         [cur]: 'Please enter a valid numeric value without units or letters.',
       }))
-      setAnswers(prev => ({ ...prev, [cur]: val }))
+      setDraft(val)
       return
     }
 
@@ -593,7 +627,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         ...prev,
         [cur]: 'Multiple decimal points are not allowed.',
       }))
-      setAnswers(prev => ({ ...prev, [cur]: val }))
+      setDraft(val)
       return
     }
 
@@ -602,7 +636,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         ...prev,
         [cur]: 'Please enter a value with at most 2 decimal places.',
       }))
-      setAnswers(prev => ({ ...prev, [cur]: val }))
+      setDraft(val)
       return
     }
 
@@ -612,61 +646,43 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
       delete next[cur]
       return next
     })
-    setAnswers(prev => ({ ...prev, [cur]: val }))
+    setDraft(val)
   }
 
+  const negMarks = Number(q.negative_marks !== undefined ? q.negative_marks : 0)
+  const posMarks = q.positive_marks !== undefined ? q.positive_marks : (q.marks !== undefined ? q.marks : 4)
+  const typeName = isNumerical ? 'Numerical Value' : isMulti ? 'Multiple Choice Question (one or more correct)' : isMatch ? 'Matching List' : 'Multiple Choice Question'
+  const lowTime = totLeft < 300
+  const curItems = curSecQuestions.map((x, k) => ({ globalIndex: x.globalIndex, localIndex: k }))
+  const stmtImg = !String(q.text || '').trim() && !q.diagram && !isMatch ? (q.question_image || q.qImage) : null
+  const figImg = (q.diagram || ((q.question_image || q.qImage) && (String(q.text || '').trim() || isMatch))) ? (q.diagram || q.question_image || q.qImage) : null
+  const draftList = Array.isArray(draft) ? draft : []
+
+  const palette_ = (
+    <Palette
+      userName={userName}
+      sectionName={curSecName}
+      items={curItems}
+      statusOf={statusOf}
+      current={cur}
+      onJump={goTo}
+    />
+  )
+
   return (
-    <div className="qa-root">
-      {palette && (
-        <Palette
-          questions={questions}
-          answers={answers}
-          marked={marked}
-          current={cur}
-          onJump={setCur}
-          onClose={() => setPalette(false)}
-        />
-      )}
+    <div className="qa-root cbt-root">
       <Lightbox src={lightbox} onClose={() => setLightbox(null)} />
 
-      {/* ── Top bar: row 1 = palette · timer · strikes · Submit (always visible); row 2 = answered · saved · time bar ── */}
-      <div className="qa-subbar">
-        <div className="qa-bar-row">
-          <button type="button" className="qa-palette-btn" onClick={() => setPalette(true)} aria-label="Questions palette">
-            <span style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:2,width:11 }}>
-              {[0,1,2,3].map(i => <div key={i} style={{ width:4,height:4,borderRadius:1,background:'currentColor',opacity:.7 }} />)}
-            </span>
-            <span className="qa-hide-sm">Questions Palette</span>
-            <span className="qa-show-sm">Q{cur + 1}</span>
-          </button>
-
-          <div className="qa-timer" title="Time left for the whole test">
-            <CircularTimer value={totLeft} max={totalTime} size={30} />
-            <span className="timer-display" style={{ color:totLeft<60?'#ef4444':totLeft<120?'#f59e0b':'#111827' }}>
-              {formatTime(totLeft)}
-            </span>
-          </div>
-
+      {/* ── Header: test name · candidate · time left ── */}
+      <div className="cbt-head">
+        <div className="cbt-head-title" title={quiz.title}>{quiz.title || 'Test'}</div>
+        <div className="cbt-head-right">
           {tabSwitchCount > 0 && (
-            <div className="qa-strikes" title="Times you left the test (3 = auto-submit)" style={{ background:tabSwitchCount>=2?'#fee2e2':'#fef3c7',color:tabSwitchCount>=2?'#991b1b':'#92400e',border:`1px solid ${tabSwitchCount>=2?'#fca5a5':'#fde68a'}` }}>
-              ⚠ {tabSwitchCount}/3
-            </div>
+            <span className="cbt-strikes" title="Times you left the test (3 = auto-submit)">⚠ {tabSwitchCount}/3</span>
           )}
-
-          <button className="btn-danger qa-submit-btn" onClick={() => setConfirm(true)} disabled={isSubmitting}>
-            {isSubmitting ? 'Submitting…' : 'Submit'}
-          </button>
-        </div>
-
-        <div className="qa-bar-row2">
-          <span>{done}/{questions.length} answered</span>
           {onAutosave && (
-            <span
-              aria-live="polite"
-              title="Answers are saved on this device instantly and to the server every 30 seconds"
-              className="qa-save"
-              style={{ color: saveState.status === 'offline' ? '#b45309' : saveState.status === 'closed' ? '#b91c1c' : '#059669' }}
-            >
+            <span aria-live="polite" className={`cbt-save cbt-save-${saveState.status}`}
+              title="Saved answers are kept on this device at once and on the server every 30 seconds">
               {saveState.status === 'saving' && 'Saving…'}
               {saveState.status === 'saved' && `✓ Saved ${saveState.at ? saveState.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''}`}
               {saveState.status === 'offline' && '⚠ Offline · saved on device'}
@@ -675,484 +691,213 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
             </span>
           )}
           {screenMode === 'none' && (
-            <span style={{ color: '#b45309', fontWeight: 700 }} title="This phone did not allow keeping the screen on (Battery Saver?). Tap the screen now and then.">⚠ Screen may sleep</span>
+            <span className="cbt-save cbt-save-offline" title="This phone did not allow keeping the screen on (Battery Saver?). Tap the screen now and then.">⚠ Screen may sleep</span>
           )}
-          <div className="qa-timebar">
-            <div className="pbar-fill" style={{ height:'100%', width:`${totPct}%`, background:totLeft<60?'#ef4444':'linear-gradient(90deg,#6366f1,#8b5cf6)', borderRadius:2 }} />
+          <div className={`cbt-time${lowTime ? ' low' : ''}`} title="Time left for the whole test">
+            <span className="cbt-time-l">Time Left</span>
+            <span className="cbt-time-v timer-display">{formatTime(totLeft)}</span>
           </div>
         </div>
       </div>
 
-      {/* ── Section Navigation Bar (ISSUE 2) ── */}
-      {sectionsList.length > 1 && (
-        <div
-          style={{
-            background: '#fff',
-            borderBottom: '1.5px solid #e2e8f0',
-            padding: '8px 16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            overflowX: 'auto',
-            WebkitOverflowScrolling: 'touch',
-            scrollbarWidth: 'none',
-            flexShrink: 0,
-            zIndex: 40,
-          }}
-          className="qa-sections"
-        >
-          <span className="qa-hide-sm" style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '.05em', whiteSpace: 'nowrap', marginRight: 4 }}>
-            Sections:
-          </span>
-          {sectionsList.map((sec) => {
-            const isActive = curSecName === sec.name
-            return (
-              <button
-                key={sec.name}
-                type="button"
-                onClick={() => handleSectionSwitch(sec.name)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '6px 13px',
-                  borderRadius: 8,
-                  border: `1.5px solid ${isActive ? '#6366f1' : '#e2e8f0'}`,
-                  background: isActive ? '#ede9fe' : '#f8fafc',
-                  color: isActive ? '#4338ca' : '#475569',
-                  fontWeight: 800,
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  flexShrink: 0,
-                  transition: 'all .14s ease',
-                  boxShadow: isActive ? '0 2px 8px rgba(99, 102, 241, 0.15)' : 'none',
-                }}
-              >
-                <span>{sec.name}</span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    background: isActive ? '#c7d2fe' : '#e2e8f0',
-                    color: isActive ? '#312e81' : '#64748b',
-                    padding: '1px 6px',
-                    borderRadius: 10,
-                  }}
-                >
-                  {sec.answeredCount}/{sec.totalCount}
-                </span>
-              </button>
-            )
-          })}
+      {/* ── Section tabs ── */}
+      <div className="cbt-tabs">
+        <div className="cbt-tabs-scroll">
+          {sectionsList.map(sec => (
+            <button
+              key={sec.name}
+              type="button"
+              className={`cbt-tab${curSecName === sec.name ? ' on' : ''}`}
+              onClick={() => handleSectionSwitch(sec.name)}
+              title={`${sec.name}: ${sec.answeredCount} of ${sec.totalCount} answered`}
+            >
+              {sec.name}
+            </button>
+          ))}
         </div>
-      )}
+        <button type="button" className="cbt-pal-btn" onClick={() => setPalette(true)} aria-label="Question palette">
+          <LayoutGrid size={15} aria-hidden /> Q {localQIndex}/{totalInSec}
+        </button>
+      </div>
 
-      {/* ── Body ── */}
-      <div className="qa-body">
-        <div className="qa-main">
-
-          {/* Q header row */}
-          <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:10, flexWrap:'wrap' }}>
-            <span style={{ fontSize:13,fontWeight:900,color:'#4338ca',letterSpacing:'.04em',textTransform:'uppercase',background:'#ede9fe',padding:'3px 10px',borderRadius:6 }}>
-              {curSecName} · Q{localQIndex}/{totalInSec}
-            </span>
-            <span style={{ fontSize:11, fontWeight:800, padding:'3px 8px', borderRadius:6, background:'#f8fafc', color:'#475569', border:'1px solid #cbd5e1' }}>
-              {isNumerical ? <><Hash size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Numerical Answer</> : isMulti ? <><ListChecks size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> One or More Correct</> : isMatch ? <><ArrowLeftRight size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Matching</> : <><CircleDot size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Single Correct MCQ</>}
-            </span>
-            <div style={{ display:'flex', gap:6, alignItems:'center', flexWrap:'wrap' }}>
-              <span style={{ fontSize:11, fontWeight:700, padding:'2px 7px', borderRadius:5, background:'#ecfdf5', color:'#065f46', border:'1px solid #a7f3d0' }}>
-                +{q.positive_marks !== undefined ? q.positive_marks : (q.marks !== undefined ? q.marks : 4)} marks
-              </span>
-              <span style={{ fontSize:11, fontWeight:700, padding:'2px 7px', borderRadius:5, background: (q.negative_marks !== undefined ? q.negative_marks : 0) > 0 ? '#fef2f2' : '#f3f4f6', color: (q.negative_marks !== undefined ? q.negative_marks : 0) > 0 ? '#b91c1c' : '#6b7280', border: `1px solid ${(q.negative_marks !== undefined ? q.negative_marks : 0) > 0 ? '#fca5a5' : '#e5e7eb'}` }}>
-                {(q.negative_marks !== undefined ? q.negative_marks : 0) > 0 ? `-${q.negative_marks} negative` : 'No negative marking'}
-              </span>
-              {isMulti && (
-                <span style={{ fontSize:10, fontWeight:700, padding:'2px 6px', borderRadius:4, background:'#ede9fe', color:'#5b21b6', border:'1px solid #c7d2fe' }}>
-                  Partial marking applies
-                </span>
-              )}
-              {(q.explanation?.includes('Page') || q.source_page) && (
-                <span style={{ fontSize:11, fontWeight:700, padding:'2px 7px', borderRadius:5, background:'#ede9fe', color:'#6d28d9', border:'1px solid #ddd6fe' }}>
-                  <FileText size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> {q.source_page ? `Page ${q.source_page}` : q.explanation}
-                </span>
-              )}
-            </div>
-            {isMrk && <span className="tag tag-yellow"><Bookmark size={12} aria-hidden style={{ verticalAlign: '-2px' }} /> Marked for Review</span>}
-            <div style={{ flex:1, minWidth:60, height:3, background:'#f3f4f6', borderRadius:2, overflow:'hidden' }}>
-              <div className="pbar-fill" style={{ height:'100%', width:`${qPct}%`, background:qPct<25?'#ef4444':qPct<50?'#f59e0b':'#6366f1', borderRadius:2 }} />
-            </div>
-            <div style={{ position:'relative', flexShrink:0 }} title={`Suggested time left for this question: ${formatTime(Math.round(qTime))}`}>
-              <CircularTimer value={Math.round(qTime)} max={perQ} size={40} />
-              <div style={{ position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',fontSize:Math.round(qTime) >= 600 ? 10 : 9.5,fontWeight:800,letterSpacing:'-.02em',fontVariantNumeric:'tabular-nums',color:qPct<25?'#dc2626':'#374151' }}>
-                {Math.round(qTime) < 60 ? `${Math.round(qTime)}s` : Math.round(qTime) < 600 ? `${Math.floor(Math.round(qTime) / 60)}:${String(Math.round(qTime) % 60).padStart(2, '0')}` : `${Math.round(qTime / 60)}m`}
-              </div>
-            </div>
+      <div className="cbt-body">
+        {/* ── Question ── */}
+        <div className="cbt-main">
+          <div className="cbt-qinfo">
+            <span>Question Type: <b>{typeName}</b></span>
+            <span>Marks for correct answer: <b className="pos">{posMarks}</b> | Negative Marks: <b className="neg">{negMarks}</b></span>
+          </div>
+          <div className="cbt-qno">
+            <span>Question No. {localQIndex}</span>
+            {marked.has(cur) && <span className="cbt-qno-mark">Marked for Review</span>}
           </div>
 
-          {lockPerm === 'prompt' && (
-            <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, padding: '8px 12px', margin: '0 auto 12px', maxWidth: 880, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5, color: '#166534' }}>
-              <span style={{ flex: 1, minWidth: 180 }}>Allow QuiZee to notice a locked screen, so locking your phone is never counted as leaving the test.</span>
-              <button type="button" className="btn-sec" style={{ fontSize: 12, padding: '5px 12px' }} onClick={allowLockDetection}>Allow</button>
-            </div>
-          )}
-
-          {/* Submission Error & Retry Banner */}
-          {submitError && (
-            <div style={{ background: '#fef2f2', border: '1.5px solid #ef4444', borderRadius: 12, padding: '12px 18px', marginBottom: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, maxWidth: 880, margin: '0 auto 14px', width: '100%' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <AlertTriangle size={20} color="#dc2626" aria-hidden />
-                <div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#991b1b' }}>Submission Error</div>
-                  <div style={{ fontSize: 12, color: '#b91c1c' }}>{submitError} (Your answers remain safely stored).</div>
-                </div>
+          <div className="cbt-qscroll">
+            {lockPerm === 'prompt' && (
+              <div className="cbt-note cbt-note-ok">
+                <span style={{ flex: 1, minWidth: 180 }}>Allow QuiZee to notice a locked screen, so locking your phone is never counted as leaving the test.</span>
+                <button type="button" className="btn-sec" style={{ fontSize: 12, padding: '5px 12px' }} onClick={allowLockDetection}>Allow</button>
               </div>
-              <button
-                type="button"
-                className="btn-pri"
-                style={{ background: '#dc2626', padding: '7px 16px', fontSize: 12, whiteSpace: 'nowrap' }}
-                onClick={() => doSubmit(false)}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Retrying...' : 'Retry Submit'}
-              </button>
-            </div>
-          )}
+            )}
 
-          {/* Unified reading-order layout: Statement -> Diagram/Figure -> Options */}
-          <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '16px 18px', maxWidth: 880, margin: '0 auto', width: '100%' }}>
-
-              {/* 1. Problem Statement (text, or the statement exactly as printed when it is maths / a table) */}
-              {(() => {
-                const stmtImg = !String(q.text || '').trim() && !q.diagram && !isMatch ? (q.question_image || q.qImage) : null
-                return stmtImg ? (
-                  <img
-                    src={stmtImg}
-                    alt={`Question ${cur + 1}`}
-                    onClick={() => setLightbox(stmtImg)}
-                    style={{ display: 'block', width: '100%', maxWidth: 820, height: 'auto', margin: '0 0 16px', cursor: 'zoom-in', background: '#fff' }}
-                  />
-                ) : (
-                  <p style={{ fontSize: 'clamp(17.5px, 1.3vw, 19.5px)', fontWeight: 700, margin: '0 0 16px', lineHeight: 1.55, color: '#0f172a', letterSpacing: '-0.01em', whiteSpace: 'pre-line' }}>
-                    {q.text}
-                  </p>
-                )
-              })()}
-
-              {/* 2. Visual Asset (Original Diagram / Chemical Structure / Cropped Match Table) */}
-              {(q.diagram || ((q.question_image || q.qImage) && (String(q.text || '').trim() || isMatch))) && (
-                <div
-                  style={{
-                    margin: '6px 0 16px',
-                    borderRadius: 10,
-                    overflow: 'hidden',
-                    border: '1.5px solid #e2e8f0',
-                    background: '#f8fafc',
-                    padding: '10px 12px',
-                    textAlign: 'center',
-                  }}
-                >
-                  {isMatch && (
-                    <div style={{ fontSize: 11, fontWeight: 800, color: '#4f46e5', marginBottom: 8, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Table2 size={14} aria-hidden /> Original Matching Table (from PDF)
-                    </div>
-                  )}
-                  <img
-                    src={q.diagram || q.question_image || q.qImage}
-                    alt={isMatch ? 'Original Matching Table' : 'Question Figure'}
-                    onClick={() => setLightbox(q.diagram || q.question_image || q.qImage)}
-                    style={{
-                      maxWidth: '100%',
-                      maxHeight: isMatch ? 360 : 280,
-                      objectFit: 'contain',
-                      cursor: 'zoom-in',
-                      display: 'block',
-                      margin: '0 auto',
-                      borderRadius: 6,
-                      background: '#fff',
-                      border: '1px solid #e2e8f0',
-                    }}
-                  />
-                  <span style={{ fontSize: 10, color: '#94a3b8', display: 'block', marginTop: 5 }}>
-                    Tap the image to enlarge
-                  </span>
-                </div>
-              )}
-
-              {/* 3. Question Input: Numerical Field or Options List */}
-              {isNumerical ? (
-                <div style={{ margin: '14px 0 6px', padding: '18px 22px', background: '#f8fafc', borderRadius: 14, border: `1.5px solid ${numErrors[cur] ? '#fca5a5' : '#e2e8f0'}` }}>
-                  <label style={{ fontSize: 16, fontWeight: 800, color: '#1e293b', display: 'block', marginBottom: 10 }}>
-                    Your Numerical Answer:
-                  </label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, maxWidth: 380 }}>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={answers[cur] !== undefined && answers[cur] !== null ? answers[cur] : ''}
-                      onChange={handleNumericalInput}
-                      placeholder="Enter numerical value (e.g. 60 or 66.67)"
-                      style={{
-                        width: '100%',
-                        padding: '12px 16px',
-                        fontSize: 18,
-                        fontWeight: 700,
-                        borderRadius: 10,
-                        border: `2px solid ${numErrors[cur] ? '#ef4444' : '#6366f1'}`,
-                        outline: 'none',
-                        fontFamily: 'monospace',
-                        background: '#fff',
-                        boxShadow: numErrors[cur] ? '0 0 0 3px rgba(239, 68, 68, 0.15)' : 'none',
-                        minHeight: 48,
-                      }}
-                    />
-                  </div>
-                  {numErrors[cur] ? (
-                    <div style={{ color: '#dc2626', fontSize: 13, fontWeight: 700, marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <AlertTriangle size={15} aria-hidden /> {numErrors[cur]}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 10, lineHeight: 1.55 }}>
-                      • Enter an integer or decimal value with at most 2 decimal places.<br />
-                      • Values with more than 2 decimal places are not allowed.<br />
-                      • Fewer than 2 decimal places is allowed. Do not enter units or text.
-                    </div>
-                  )}
-                </div>
-              ) : isMulti ? (
-                <div style={{ display: 'grid', gap: 10, marginTop: 4 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: '#4f46e5', marginBottom: 2, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span>☑</span> Select ALL options you believe are correct (Multi-Correct):
-                  </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8, lineHeight: 1.5 }}>
-                    • Select all options you believe are correct.<br />
-                    • All correct options selected: full marks. Only correct options but not all of them: +1 for each correct option selected.<br />
-                    • Selecting even one incorrect option: {Number(q.negative_marks) > 0 ? `−${q.negative_marks}` : '0'} marks. Not answered: 0.
-                  </div>
-                  {(q.options || []).map((opt, oi) => {
-                    const curAnsList = Array.isArray(answers[cur]) ? answers[cur] : []
-                    const sel = curAnsList.includes(oi)
-                    const isImg = opt && typeof opt === 'object' && opt.type === 'image'
-                    return (
-                      <button
-                        key={oi}
-                        type="button"
-                        className={`opt${sel ? ' sel' : ''}`}
-                        onClick={() => {
-                          const nextList = sel
-                            ? curAnsList.filter(x => x !== oi)
-                            : [...curAnsList, oi].sort((a, b) => a - b)
-                          if (nextList.length === 0) {
-                            setAnswers(prev => {
-                              const next = { ...prev }
-                              delete next[cur]
-                              return next
-                            })
-                          } else {
-                            setAnswers(prev => ({ ...prev, [cur]: nextList }))
-                          }
-                        }}
-                        style={{
-                          alignItems: isImg ? 'flex-start' : 'center',
-                          borderColor: sel ? '#6366f1' : '#e5e7eb',
-                          background: sel ? '#f5f3ff' : '#fff',
-                        }}
-                      >
-                        <span
-                          className="obadge"
-                          style={{
-                            marginTop: isImg ? 4 : 0,
-                            minWidth: 32,
-                            height: 32,
-                            fontSize: 13,
-                            borderRadius: 6,
-                            background: sel ? '#6366f1' : '#f1f5f9',
-                            color: sel ? '#fff' : '#475569',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                          }}
-                        >
-                          {sel ? '☑' : '☐'} {LABELS[oi]}
-                        </span>
-                        {isImg ? (
-                          <div style={{ flex: 1, lineHeight: 0 }}>
-                            <img
-                              src={opt.src}
-                              alt={`Option ${LABELS[oi]}`}
-                              style={{ maxWidth: '100%', maxHeight: 90, objectFit: 'contain', borderRadius: 7, background: '#f9fafb', display: 'block', cursor: 'pointer' }}
-                              onClick={e => { e.stopPropagation(); setLightbox(opt.src) }}
-                            />
-                            <span style={{ fontSize: 10, color: '#9ca3af', lineHeight: 1, marginTop: 3, display: 'block' }}>Tap image to enlarge</span>
-                          </div>
-                        ) : (
-                          <span className="olabel" style={{ flex: 1, lineHeight: 1.5, fontSize: 'clamp(15.5px, 1.1vw, 17.5px)' }}>
-                            {typeof opt === 'object' ? opt.text : opt}
-                          </span>
-                        )}
-                        {sel && <span style={{ fontSize: 18, color: '#6366f1', fontWeight: 800, marginTop: isImg ? 4 : 0 }}>✓</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gap: 10, marginTop: 4 }}>
-                  {(q.options || []).map((opt, oi) => {
-                    const sel  = answers[cur] === oi
-                    const isImg = opt && typeof opt === 'object' && opt.type === 'image'
-                    return (
-                      <button
-                        key={oi}
-                        type="button"
-                        className={`opt${sel ? ' sel' : ''}`}
-                        onClick={() => setAnswers(a => ({ ...a, [cur]: oi }))}
-                        style={{ alignItems: isImg ? 'flex-start' : 'center' }}
-                      >
-                        <span className="obadge" style={{ marginTop: isImg ? 4 : 0, minWidth: 32, height: 32, fontSize: 13, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {LABELS[oi]}
-                        </span>
-                        {isImg ? (
-                          <div style={{ flex: 1, lineHeight: 0 }}>
-                            <img
-                              src={opt.src}
-                              alt={`Option ${LABELS[oi]}`}
-                              style={{ maxWidth: '100%', maxHeight: 90, objectFit: 'contain', borderRadius: 7, background: '#f9fafb', display: 'block', cursor: 'pointer' }}
-                              onClick={e => { e.stopPropagation(); setLightbox(opt.src) }}
-                            />
-                            <span style={{ fontSize: 10, color: '#9ca3af', lineHeight: 1, marginTop: 3, display: 'block' }}>Tap image to enlarge</span>
-                          </div>
-                        ) : (
-                          <span className="olabel" style={{ flex: 1, lineHeight: 1.5, fontSize: 'clamp(15.5px, 1.1vw, 17.5px)' }}>
-                            {typeof opt === 'object' ? opt.text : opt}
-                          </span>
-                        )}
-                        {sel && <span style={{ fontSize: 18, color: '#6366f1', fontWeight: 800, marginTop: isImg ? 4 : 0 }}>✓</span>}
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-
-              {/* 4. Actions row: Mark for review + Clear Response + Status */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, paddingTop: 12, borderTop: '1px solid #f1f5f9', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={toggleMark}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      padding: '6px 13px',
-                      borderRadius: 20,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      border: '1.5px solid',
-                      borderColor: isMrk ? '#f59e0b' : '#d1d5db',
-                      background: isMrk ? '#fef3c7' : '#fff',
-                      color: isMrk ? '#92400e' : '#6b7280',
-                    }}
-                  >
-                    {isMrk ? <><BookmarkCheck size={14} aria-hidden /> Marked</> : <><Bookmark size={14} aria-hidden /> Mark for later</>}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={clearResponse}
-                    disabled={!isQuestionAnswered(q, answers[cur])}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      padding: '6px 13px',
-                      borderRadius: 20,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: isQuestionAnswered(q, answers[cur]) ? 'pointer' : 'not-allowed',
-                      border: '1.5px solid #e5e7eb',
-                      background: isQuestionAnswered(q, answers[cur]) ? '#fef2f2' : '#f9fafb',
-                      color: isQuestionAnswered(q, answers[cur]) ? '#dc2626' : '#9ca3af',
-                      transition: 'all .15s ease',
-                    }}
-                    title="Remove selected option or answer for this question"
-                  >
-                    <Eraser size={14} aria-hidden /> Clear Response
-                  </button>
-                </div>
-                <span style={{ fontSize: 12 }}>
-                  {isQuestionAnswered(q, answers[cur]) && !numErrors[cur]
-                    ? <span style={{ color: '#059669', fontWeight: 700 }}>✓ Answered</span>
-                    : <span style={{ color: '#9ca3af' }}>Not answered</span>}
-                </span>
-              </div>
-
-              {/* 5. Navigation buttons (Seamless section progression) */}
-              <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-                <button
-                  type="button"
-                  className="navarr"
-                  onClick={() => setCur(c => Math.max(0, c - 1))}
-                  disabled={cur === 0}
-                  style={{ flex: 1 }}
-                >
-                  ← Prev
+            {submitError && (
+              <div className="cbt-note cbt-note-err">
+                <AlertTriangle size={18} color="#dc2626" aria-hidden />
+                <span style={{ flex: 1 }}><b>Submission error.</b> {submitError} (Your answers remain safely stored.)</span>
+                <button type="button" className="btn-pri" style={{ background: '#dc2626', padding: '6px 14px', fontSize: 12 }}
+                  onClick={() => doSubmit(false)} disabled={isSubmitting}>
+                  {isSubmitting ? 'Retrying…' : 'Retry Submit'}
                 </button>
-                {cur === questions.length - 1 ? (
-                  <button
-                    type="button"
-                    className="btn-pri"
-                    style={{ flex: 1, background: isSubmitting ? '#9ca3af' : '#dc2626', cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
-                    onClick={() => setConfirm(true)}
-                    disabled={isSubmitting}
-                  >
-                    {isSubmitting ? 'Submitting...' : 'Submit Quiz ✓'}
-                  </button>
+              </div>
+            )}
+
+            {/* Statement (text, or the statement exactly as printed when it is maths / a table) */}
+            {stmtImg ? (
+              <img src={stmtImg} alt={`Question ${localQIndex}`} className="cbt-stmt-img" onClick={() => setLightbox(stmtImg)} />
+            ) : (
+              <p className="cbt-stmt">{q.text}</p>
+            )}
+
+            {figImg && (
+              <div className="cbt-fig">
+                {isMatch && <div className="cbt-fig-l"><Table2 size={14} aria-hidden /> Matching table</div>}
+                <img src={figImg} alt={isMatch ? 'Matching table' : 'Figure'} onClick={() => setLightbox(figImg)}
+                  style={{ maxHeight: isMatch ? 380 : 300 }} />
+              </div>
+            )}
+
+            {isNumerical ? (
+              <div className="cbt-num">
+                <label htmlFor="cbt-num-in">Enter your answer:</label>
+                <input
+                  id="cbt-num-in"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={draft !== undefined && draft !== null ? draft : ''}
+                  onChange={handleNumericalInput}
+                  className={numErrors[cur] ? 'bad' : ''}
+                />
+                {numErrors[cur] ? (
+                  <div className="cbt-num-err"><AlertTriangle size={14} aria-hidden /> {numErrors[cur]}</div>
                 ) : (
-                  <button
-                    type="button"
-                    className="navarr"
-                    onClick={() => setCur(c => Math.min(questions.length - 1, c + 1))}
-                    style={{ flex: 1 }}
-                  >
-                    Next →
-                  </button>
+                  <div className="cbt-num-help">Integer or decimal, at most 2 decimal places. No units.</div>
                 )}
               </div>
+            ) : (
+              <div className="cbt-opts" role={isMulti ? 'group' : 'radiogroup'}>
+                {(q.options || []).map((opt, oi) => {
+                  const sel = isMulti ? draftList.includes(oi) : draft === oi
+                  const isImg = opt && typeof opt === 'object' && opt.type === 'image'
+                  const pick = () => {
+                    setHint('')
+                    if (!isMulti) { setDraft(oi); return }
+                    const next = sel ? draftList.filter(x => x !== oi) : [...draftList, oi].sort((a, b) => a - b)
+                    setDraft(next.length ? next : undefined)
+                  }
+                  return (
+                    <label key={oi} className={`cbt-opt${sel ? ' sel' : ''}`}>
+                      <input
+                        type={isMulti ? 'checkbox' : 'radio'}
+                        name={`q-${cur}`}
+                        checked={sel}
+                        onChange={pick}
+                      />
+                      <span className="cbt-opt-l">{LABELS[oi]}.</span>
+                      {isImg ? (
+                        <img src={opt.src} alt={`Option ${LABELS[oi]}`} className="cbt-opt-img"
+                          onClick={e => { e.preventDefault(); pick() }}
+                          onDoubleClick={e => { e.preventDefault(); setLightbox(opt.src) }} />
+                      ) : (
+                        <span className="cbt-opt-t">{typeof opt === 'object' ? opt.text : opt}</span>
+                      )}
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+            {isMulti && (
+              <div className="cbt-multi-help">
+                One or more options may be correct. Full marks: all correct options chosen; +1 for each correct option
+                when not all are chosen and none is wrong; any wrong option: {negMarks > 0 ? `−${negMarks}` : '0'}.
+              </div>
+            )}
+          </div>
+
+          {/* ── Buttons (same order and colours as the JEE Main CBT) ── */}
+          <div className="cbt-actions">
+            {hint && <div className="cbt-hint" role="status">{hint}</div>}
+            <div className="cbt-row">
+              <button type="button" className="cbt-btn green" onClick={saveAndNext}>SAVE &amp; NEXT</button>
+              <button type="button" className="cbt-btn white" onClick={clearResponse}>CLEAR</button>
+              <button type="button" className="cbt-btn orange" onClick={saveAndMark}>SAVE &amp; MARK FOR REVIEW</button>
+              <button type="button" className="cbt-btn blue" onClick={markAndNext}>MARK FOR REVIEW &amp; NEXT</button>
+            </div>
+            <div className="cbt-row cbt-row2">
+              <button type="button" className="cbt-btn white" onClick={() => goTo(cur - 1)} disabled={cur === 0}>&lt;&lt; BACK</button>
+              <button type="button" className="cbt-btn white" onClick={() => goTo(cur + 1)} disabled={cur === questions.length - 1}>NEXT &gt;&gt;</button>
+              <button type="button" className="cbt-btn submit" onClick={() => setConfirm(true)} disabled={isSubmitting}>
+                {isSubmitting ? 'SUBMITTING…' : 'SUBMIT'}
+              </button>
             </div>
           </div>
         </div>
+
+        {/* ── Palette: right column on a computer, a drawer on a phone ── */}
+        <aside className="cbt-side">{palette_}</aside>
       </div>
+
+      {palette && (
+        <>
+          <div className="cbt-drawer-ov" onClick={() => setPalette(false)} />
+          <div className="cbt-drawer" role="dialog" aria-label="Question palette">
+            <button type="button" className="cbt-drawer-x" onClick={() => setPalette(false)} aria-label="Close"><X size={20} /></button>
+            {palette_}
+          </div>
+        </>
+      )}
 
       {diagOn() && <DiagPanel lockPerm={lockPerm} />}
 
-      {/* ── Confirm submit modal ── */}
-      {confirm && (
-        <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.58)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:400 }}>
-          <div style={{ background:'#fff',borderRadius:20,padding:'2rem',maxWidth:380,width:'90%',boxShadow:'0 20px 60px rgba(0,0,0,.18)' }}>
-            <div style={{ textAlign:'center', marginBottom:12, color:'#6366f1' }}><ClipboardCheck size={40} aria-hidden /></div>
-            <h3 style={{ margin:'0 0 9px', fontSize:19, fontWeight:800, textAlign:'center' }}>Submit quiz?</h3>
-            <p style={{ color:'#6b7280', fontSize:14, textAlign:'center', margin:'0 0 5px' }}>{done}/{questions.length} answered across all sections</p>
-            {questions.length - done > 0 && (
-              <p style={{ color:'#dc2626', fontSize:13, textAlign:'center', margin:'0 0 18px' }}>⚠ {questions.length-done} unanswered</p>
-            )}
-            <div style={{ display:'flex', gap:9, marginTop:18 }}>
-              <button className="btn-sec" style={{ flex:1 }} onClick={() => setConfirm(false)} disabled={isSubmitting}>Cancel</button>
-              <button
-                style={{ flex:1,padding:'11px',borderRadius:10,background:isSubmitting ? '#9ca3af' : '#ef4444',color:'#fff',border:'none',cursor:isSubmitting ? 'not-allowed' : 'pointer',fontSize:14,fontWeight:700 }}
-                onClick={() => { setConfirm(false); doSubmit(false) }}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Submitting...' : 'Submit now'}
-              </button>
+      {/* ── Confirm submit: section-wise summary, as in the JEE Main CBT ── */}
+      {confirm && (() => {
+        const rows = sectionsList.map(sec => {
+          const c = { ans: 0, notans: 0, notvisited: 0, mark: 0, ansmark: 0 }
+          sec.questions.forEach(x => { c[statusOf(x.globalIndex)] += 1 })
+          return { name: sec.name, total: sec.totalCount, ...c }
+        })
+        return (
+          <div style={{ position:'fixed',inset:0,background:'rgba(10,10,25,.58)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:400,padding:12 }}>
+            <div className="cbt-confirm">
+              <div style={{ textAlign:'center', marginBottom:8, color:'#1d4ed8' }}><ClipboardCheck size={34} aria-hidden /></div>
+              <h3>Exam Summary</h3>
+              <div className="cbt-sum-wrap">
+                <table className="cbt-sum">
+                  <thead>
+                    <tr><th>Section</th><th>Questions</th><th>Answered</th><th>Not Answered</th><th>Marked for Review</th><th>Answered &amp; Marked</th><th>Not Visited</th></tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(r => (
+                      <tr key={r.name}><td>{r.name}</td><td>{r.total}</td><td>{r.ans}</td><td>{r.notans}</td><td>{r.mark}</td><td>{r.ansmark}</td><td>{r.notvisited}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="cbt-sum-q">Are you sure you want to submit the test? Answered &amp; Marked for Review questions are evaluated; an unsaved choice is not.</p>
+              <div style={{ display:'flex', gap:9, marginTop:14 }}>
+                <button className="btn-sec" style={{ flex:1 }} onClick={() => setConfirm(false)} disabled={isSubmitting}>No, go back</button>
+                <button className="cbt-btn submit" style={{ flex:1 }} onClick={() => { setConfirm(false); doSubmit(false) }} disabled={isSubmitting}>
+                  {isSubmitting ? 'Submitting…' : 'Yes, submit'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* ── Tab Switch Warning Modal (Strikes 1, 2, 3) ── */}
-      {fsMode && !inFs && !tabWarningModal && !submittedRef.current && (
-        <div role="alert" style={{ position:'fixed', left:'50%', bottom:18, transform:'translateX(-50%)', zIndex:450, background:'#111827', color:'#fff', borderRadius:14, padding:'10px 14px', display:'flex', gap:12, alignItems:'center', boxShadow:'0 12px 30px rgba(0,0,0,.3)', width:'min(520px, calc(100% - 24px))', boxSizing:'border-box' }}>
+      {fsMode && !inFs && !tabWarningModal && !confirm && !submittedRef.current && (
+        <div role="alert" style={{ position:'fixed', left:'50%', top:150, transform:'translateX(-50%)', zIndex:450, background:'#111827', color:'#fff', borderRadius:14, padding:'10px 14px', display:'flex', gap:12, alignItems:'center', boxShadow:'0 12px 30px rgba(0,0,0,.3)', width:'min(520px, calc(100% - 24px))', boxSizing:'border-box' }}>
           <span style={{ fontSize:13, flex:1 }}>This test runs in fullscreen. Leaving it counts as a strike.</span>
           <button className="btn-pri" style={{ fontSize:12, padding:'6px 12px', whiteSpace:'nowrap' }} onClick={returnToFullscreen}><Maximize size={13} aria-hidden style={{ verticalAlign: '-2px' }} /> Enter fullscreen</button>
         </div>
