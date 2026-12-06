@@ -7,6 +7,7 @@ import { resumableSeconds } from '../../services/attemptStorage.js'
 import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
 import TestPlannerCard from './TestPlannerCard.jsx'
+import UrgentNotices from '../Notice/UrgentNotices.jsx'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 
 function greeting() {
@@ -262,6 +263,9 @@ export default function StudentHome({
           <InstallAppButton />
         </div>
       </div>
+
+      {/* Urgent notices: shown in full right here */}
+      <UrgentNotices refreshKey={unreadCount} />
 
       {/* Shortcuts */}
       <nav className="home-tiles" aria-label="Shortcuts">

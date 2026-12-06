@@ -580,3 +580,14 @@ button.cbt-st{cursor:pointer;}
   .cbt-btn{padding:9px 6px;font-size:11px;white-space:normal;line-height:1.2;}
   .cbt-row2 .submit{margin-left:0;min-width:0;}
 }
+
+/* Urgent notices on the student home page */
+.urgent-notices{display:flex;flex-direction:column;gap:12px;margin:0 0 20px;}
+.urgent-notice{background:#fef2f2;border:1.5px solid #fca5a5;border-left:5px solid #dc2626;border-radius:14px;padding:14px 18px;color:#1f2937;}
+.urgent-notice-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#dc2626;}
+.urgent-notice-tag{font-size:11px;font-weight:800;letter-spacing:.06em;background:#dc2626;color:#fff;padding:2px 8px;border-radius:6px;}
+.urgent-notice-title{font-size:15.5px;color:#7f1d1d;min-width:0;word-break:break-word;}
+.urgent-notice-body{margin:8px 0 0;font-size:14.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;}
+.urgent-notice-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;}
+.urgent-notice-file{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:9px;background:#fff;border:1px solid #fca5a5;color:#b91c1c;font-weight:700;font-size:13px;text-decoration:none;}
+.urgent-notice-date{font-size:12px;color:#991b1b;opacity:.8;margin-left:auto;}
