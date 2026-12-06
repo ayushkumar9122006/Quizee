@@ -619,3 +619,11 @@ button.cbt-st{cursor:pointer;}
 .demo-res-q-text{margin:6px 0;font-size:14.5px;line-height:1.55;color:#1f2937;}
 .demo-res-q-ans{display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;color:#374151;}
 .demo-res-q-exp{margin:6px 0 0;font-size:13px;color:#475569;}
+
+/* My Progress: one page per test type */
+.prog-cat-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:-6px 0 16px;}
+.prog-cat-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:10px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-size:13px;font-weight:700;cursor:pointer;min-height:36px;}
+.prog-cat-tab.on{border-color:#6366f1;background:#eef2ff;color:#4338ca;}
+.prog-cat-tab:disabled{opacity:.5;cursor:not-allowed;}
+.prog-cat-n{font-size:11px;background:#f1f5f9;color:#64748b;border-radius:10px;padding:1px 7px;}
+.prog-cat-tab.on .prog-cat-n{background:#c7d2fe;color:#3730a3;}

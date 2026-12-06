@@ -2,7 +2,7 @@
 Progress Router — long-term performance analytics for JEE full-syllabus tests.
 
 Student:
-  GET  /progress/me?last=5|10|20                 own progress across all (or the latest N) tests
+  GET  /progress/me?last=5|10|20&category=…      own progress for one test category (all or the latest N tests)
   GET  /progress/attempts/{attempt_id}/report    one test: rank, percentile, subject ranks, mistakes by chapter
   GET  /progress/attempts/{attempt_id}/reasons   wrong + skipped questions of one test with the student's "why" tag
   PUT  /progress/attempts/{attempt_id}/reasons   set / clear the tag on one of them (owner only)
@@ -47,8 +47,9 @@ def _last(last: Optional[int]) -> Optional[int]:
 
 
 @router.get("/me")
-async def my_progress(last: Optional[int] = None, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    return await student_progress(db, user.id, _last(last))
+async def my_progress(last: Optional[int] = None, category: Optional[str] = None,
+                      db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    return await student_progress(db, user.id, _last(last), category)
 
 
 class ReasonIn(BaseModel):
@@ -112,12 +113,12 @@ async def students(
 
 
 @router.get("/students/{student_id}")
-async def student_detail(student_id: str, last: Optional[int] = None,
+async def student_detail(student_id: str, last: Optional[int] = None, category: Optional[str] = None,
                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     u = (await db.execute(select(User.id).where(User.id == student_id))).scalar_one_or_none()
     if not u:
         raise HTTPException(status_code=404, detail="Student not found")
-    return await student_progress(db, student_id, _last(last))
+    return await student_progress(db, student_id, _last(last), category)
 
 
 @router.get("/batch")

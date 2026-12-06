@@ -280,7 +280,7 @@ async def _eligible_quiz_ids(db: AsyncSession, student_id: str) -> set[str]:
 async def create_weak_chapter_set(db: AsyncSession, student_id: str) -> dict:
     from services.progress_service import student_progress
 
-    prog = await student_progress(db, student_id)
+    prog = await student_progress(db, student_id, category="all")
     weak = [(c["subject"], c["chapter"]) for c in prog.get("weak_chapters", [])]
     if len(weak) < 3:  # top up with the lowest-scoring chapters
         for c in sorted(prog.get("chapters", []), key=lambda c: (c["score_pct"], -c["questions"])):

@@ -37,6 +37,16 @@ from types import SimpleNamespace
 from crud.session import has_answer_key
 from services.jee_percentile import estimate_percentile, scale_to_300, marks_for_percentile, SOURCE_NOTE
 
+# Progress is shown per test category: a 25-question formula test must not be mixed with full papers,
+# and the out-of-300 target / JEE Main percentile estimate only make sense for full JEE Main papers.
+PROGRESS_CATEGORIES = [
+    ("jee_main", "JEE Main (full syllabus)"),
+    ("part_syllabus", "Part syllabus"),
+    ("formula", "Formula"),
+    ("jee_advanced", "JEE Advanced"),
+]
+FULL_PAPER_CATEGORY = "jee_main"
+
 DONE = [AttemptStatus.submitted.value, AttemptStatus.auto_submitted.value]
 UNTAGGED = "Untagged"
 OTHER_SUBJECT = "Other"
@@ -498,7 +508,8 @@ async def _target_of(db: AsyncSession, student_id: str) -> Optional[float]:
 
 async def attempt_report(db: AsyncSession, attempt_id: str) -> Optional[dict]:
     row = (await db.execute(
-        select(QuizSession.quiz_id).join(Attempt, Attempt.session_id == QuizSession.id).where(Attempt.id == attempt_id)
+        select(QuizSession.quiz_id, Quiz.category).join(Attempt, Attempt.session_id == QuizSession.id)
+        .join(Quiz, Quiz.id == QuizSession.quiz_id).where(Attempt.id == attempt_id)
     )).first()
     if not row:
         return None
@@ -552,7 +563,9 @@ async def attempt_report(db: AsyncSession, attempt_id: str) -> Optional[dict]:
         "untagged_questions": sum(c["questions"] for c in chapters if c["chapter"] == UNTAGGED),
         "time_strategy": _time_strategy(cohorts, s),
         "difficulty": _difficulty_breakdown(cohorts, s),
-        "target": _target_view(await _target_of(db, s["student_id"]), s["score"], s["total_marks"], s["subjects"]),
+        "category": row.category or FULL_PAPER_CATEGORY,
+        "target": (_target_view(await _target_of(db, s["student_id"]), s["score"], s["total_marks"], s["subjects"])
+                   if (row.category or FULL_PAPER_CATEGORY) == FULL_PAPER_CATEGORY else None),
     }
 
 
@@ -778,7 +791,7 @@ def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> l
 
 
 def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None,
-                  attempt_ids: Optional[set] = None) -> dict:
+                  attempt_ids: Optional[set] = None, full_paper: bool = True) -> dict:
     mine = sorted(
         (s for s in cohorts.by_attempt.values()
          if s["student_id"] == student_id and (attempt_ids is None or s["attempt_id"] in attempt_ids)),
@@ -799,7 +812,7 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
             "accuracy": s["totals"]["accuracy"],
             "negative_marks": s["totals"]["negative"],
             "score_300": scale_to_300(s["score"], s["total_marks"]),
-            "estimated_jee_percentile": estimate_percentile(scale_to_300(s["score"], s["total_marks"])),
+            "estimated_jee_percentile": estimate_percentile(scale_to_300(s["score"], s["total_marks"])) if full_paper else None,
             "rank": st["rank"],
             "participants": st["participants"],
             "percentile": st["percentile"],
@@ -922,7 +935,7 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
 
     # ── Target tracker ─────────────────────────────────────────────────────────
     target_block = None
-    if timeline:
+    if timeline and full_paper:
         last3 = timeline[-3:]
         avg300 = sum(t["score_300"] or 0 for t in last3) / len(last3)
         subj_avg = {}
@@ -981,14 +994,28 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
 LAST_CHOICES = (5, 10, 20)
 
 
-async def student_progress(db: AsyncSession, student_id: str, last: Optional[int] = None) -> dict:
-    """One student's progress; last=5/10/20 limits every panel to their latest N submitted tests."""
-    rows = (await db.execute(
-        select(Attempt.id, QuizSession.quiz_id)
+async def student_progress(db: AsyncSession, student_id: str, last: Optional[int] = None,
+                           category: Optional[str] = None) -> dict:
+    """One student's progress for ONE test category (see PROGRESS_CATEGORIES);
+    last=5/10/20 limits every panel to their latest N submitted tests of that category.
+    category=None picks JEE Main when the student has written one, else the category of their latest test."""
+    all_rows = (await db.execute(
+        select(Attempt.id, QuizSession.quiz_id, Quiz.category)
         .join(QuizSession, Attempt.session_id == QuizSession.id)
+        .join(Quiz, Quiz.id == QuizSession.quiz_id)
         .where(Attempt.student_id == student_id, Attempt.status.in_(DONE))
         .order_by(func.coalesce(Attempt.submitted_at, Attempt.started_at).desc(), Attempt.id.desc())
     )).all()
+    cat_of = lambda r: r.category if r.category in dict(PROGRESS_CATEGORIES) else FULL_PAPER_CATEGORY
+    counts = defaultdict(int)
+    for r in all_rows:
+        counts[cat_of(r)] += 1
+    if category == "all":            # every test (used by weak-chapter practice)
+        rows = list(all_rows)
+    else:
+        if category not in dict(PROGRESS_CATEGORIES):
+            category = FULL_PAPER_CATEGORY if counts[FULL_PAPER_CATEGORY] or not all_rows else cat_of(all_rows[0])
+        rows = [r for r in all_rows if cat_of(r) == category]
     total = len(rows)
     attempt_ids = None
     if last and last > 0 and total > last:
@@ -997,7 +1024,10 @@ async def student_progress(db: AsyncSession, student_id: str, last: Optional[int
     quiz_ids = [r.quiz_id for r in rows]
     from services.stats_store import load_cohorts
     cohorts = await load_cohorts(db, quiz_ids, student_id=student_id)
-    view = _student_view(cohorts, student_id, await _target_of(db, student_id), attempt_ids)
+    view = _student_view(cohorts, student_id, await _target_of(db, student_id), attempt_ids,
+                         full_paper=(category == FULL_PAPER_CATEGORY))
+    view["category"] = category
+    view["categories"] = [{"id": k, "label": lbl, "tests": counts[k]} for k, lbl in PROGRESS_CATEGORIES]
     view["range"] = {"last": last if attempt_ids is not None else None, "tests_total": total, "choices": list(LAST_CHOICES)}
     user = (await db.execute(select(User.id, User.name, User.email).where(User.id == student_id))).first()
     view["student"] = {"id": user.id, "name": user.name, "email": user.email} if user else {"id": student_id}
