@@ -81,6 +81,14 @@ async def main():
     # same order as the PDF still works, and a wrong pairing shows up as "answer differs"
     how2, pairs2 = best_match(sols, pdf_order)
     assert all(pdf_order[i].tag == pdf_order[s["number"] - 1].tag for i, s in pairs2)
+    # wrong PDF for this test: answers agree only by chance → flagged
+    import random
+    random.seed(1)
+    other = [tq("Physics", i, random.choice("ABCD")) for i in range(40)]
+    wrong_sols = [{"number": i + 1, "image": "x", "page": 1, "subject": "Physics", "kind": "MCQ", "answer": random.choice("ABCD")} for i in range(40)]
+    _, wp = best_match(wrong_sols, other)
+    agree = sum(1 for i, s in wp if answer_agrees(other[i], s["answer"]))
+    assert agree < 0.6 * len(wp), agree
     assert answer_agrees(phys[0], "C") is False and answer_agrees(phys[2], "12.00") is True and answer_agrees(phys[0], None) is None
 
     # 4. endpoints on a test of 6 questions with a PDF of Q1..Q5 + Q7

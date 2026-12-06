@@ -212,6 +212,8 @@ async def read_solutions(
         "numbering": how,
         "answers_agree": agree,
         "answers_differ": differ,
+        # most answers disagree with the key: this PDF is almost surely for another test
+        "wrong_test": (agree + differ) >= 8 and agree < 0.6 * (agree + differ),
         "missing": [it["number"] for it in items if not it["image"]],
         "extra": [s["number"] for s in sols if id(s) not in used],
         "items": items,

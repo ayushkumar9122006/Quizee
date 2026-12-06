@@ -27,7 +27,7 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
     try {
       const d = await readSolutionsPdf(quiz.id, f)
       setData(d)
-      setUse(Object.fromEntries(d.items.map(it => [it.question_id, Boolean(it.image) && it.answer_check !== 'differs'])))
+      setUse(Object.fromEntries(d.items.map(it => [it.question_id, !d.wrong_test && Boolean(it.image) && it.answer_check !== 'differs'])))
     } catch (e2) {
       setErr(e2?.response?.data?.detail || 'Could not read this PDF. Check your internet and try again.')
     }
@@ -100,6 +100,13 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
 
       {data && (
         <>
+          {data.wrong_test && (
+            <div role="alert" style={{ padding: '14px 16px', borderRadius: 12, background: '#fef2f2', border: '1.5px solid #fca5a5', color: '#991b1b', fontSize: 14, marginBottom: 14, lineHeight: 1.6 }}>
+              <b><AlertTriangle size={16} style={{ verticalAlign: -3, marginRight: 6 }} aria-hidden />This PDF does not seem to be the solution of "{quiz.title}".</b><br />
+              Only {data.answers_agree} of {data.answers_agree + data.answers_differ} answers in the PDF match this test's answer key (about 1 in 4 match by chance).
+              Go back and open the test this PDF belongs to, or choose the right PDF. Nothing is ticked; you can still tick rows by hand if you are sure.
+            </div>
+          )}
           <div style={{ padding: '12px 14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13.5, color: '#334155', marginBottom: 14, lineHeight: 1.7 }}>
             Found <b>{data.found}</b> solutions in the PDF · matched <b>{data.matched}</b> of <b>{data.total_questions}</b> questions ({data.numbering}).
             {(data.answers_agree > 0 || data.answers_differ > 0) && (
