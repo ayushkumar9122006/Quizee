@@ -58,7 +58,12 @@ the AI on the review screen.
 
 Put a line `Solution` (alone on its line) under the answer / chapter line and write the worked
 solution below it, up to the next question. It is saved as a picture (maths stays exact) and students
-see it under the question after they submit. `Sol.` / `Explanation` headings also work.
+see it under the question after they submit (and in the downloaded response sheet). `Sol.` /
+`Explanation` headings also work. The `Answer: (B) …` line may be the last line of the solution
+(only the letter at the start is read as the key; for numerical questions the first number).
+Section banners may use a dot: `Physics · Section B (Numerical)`. A running page header such as
+`JEE MAIN MOCK TEST 2 · Detailed Solutions   Physics` and page numbers are left out automatically.
+This is the recommended way: one PDF with questions + solutions, imported with **Bulk Import PDF**.
 
 For a test that is already uploaded, use **Add solutions from PDF** on the test card: a solution PDF in
 this same layout (`Q1.` … with a `Solution` heading) is cut question by question; a PDF with only

@@ -279,7 +279,7 @@ def _solution_start(brows) -> Tuple[Optional[float], Optional[float]]:
     return None, None
 
 
-def _running_items(doc, items: List[_Item]) -> set:
+def _running_items(doc, items: List[_Item], keep_subject_only: bool = False) -> set:
     """Page headers / footers repeated on 3+ pages (e.g. "Mathematics", "TEST 1 · Solutions") and bare page
     numbers at the foot of a page, plus the pictures / lines inside those bands. Returns the ids of those items."""
     if len(doc) < 3:
@@ -300,6 +300,13 @@ def _running_items(doc, items: List[_Item]) -> set:
         if not (top or foot):
             continue
         t = norm(row)
+        raw = _row_text(row).strip()
+        if keep_subject_only and SUBJECT_ONLY_RE.match(raw):
+            continue       # "PHYSICS" alone at the top of each page: the importer reads it as the subject
+        # lines of the paper itself that can sit at the top of several pages: never a page header
+        if (SOLUTION_HEAD_RE.match(raw) or SOLUTION_INLINE_RE.match(raw) or QHEAD_RE.match(raw) or ANSWER_RE.match(raw)
+                or BANNER_RE.match(raw) or PARA_RE.match(raw) or CHAPTER_RE.match(raw) or LABEL_RE.match(raw)):
+            continue
         if len(pages[(t, round(row[0].rect.y0 / 6))]) >= 3 or (foot and re.fullmatch(r"(?:page\s*)?\d{1,3}(?:\s*(?:of|/)\s*\d{1,3})?", t)):
             drop.update(id(x) for x in row)
             b = band.setdefault(pg, [0.0, h])
@@ -411,6 +418,11 @@ def parse_layout(doc) -> Dict[str, Any]:
     options [{label, text, image}], answer_raw, section, section_kind, subject.
     """
     items = _collect(doc)
+    # page headers / footers / page numbers repeated on every page are not part of any question
+    # (a question or solution running onto the next page would otherwise carry them in its picture)
+    running = _running_items(doc, items, keep_subject_only=True)
+    if running:
+        items = [it for it in items if id(it) not in running]
     spans = [it for it in items if it.kind == "span"]
     rows = _rows(spans)
 

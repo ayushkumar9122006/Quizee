@@ -293,7 +293,12 @@ def _layout_answer(answer_raw: Optional[str], options: List[Dict[str, Any]]) -> 
         approx = re.search(r"[≈~]\s*([-+]?\d+(?:\.\d+)?)", raw)
         values = [nums[0]] + ([approx.group(1)] if approx and approx.group(1) != nums[0] else [])
         return None, " or ".join(values)
-    letters = [l.upper() for l in re.findall(r"\b([A-Fa-f1-6])\b", raw)]
+    # labels at the start only: "(C) 2.22" is C (the 2 of the option's value is not option 2);
+    # "(A), (C)", "A, C", "AC" style lists still give every label
+    lead = (re.match(r"^\(\s*[A-Fa-f1-6]\s*\)(?:\s*(?:,|&|\band\b)?\s*\(\s*[A-Fa-f1-6]\s*\))*", raw)
+            or re.match(r"^[A-Fa-f1-6](?:\s*(?:,|&|\band\b)\s*[A-Fa-f1-6]|\s+[A-F](?![A-Za-z0-9.]))*(?![A-Za-z0-9.])", raw))
+    src = lead.group(0) if lead else raw
+    letters = [l.upper() for l in re.findall(r"(?<![A-Za-z0-9.])([A-Fa-f1-6])(?![A-Za-z0-9.])", src)]
     letters = [chr(ord("A") + int(l) - 1) if l.isdigit() else l for l in letters]
     letters = list(dict.fromkeys(letters))
     if len(letters) == 1:

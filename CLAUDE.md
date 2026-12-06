@@ -161,6 +161,12 @@ order); each row shows "answer B ✓" or "answer differs" (unticked).
 Import of a paper with "Solution" headings keeps them too (parse_layout solution_image). Shown under each question in
 the result review (instead of the AI explanation) and in notebook practice. Owner's JEE Main Mock Test 1 solutions: 75/75.
 test_solutions_pdf.py (SOLUTION_PDF_SAMPLE=<path> also checks a real PDF).
+Owner's workflow from Dec 2026: ONE PDF per test with questions + "Solution" box + "Answer: (B) …" at the end of each
+solution (format: JEE_Main_Mock_Test_2_Solutions.pdf), imported with Bulk Import PDF; solutions saved as explanation_image.
+Parser: "Subject · Section B (Numerical)" banners; running page headers / footers / page numbers dropped
+(pdf_layout_parser._running_items, never lines like Solution / Q1. / Answer); importer reads only the leading option
+label ("(C) 2.22" = C). Response sheet PDF prints the solution picture under each question; fonts subset (27 MB → ~3 MB).
+"View Detailed Solutions" opens its tab on the tap (Safari pop-up blocker), else downloads.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and

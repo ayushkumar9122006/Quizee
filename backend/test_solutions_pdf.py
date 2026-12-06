@@ -90,6 +90,19 @@ async def main():
     assert agrees_fn(_Q("numerical", None, "41.56"), "41.56 (about 42)") is True
     assert agrees_fn(_Q("numerical", None, "-560"), "−560") is True
 
+    # 3c. importer: an answer line "(C) 2.22" is option C (the 2 of the value is not option 2 / B)
+    from services.pdf_importer_service import _layout_answer
+    four = [{}] * 4
+    assert _layout_answer("(C) 2.22", four) == (2, "C")
+    assert _layout_answer("(A) 50i + 100j", four) == (0, "A")
+    assert _layout_answer("(A), (C)", four) == (None, "A, C") and _layout_answer("A C", four) == (None, "A, C")
+    assert _layout_answer("2", four) == (1, "B") and _layout_answer("Option B", four) == (1, "B")
+    # importer: the page header of the 3b PDF is not part of the questions; each keeps its solution
+    lay2 = parse_layout(pymupdf.open(stream=doc.tobytes(), filetype="pdf"))["questions"]
+    assert all(lay2[n]["solution_image"] for n in (1, 2, 3, 4)), "every question keeps its solution"
+    assert not any("Detailed Solutions" in (q.get("text") or "") for q in lay2.values())
+    assert lay2[3]["section_kind"] == "Numerical" and lay2[4]["subject"] == "Physics"
+
     # 3. numbers restart for each subject → matched in order
     sols = [{"number": n, "image": "x", "page": 1} for n in (1, 2, 1, 2)]
     assert [i for i, _ in match(sols, 4)] == [0, 1, 2, 3]
