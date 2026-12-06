@@ -44,7 +44,7 @@ SUBJECTS = {"MATHEMATICS": "Mathematics", "MATHS": "Mathematics", "MATH": "Mathe
             "PHYSICS": "Physics", "CHEMISTRY": "Chemistry"}
 BANNER_RE = re.compile(
     r"^(?:(?:PART|SUBJECT)\s*[-–:]?\s*[A-C1-3]?\s*[-–:.]?\s*)?"
-    r"(?:(MATHEMATICS|MATHS|PHYSICS|CHEMISTRY)\b\s*[—–\-:]*\s*)?"
+    r"(?:(MATHEMATICS|MATHS|PHYSICS|CHEMISTRY)\b\s*[—–\-:·•|,]*\s*)?"
     r"(?:SECTION|PART)\s*[-–]?\s*([A-H1-8])\b\s*[:\-–—.]?\s*(.*)$",
     re.IGNORECASE,
 )
@@ -279,6 +279,41 @@ def _solution_start(brows) -> Tuple[Optional[float], Optional[float]]:
     return None, None
 
 
+def _running_items(doc, items: List[_Item]) -> set:
+    """Page headers / footers repeated on 3+ pages (e.g. "Mathematics", "TEST 1 · Solutions") and bare page
+    numbers at the foot of a page, plus the pictures / lines inside those bands. Returns the ids of those items."""
+    if len(doc) < 3:
+        return set()
+    rows = _rows([it for it in items if it.kind == "span"])
+    # the subject name in a header changes from part to part ("TEST 1 · Solutions   Physics"): left out of the key
+    norm = lambda row: re.sub(r"\s+", " ", re.sub(r"(?i)\b(?:mathematics|maths|physics|chemistry)\b", "", _row_text(row))).strip().lower()
+    pages: Dict[Tuple[str, int], set] = {}
+    for row in rows:
+        pages.setdefault((norm(row), round(row[0].rect.y0 / 6)), set()).add(row[0].page)
+    drop = set()
+    band: Dict[int, List[float]] = {}            # page → [header bottom, footer top]
+    for row in rows:
+        pg = row[0].page
+        h = doc[pg].rect.height
+        y0, y1 = min(x.rect.y0 for x in row), max(x.rect.y1 for x in row)
+        top, foot = y1 < 0.1 * h, y0 > 0.9 * h
+        if not (top or foot):
+            continue
+        t = norm(row)
+        if len(pages[(t, round(row[0].rect.y0 / 6))]) >= 3 or (foot and re.fullmatch(r"(?:page\s*)?\d{1,3}(?:\s*(?:of|/)\s*\d{1,3})?", t)):
+            drop.update(id(x) for x in row)
+            b = band.setdefault(pg, [0.0, h])
+            if top:
+                b[0] = max(b[0], y1)
+            else:
+                b[1] = min(b[1], y0)
+    for it in items:
+        b = band.get(it.page)
+        if b and it.kind != "span" and (it.rect.y1 <= b[0] + 6 or it.rect.y0 >= b[1] - 6):
+            drop.add(id(it))
+    return drop
+
+
 def parse_solutions(doc) -> Dict[str, Any]:
     """
     Solutions of a solution PDF, one picture per question, in reading order:
@@ -290,10 +325,18 @@ def parse_solutions(doc) -> Dict[str, Any]:
     solutions can be matched to a test whose sections were put in another order.
     """
     items = _collect(doc)
+    running = _running_items(doc, items)
+    # running page headers name the subject ("Mathematics" on every page): they only change the subject
+    soft: List[Tuple[float, Optional[str], Optional[str]]] = []
+    for row in _rows([it for it in items if it.kind == "span" and id(it) in running]):
+        names = {SUBJECTS[w.upper()] for w in re.findall(r"(?i)\b(MATHEMATICS|MATHS|PHYSICS|CHEMISTRY)\b", _row_text(row))}
+        if len(names) == 1:
+            soft.append((min(x.gy0 for x in row), names.pop(), "soft"))
+    items = [it for it in items if id(it) not in running]
     rows = _rows([it for it in items if it.kind == "span"])
     heads: List[Tuple[float, float, int]] = []
     bounds: List[float] = []
-    banners: List[Tuple[float, Optional[str], Optional[str]]] = []    # (gy, subject, kind)
+    banners: List[Tuple[float, Optional[str], Optional[str]]] = list(soft)    # (gy, subject, kind)
     for row in rows:
         txt = _row_text(row)
         m = QHEAD_RE.match(row[0].text.strip()) or QHEAD_RE.match(txt)
@@ -311,6 +354,7 @@ def parse_solutions(doc) -> Dict[str, Any]:
                 else:
                     banners.append((gy, SUBJECTS.get(sm.group(1).upper()), None))
     bounds.sort()
+    banners.sort(key=lambda b: b[0])
     blocks = []
     for gy0, gy1, num in heads:
         end = next((b for b in bounds if b > gy0 + 1), float("inf"))
@@ -320,20 +364,31 @@ def parse_solutions(doc) -> Dict[str, Any]:
         for bgy, bsubj, bkind in banners:
             if bgy >= gy0:
                 break
+            if bkind == "soft":
+                if bsubj != subj:
+                    subj, kind = bsubj, None
+                continue
             if bsubj:
                 subj, kind = bsubj, None
             if bkind:
                 kind = None if bkind == "?" else bkind
         answer, q_end = None, sol_top
         for r in brows:
-            if start is not None and min(x.gy0 for x in r) >= start:
-                break
             t = _row_text(r)
             am = ANSWER_RE.match(t)
+            if start is not None and min(x.gy0 for x in r) >= start:
+                if am and answer is None:       # "Answer: (B) 176" printed at the end of the solution
+                    answer = am.group(1).strip()
+                continue
             if am or CHAPTER_RE.match(t):
                 q_end = min(x.gy0 for x in r) if q_end is None else min(q_end, min(x.gy0 for x in r))
             if am and answer is None:
                 answer = am.group(1).strip()
+        if start is not None:
+            # a box / bar drawn behind the "Solution" heading is left out too
+            top = sol_top if sol_top is not None else start
+            start = max([start] + [it.gy1 + 0.5 for it in items
+                                   if it.kind == "draw" and it.gy0 >= top - 4 and it.gy1 <= start + 12])
         blocks.append((gy0, end, num, start, subj, kind, answer, q_end))
     with_heading = any(b[3] is not None for b in blocks)
     out = []
