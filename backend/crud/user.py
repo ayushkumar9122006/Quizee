@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 from models.all_models import User, RefreshToken
 from schemas.user import UserCreate
 from utils.security import hash_password, hash_password_async, verify_password_async
@@ -8,8 +8,14 @@ from typing import Optional
 
 
 async def get_user_by_email(db: AsyncSession, email: str) -> Optional[User]:
-    result = await db.execute(select(User).where(User.email == email))
-    return result.scalar_one_or_none()
+    """Capital letters do not matter: "Riya@Gmail.com" and "riya@gmail.com" are the same account.
+    (If an old pair of accounts differs only in capitals, the exact match wins.)"""
+    clean = (email or "").strip()
+    rows = (await db.execute(
+        select(User).where(func.lower(User.email) == clean.lower())
+        .order_by((User.email == clean).desc(), User.created_at)
+    )).scalars().all()
+    return rows[0] if rows else None
 
 
 async def get_user_by_id(db: AsyncSession, user_id: str) -> Optional[User]:
@@ -19,7 +25,7 @@ async def get_user_by_id(db: AsyncSession, user_id: str) -> Optional[User]:
 
 async def create_user(db: AsyncSession, data: UserCreate) -> User:
     user = User(
-        email=data.email,
+        email=str(data.email).strip().lower(),   # always saved in small letters
         name=data.name,
         hashed_password=await hash_password_async(data.password),
         role=data.role,
