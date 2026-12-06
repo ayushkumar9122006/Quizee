@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight } from 'lucide-react'
+import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight, PlayCircle } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -8,6 +8,7 @@ import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
 import TestPlannerCard from './TestPlannerCard.jsx'
 import UrgentNotices from '../Notice/UrgentNotices.jsx'
+import { DEMO_MINUTES, DEMO_QUESTIONS } from '../../services/demoTest.js'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 
 function greeting() {
@@ -47,7 +48,8 @@ export default function StudentHome({
   histCount = 0,
   onViewAttempt,
   unreadCount = 0,
-  onOpenNotices
+  onOpenNotices,
+  onStartDemo
 }) {
   const { quizzes, loading, error, reload } = usePublishedQuizzes()
   const [streak] = useStreak(Boolean(onNotebook))
@@ -267,6 +269,18 @@ export default function StudentHome({
       {/* Urgent notices: shown in full right here */}
       <UrgentNotices refreshKey={unreadCount} />
 
+      {/* First-time students: a short practice test on the real exam screen */}
+      {onStartDemo && histCount === 0 && (
+        <div className="demo-card">
+          <div className="demo-card-icon"><PlayCircle size={22} aria-hidden /></div>
+          <div className="demo-card-text">
+            <strong>New here? Try a {DEMO_MINUTES}-minute demo test</strong>
+            <span>{DEMO_QUESTIONS.length} easy questions on the same screen as the real exam. Practice only: no rank, nothing saved.</span>
+          </div>
+          <button type="button" className="btn-pri" onClick={onStartDemo}>Start demo</button>
+        </div>
+      )}
+
       {/* Shortcuts */}
       <nav className="home-tiles" aria-label="Shortcuts">
         {[
@@ -289,6 +303,11 @@ export default function StudentHome({
 
       <div className="home-section-head">
         <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: '#0f172a' }}>Your Tests</h3>
+        {onStartDemo && histCount > 0 && (
+          <button type="button" className="btn-ghost demo-link" onClick={onStartDemo}>
+            <PlayCircle size={14} aria-hidden /> Try the demo test
+          </button>
+        )}
       </div>
 
       {/* Notice Alert Banner (if unread notices exist) */}
