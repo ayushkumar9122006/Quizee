@@ -7,9 +7,13 @@ DELETE /quizzes/{id}/solutions       (admin) remove every per-question solution 
 
 The PDF needs "Q1." style headers (same as the question format). With "Solution" headings only the
 part under the heading is kept; otherwise the whole block of each question is its solution.
-Numbers that restart for each subject are matched in order instead.
+Matching: same subject + type, k-th with k-th (right even when the test's sections are in another
+order than the PDF), by number, or in order; the one whose "Answer:" lines agree most with the
+test's answer key wins, and each question shows whether its answer agrees.
 """
 import asyncio
+import json
+import re
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
@@ -60,6 +64,90 @@ def match(solutions: list, n_questions: int) -> list:
     return pairs
 
 
+def _subject_of(q) -> Optional[str]:
+    for v in (getattr(q, "subject", None), getattr(q, "section", None)):
+        m = re.search(r"phys|chem|math", v or "", re.IGNORECASE)
+        if m:
+            return {"phys": "Physics", "chem": "Chemistry", "math": "Mathematics"}[m.group(0).lower()]
+    return None
+
+
+def _is_number(a: Optional[str]) -> bool:
+    return bool(a) and bool(re.fullmatch(r"[-+]?\d+(?:\.\d+)?(?:\s*(?:to|–|-|or)\s*[-+]?\d+(?:\.\d+)?)?", a.strip()))
+
+
+def _group_key_sol(s) -> tuple:
+    numeric = s.get("kind") == "Numerical" or (not s.get("kind") and _is_number(s.get("answer")))
+    return (s.get("subject"), numeric)
+
+
+def _group_key_q(q) -> tuple:
+    return (_subject_of(q), (q.question_type or "") == "numerical")
+
+
+def match_by_group(solutions: list, questions: list) -> list:
+    """Same subject + same type (numerical or not), k-th with k-th: right even when the test's sections
+    were put in another order than the PDF (e.g. Mathematics first)."""
+    if not solutions or any(not s.get("subject") for s in solutions) or any(not _subject_of(q) for q in questions):
+        return []
+    want: dict = {}
+    for i, q in enumerate(questions):
+        want.setdefault(_group_key_q(q), []).append(i)
+    taken: dict = {}
+    pairs = []
+    for s in solutions:
+        k = _group_key_sol(s)
+        idx = want.get(k, [])
+        n = taken.get(k, 0)
+        if n < len(idx):
+            pairs.append((idx[n], s))
+            taken[k] = n + 1
+    return pairs
+
+
+def answer_agrees(q, answer: Optional[str]) -> Optional[bool]:
+    """Does the PDF's "Answer: …" agree with the test's key? None when either is missing."""
+    from crud.session import evaluate_answer, has_answer_key
+    if not answer or not has_answer_key(q):
+        return None
+    a = answer.strip()
+    letters = re.findall(r"\b([A-D])\b", a.upper())
+    t = (q.question_type or "single_correct")
+    if t == "numerical":
+        r = evaluate_answer(q, None, re.split(r"\s*(?:to|or|,)\s*", a)[0])
+    elif t == "multi_correct":
+        r = evaluate_answer(q, None, json.dumps(letters)) if letters else {"kind": "wrong"}
+    else:
+        if len(letters) != 1:
+            return False
+        r = evaluate_answer(q, ord(letters[0]) - 65, None)
+    return r["kind"] == "correct"
+
+
+def best_match(solutions: list, questions: list) -> tuple:
+    """Try subject+type, number and reading order; keep the one whose answers agree most with the key."""
+    cands = [("by subject and type", match_by_group(solutions, questions)),
+             ("by question number", match(solutions, len(questions)) if len({s["number"] for s in solutions}) == len(solutions) else []),
+             ("in order", [(i, s) for i, s in enumerate(solutions[:len(questions)])])]
+    most = max((len(p) for _, p in cands), default=0)
+    best = None
+    for prio, (name, pairs) in enumerate(cands):
+        if not pairs or len(pairs) < most / 2:      # a way that leaves most questions out is not a match
+            continue
+        checks = [answer_agrees(questions[i], s.get("answer")) for i, s in pairs]
+        # fewest answers that disagree with the key wins; on a tie the safer way (listed first) is kept
+        score = (-sum(1 for c in checks if c is False), -prio)
+        if best is None or score > best[0]:
+            best = (score, name, pairs)
+    return (best[1], best[2]) if best else ("", [])
+
+
+def _test_answer(q) -> str:
+    if q.raw_answer:
+        return str(q.raw_answer)
+    return chr(65 + q.correct_answer) if q.correct_answer is not None else ""
+
+
 def _preview(q: Question) -> str:
     t = (q.text or "").strip()
     return (t[:90] + "…") if len(t) > 90 else t
@@ -92,12 +180,16 @@ async def read_solutions(
             "have real text (a scanned PDF cannot be read)."))
 
     questions = await _questions(db, quiz_id)
-    pairs = match(sols, len(questions))
+    how, pairs = best_match(sols, questions)
     used = {id(s) for _, s in pairs}
     by_index = {i: s for i, s in pairs}
     items = []
+    agree = differ = 0
     for i, q in enumerate(questions):
         s = by_index.get(i)
+        check = answer_agrees(q, s.get("answer")) if s else None
+        agree += check is True
+        differ += check is False
         items.append({
             "question_id": q.id,
             "number": i + 1,
@@ -108,13 +200,18 @@ async def read_solutions(
             "image": s["image"] if s else None,
             "pdf_number": s["number"] if s else None,
             "pdf_page": s["page"] if s else None,
+            "pdf_answer": s.get("answer") if s else None,
+            "test_answer": _test_answer(q),
+            "answer_check": "match" if check is True else "differs" if check is False else None,
         })
     return {
         "total_questions": len(questions),
         "found": len(sols),
         "matched": len(pairs),
         "with_heading": parsed["with_heading"],
-        "numbering": "by number" if len({s['number'] for s in sols}) == len(sols) else "in order",
+        "numbering": how,
+        "answers_agree": agree,
+        "answers_differ": differ,
         "missing": [it["number"] for it in items if not it["image"]],
         "extra": [s["number"] for s in sols if id(s) not in used],
         "items": items,

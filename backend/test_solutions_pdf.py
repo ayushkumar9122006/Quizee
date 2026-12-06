@@ -58,6 +58,31 @@ async def main():
     assert [i for i, _ in match(sols, 4)] == [0, 1, 2, 3]
     assert [i for i, _ in match([{"number": n} for n in (2, 5, 9)], 6)] == [1, 4]   # 9 is not in the test
 
+    # 3b. test saved with Mathematics first, PDF in Physics → Chemistry → Mathematics order:
+    #     matched by subject + type, confirmed by the "Answer:" lines
+    from types import SimpleNamespace as NS
+    from routers.solutions import best_match, answer_agrees
+    def tq(subj, n, ans, numeric=False):
+        return NS(subject=subj, section=f"{subj} – Section {'B' if numeric else 'A'}", question_type="numerical" if numeric else "single_correct",
+                  raw_answer=str(ans) if numeric else ans, correct_answer=None if numeric else "ABCD".index(ans),
+                  positive_marks=4, negative_marks=1, marks=4, tag=f"{subj[:4]}{n}")
+    phys = [tq("Physics", 1, "B"), tq("Physics", 2, "C"), tq("Physics", 3, 12, True)]
+    chem = [tq("Chemistry", 1, "A"), tq("Chemistry", 2, "D")]
+    math = [tq("Mathematics", 1, "C"), tq("Mathematics", 2, 7, True)]
+    pdf_order = phys + chem + math
+    sols = [{"number": i + 1, "image": "x", "page": 1, "subject": q.subject,
+             "kind": "Numerical" if q.question_type == "numerical" else "MCQ",
+             "answer": q.raw_answer if q.question_type == "numerical" else "ABCD"[q.correct_answer]} for i, q in enumerate(pdf_order)]
+    test = math + phys + chem
+    how, pairs = best_match(sols, test)
+    assert how == "by subject and type", how
+    assert all(test[i].tag == pdf_order[s["number"] - 1].tag for i, s in pairs) and len(pairs) == 7
+    assert all(answer_agrees(test[i], s["answer"]) for i, s in pairs)
+    # same order as the PDF still works, and a wrong pairing shows up as "answer differs"
+    how2, pairs2 = best_match(sols, pdf_order)
+    assert all(pdf_order[i].tag == pdf_order[s["number"] - 1].tag for i, s in pairs2)
+    assert answer_agrees(phys[0], "C") is False and answer_agrees(phys[2], "12.00") is True and answer_agrees(phys[0], None) is None
+
     # 4. endpoints on a test of 6 questions with a PDF of Q1..Q5 + Q7
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     async with engine.begin() as conn:
@@ -74,6 +99,7 @@ async def main():
         d = await read_solutions(quiz_id, up, db, admin)
         assert d["found"] == 6 and d["matched"] == 5 and d["missing"] == [6] and d["extra"] == [7], d
         assert d["items"][3]["pdf_number"] == 4 and d["items"][5]["image"] is None
+        assert d["items"][0]["pdf_answer"] == "B" and d["items"][0]["answer_check"] == "match", d["items"][0]
 
         items = [SolutionItem(question_id=it["question_id"], image=it["image"]) for it in d["items"] if it["image"]]
         res = await save_solutions(quiz_id, SaveSolutions(items=items), BackgroundTasks(), db, admin)

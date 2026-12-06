@@ -27,7 +27,7 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
     try {
       const d = await readSolutionsPdf(quiz.id, f)
       setData(d)
-      setUse(Object.fromEntries(d.items.map(it => [it.question_id, Boolean(it.image)])))
+      setUse(Object.fromEntries(d.items.map(it => [it.question_id, Boolean(it.image) && it.answer_check !== 'differs'])))
     } catch (e2) {
       setErr(e2?.response?.data?.detail || 'Could not read this PDF. Check your internet and try again.')
     }
@@ -101,7 +101,14 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
       {data && (
         <>
           <div style={{ padding: '12px 14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13.5, color: '#334155', marginBottom: 14, lineHeight: 1.7 }}>
-            Found <b>{data.found}</b> solutions in the PDF · matched <b>{data.matched}</b> of <b>{data.total_questions}</b> questions ({data.numbering === 'in order' ? 'numbers restart, matched in order' : 'matched by question number'}).
+            Found <b>{data.found}</b> solutions in the PDF · matched <b>{data.matched}</b> of <b>{data.total_questions}</b> questions ({data.numbering}).
+            {(data.answers_agree > 0 || data.answers_differ > 0) && (
+              <div style={{ color: data.answers_differ ? '#b45309' : '#047857', fontWeight: 600 }}>
+                {data.answers_differ
+                  ? <><AlertTriangle size={14} style={{ verticalAlign: -2 }} aria-hidden /> The answer in the PDF agrees with the test's key for {data.answers_agree} questions and differs for {data.answers_differ} (unticked below, check them).</>
+                  : <><CheckCircle2 size={14} style={{ verticalAlign: -2 }} aria-hidden /> The answer in the PDF agrees with the test's answer key for all {data.answers_agree} matched questions.</>}
+              </div>
+            )}
             {data.missing.length > 0 && <div style={{ color: '#b45309' }}><AlertTriangle size={14} style={{ verticalAlign: -2 }} aria-hidden /> No solution for Q{data.missing.slice(0, 20).join(', Q')}{data.missing.length > 20 ? '…' : ''}</div>}
             {data.extra.length > 0 && <div style={{ color: '#b45309' }}><AlertTriangle size={14} style={{ verticalAlign: -2 }} aria-hidden /> In the PDF but not in this test: Q{data.extra.slice(0, 20).join(', Q')}</div>}
             <div style={{ color: '#64748b' }}>Check a few below: the question on the left, its solution on the right. Untick any that do not match.</div>
@@ -112,11 +119,13 @@ export default function SolutionsFromPdf({ quiz, onBack }) {
               <div key={it.question_id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, padding: 12, borderRadius: 14,
                 border: `1.5px solid ${it.image && use[it.question_id] ? '#c7d2fe' : '#e5e7eb'}`, background: '#fff', opacity: it.image && !use[it.question_id] ? 0.6 : 1 }}>
                 <div style={{ minWidth: 0 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14, color: '#111827', marginBottom: 6, cursor: it.image ? 'pointer' : 'default' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontWeight: 800, fontSize: 14, color: '#111827', marginBottom: 6, cursor: it.image ? 'pointer' : 'default' }}>
                     <input type="checkbox" disabled={!it.image} checked={!!use[it.question_id]}
                       onChange={e => setUse(u => ({ ...u, [it.question_id]: e.target.checked }))} style={{ width: 18, height: 18 }} />
                     Q{it.number}
                     <span style={{ fontWeight: 600, fontSize: 12, color: '#64748b' }}>{it.section}</span>
+                    {it.answer_check === 'differs' && <span style={{ fontWeight: 700, fontSize: 11, color: '#b91c1c', background: '#fef2f2', padding: '1px 7px', borderRadius: 999 }}>answer differs: PDF {it.pdf_answer} · test {it.test_answer}</span>}
+                    {it.answer_check === 'match' && <span style={{ fontWeight: 700, fontSize: 11, color: '#047857', background: '#ecfdf5', padding: '1px 7px', borderRadius: 999 }}>answer {it.pdf_answer} ✓</span>}
                     {it.has_solution && <span style={{ fontWeight: 700, fontSize: 11, color: '#92400e', background: '#fffbeb', padding: '1px 7px', borderRadius: 999 }}>will replace</span>}
                   </label>
                   {it.question_text
