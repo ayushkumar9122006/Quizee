@@ -43,6 +43,10 @@ async def create_quiz(db: AsyncSession, data: QuizCreate, creator_id: str) -> Qu
         time_per_q_sec = data.time_per_q_sec or 300
         tot_min = round((time_per_q_sec * total_q) / 60.0, 2)
 
+    if data.solution_pdf:
+        from services.pdf_compress import shrink_data_url
+        data.solution_pdf = await shrink_data_url(data.solution_pdf, 15 * 1024 * 1024)
+
     quiz = Quiz(
         title=data.title,
         description=data.description,
@@ -140,6 +144,9 @@ async def update_quiz(db: AsyncSession, quiz_id: str, data: QuizUpdate) -> Optio
     if not quiz:
         return None
     dump = data.model_dump(exclude_none=True)
+    if dump.get("solution_pdf"):
+        from services.pdf_compress import shrink_data_url
+        dump["solution_pdf"] = await shrink_data_url(dump["solution_pdf"], 15 * 1024 * 1024)
     if "total_duration_minutes" in dump:
         tot_min = round(float(dump["total_duration_minutes"]), 2)
         total_q = len(quiz.questions) or 1

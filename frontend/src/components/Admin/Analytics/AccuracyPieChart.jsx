@@ -2,9 +2,10 @@ import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend
 } from 'recharts'
 
-export default function AccuracyPieChart({ correct, wrong, skipped }) {
+export default function AccuracyPieChart({ correct, partial = 0, wrong, skipped }) {
   const data = [
     { name: 'Correct', value: correct,  color: '#22c55e' },
+    { name: 'Partly correct', value: partial, color: '#f59e0b' },
     { name: 'Wrong',   value: wrong,    color: '#ef4444' },
     { name: 'Skipped', value: skipped,  color: '#d1d5db' },
   ].filter(d => d.value > 0)

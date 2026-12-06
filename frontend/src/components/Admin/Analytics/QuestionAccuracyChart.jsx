@@ -6,8 +6,9 @@ import {
 export default function QuestionAccuracyChart({ questionStats }) {
   if (!questionStats?.length) return null
 
-  const data = questionStats.map((q, i) => ({
-    name: `Q${i + 1}`,
+  // hardest first; the label is the question's own number in the test
+  const data = [...questionStats].sort((a, b) => a.accuracy_pct - b.accuracy_pct || (a.number || 0) - (b.number || 0)).map((q, i) => ({
+    name: `Q${q.number ?? i + 1}`,
     label: q.question_text,
     accuracy: q.accuracy_pct,
     correct: q.correct,
@@ -28,11 +29,11 @@ export default function QuestionAccuracyChart({ questionStats }) {
           <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" horizontal={false} />
           <XAxis type="number" domain={[0,100]} tick={{ fontSize:11, fill:'#9ca3af' }}
             tickFormatter={v => `${v}%`} />
-          <YAxis type="category" dataKey="name" tick={{ fontSize:12, fill:'#374151' }} width={28} />
+          <YAxis type="category" dataKey="name" tick={{ fontSize:12, fill:'#374151' }} width={36} />
           <Tooltip
             contentStyle={{ border:'1px solid #e5e7eb', borderRadius:8, fontSize:12 }}
             formatter={(v, name, props) => [
-              `${v}% accuracy`,
+              `${v}% got it right`,
               `${props.payload.label?.slice(0,50)}${props.payload.label?.length > 50 ? '…' : ''}`,
             ]}
           />

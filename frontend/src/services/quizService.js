@@ -5,7 +5,7 @@
 import api from './api.js'
 
 export async function createQuiz(quizData) {
-  const { data } = await api.post('/quizzes/', quizData)
+  const { data } = await api.post('/quizzes/', quizData, { timeout: 300000 })   // a big solution PDF is compressed on the server
   return data
 }
 
@@ -43,6 +43,7 @@ export async function uploadSolutionPdf(quizId, file) {
   formData.append('file', file)
   const { data } = await api.post(`/quizzes/${quizId}/solution-pdf`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000,   // big PDFs are compressed on the server first
   })
   return data
 }

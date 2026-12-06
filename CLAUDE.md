@@ -145,6 +145,12 @@ only shows "x of y tagged" + a button that opens the review. Submit now counts q
 Requests & Feedback (migration 0018 feedback table, routers/feedback.py, components/Feedback/): students send a test request,
 feedback on a test (with 1–5 stars), app feedback, a problem or other (20 a day max) and see status + reply; admin dashboard
 button "Requests & Feedback" (red count of new) lists all, filter by status / type, reply, set status, delete. test_feedback.py.
+Dec 2026 fixes: solution PDFs over 15 MB (up to 40 MB) are compressed on upload (services/pdf_compress.py: pictures
+re-saved as JPEG at 150/110/90 dpi one at a time, worker thread; also for a PDF sent with a new test);
+test_solution_pdf_compress.py. Login brand panel "Sample report" box removed. Analytics (services/analytics_service.py,
+rewritten): students only for a test they submitted (403 otherwise; button only on completed cards), only their own data;
+every keyed question counts (never opened = skipped), correct/partial/wrong/skipped via evaluate_answer (numerical no longer
+"skipped"), accuracy = correct ÷ attempted, score % separate, negative scores in the 0-20% bucket; test_analytics.py.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
