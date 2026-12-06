@@ -3,6 +3,8 @@ import { Clock, Lock, ClipboardList } from 'lucide-react'
 import StudentHome from '../components/Student/StudentHome.jsx'
 import AttemptHistory from '../components/Student/AttemptHistory.jsx'
 import QuizAttempt from '../components/Quiz/QuizAttempt.jsx'
+import DemoResult from '../components/Student/DemoResult.jsx'
+import { makeDemoQuiz, clearOldDemoRuns, gradeDemo } from '../services/demoTest.js'
 import Results from '../components/Quiz/Results.jsx'
 import AnalyticsDashboard from '../components/Admin/Analytics/AnalyticsDashboard.jsx'
 import CelebrationOverlay from '../components/Quiz/CelebrationOverlay.jsx'
@@ -52,6 +54,21 @@ export default function StudentPage({
   const [session, setSession] = useState(null)
   const [leaderboard, setLeaderboard] = useState([])
   const [analyticsQuiz, setAnalyticsQuiz] = useState(null)
+  // Built-in demo test (browser only): the running demo quiz, then its result
+  const [demoQuiz, setDemoQuiz] = useState(null)
+  const [demoResult, setDemoResult] = useState(null)
+  useEffect(() => { if (screen !== 'quiz' && demoQuiz) setDemoQuiz(null) }, [screen, demoQuiz])
+  const startDemo = () => {
+    enterFullscreen()   // inside the click, like a real test
+    clearOldDemoRuns()
+    setDemoResult(null)
+    setDemoQuiz(makeDemoQuiz())
+    setScreen('quiz')
+  }
+  const handleDemoSubmit = async (answers) => {
+    setDemoResult(gradeDemo(answers))
+    setScreen('demoResult')
+  }
 
   // Pre-test instructions modal state
   const [instructionTarget, setInstructionTarget] = useState(null)
@@ -526,6 +543,7 @@ export default function StudentPage({
         onViewAttempt={a => { setViewingAttempt(a); setScreen('historyDetail') }}
         unreadCount={unreadCount}
         onOpenNotices={() => setScreen('notices')}
+        onStartDemo={startDemo}
       />
       {instructionModal}
       {celebrationResult && (
@@ -570,6 +588,14 @@ export default function StudentPage({
       quiz={analyticsQuiz}
       onBack={() => setScreen('home')}
     />
+  )
+
+  if (screen === 'quiz' && demoQuiz) return (
+    <QuizAttempt key={demoQuiz.id} quiz={demoQuiz} userName={user?.name} userId={user?.id} onSubmit={handleDemoSubmit} />
+  )
+
+  if (screen === 'demoResult' && demoResult) return (
+    <DemoResult result={demoResult} onHome={() => setScreen('home')} onRetry={startDemo} />
   )
 
   if (screen === 'quiz' && activeQuiz) return (

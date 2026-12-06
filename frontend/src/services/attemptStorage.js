@@ -8,7 +8,7 @@
  * this only restores answers, position, review marks, per-question time and
  * tab-switch strikes.
  */
-const FIELDS = ['deadline', 'answers', 'cur', 'marked', 'qtimes', 'spent', 'tab_switches']
+const FIELDS = ['deadline', 'answers', 'cur', 'marked', 'qtimes', 'spent', 'tab_switches', 'visited']
 
 export function attemptKey(userId, quizId, field) {
   return `quizee_attempt_${userId || 'anon'}_${quizId}_${field}`
