@@ -154,7 +154,10 @@ every keyed question counts (never opened = skipped), correct/partial/wrong/skip
 Per-question solutions (Dec 2026): questions.explanation_image (picture of the worked solution). Admin card button
 "Add solutions from PDF" (components/Admin/SolutionsFromPdf.jsx, routers/solutions.py: POST /quizzes/{id}/solutions/read,
 PUT / DELETE /quizzes/{id}/solutions) cuts a solution PDF per "Q1." block (only the part under a "Solution" heading when
-there is one; numbers restarting per subject → matched in order), preview + untick, save; optional keep as Solution PDF.
+there is one), preview + untick, save; optional keep as Solution PDF. Matching (routers/solutions.best_match): same subject +
+type (numerical or not) k-th with k-th (test sections may be in another order than the PDF, e.g. Mathematics first), by
+number, or in order; the PDF's "Answer:" line is checked against the test's key, fewest disagreements wins (tie → that
+order); each row shows "answer B ✓" or "answer differs" (unticked).
 Import of a paper with "Solution" headings keeps them too (parse_layout solution_image). Shown under each question in
 the result review (instead of the AI explanation) and in notebook practice. Owner's JEE Main Mock Test 1 solutions: 75/75.
 test_solutions_pdf.py (SOLUTION_PDF_SAMPLE=<path> also checks a real PDF).

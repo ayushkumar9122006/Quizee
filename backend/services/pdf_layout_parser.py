@@ -280,15 +280,18 @@ def _solution_start(brows) -> Tuple[Optional[float], Optional[float]]:
 def parse_solutions(doc) -> Dict[str, Any]:
     """
     Solutions of a solution PDF, one picture per question, in reading order:
-    → {"solutions": [{"number", "image", "page"}], "with_heading": bool}
+    → {"solutions": [{"number", "image", "page", "subject", "kind", "answer"}], "with_heading": bool}
     A question block is "Q12." up to the next question / subject banner. When the PDF has
     "Solution" headings only the part under the heading is kept (the question and its options are
-    usually printed above it); otherwise the whole block is the solution.
+    usually printed above it); otherwise the whole block is the solution. subject / kind come from the
+    banners above ("PHYSICS - SECTION B: NUMERICAL …") and answer from an "Answer: B" line, so the
+    solutions can be matched to a test whose sections were put in another order.
     """
     items = _collect(doc)
     rows = _rows([it for it in items if it.kind == "span"])
     heads: List[Tuple[float, float, int]] = []
     bounds: List[float] = []
+    banners: List[Tuple[float, Optional[str], Optional[str]]] = []    # (gy, subject, kind)
     for row in rows:
         txt = _row_text(row)
         m = QHEAD_RE.match(row[0].text.strip()) or QHEAD_RE.match(txt)
@@ -296,23 +299,47 @@ def parse_solutions(doc) -> Dict[str, Any]:
             heads.append((row[0].gy0, row[0].gy1, int(m.group(1))))
             bounds.append(row[0].gy0)
             continue
-        if len(txt) <= 140 and (BANNER_RE.match(txt) or SUBJECT_ONLY_RE.match(txt)):
-            bounds.append(min(x.gy0 for x in row))
+        if len(txt) <= 140:
+            bm, sm = BANNER_RE.match(txt), SUBJECT_ONLY_RE.match(txt)
+            if bm or sm:
+                gy = min(x.gy0 for x in row)
+                bounds.append(gy)
+                if bm:
+                    banners.append((gy, SUBJECTS.get((bm.group(1) or "").upper()), _section_kind(bm.group(3)) or "?"))
+                else:
+                    banners.append((gy, SUBJECTS.get(sm.group(1).upper()), None))
     bounds.sort()
     blocks = []
     for gy0, gy1, num in heads:
         end = next((b for b in bounds if b > gy0 + 1), float("inf"))
         brows = [r for r in rows if gy0 - 2 <= min(x.gy0 for x in r) < end - 0.5]
         _, start = _solution_start(brows)
-        blocks.append((gy0, end, num, start))
+        subj = kind = None
+        for bgy, bsubj, bkind in banners:
+            if bgy >= gy0:
+                break
+            if bsubj:
+                subj, kind = bsubj, None
+            if bkind:
+                kind = None if bkind == "?" else bkind
+        answer = None
+        for r in brows:
+            if start is not None and min(x.gy0 for x in r) >= start:
+                break
+            am = ANSWER_RE.match(_row_text(r))
+            if am:
+                answer = am.group(1).strip()
+                break
+        blocks.append((gy0, end, num, start, subj, kind, answer))
     with_heading = any(b[3] is not None for b in blocks)
     out = []
-    for gy0, end, num, start in blocks:
+    for gy0, end, num, start, subj, kind, answer in blocks:
         if with_heading and start is None:
             image = None
         else:
             image = _crop(doc, items, start if start is not None else gy0 - 0.5, end - 0.5)
-        out.append({"number": num, "image": image, "page": int(gy0 // PAGE_STRIDE) + 1})
+        out.append({"number": num, "image": image, "page": int(gy0 // PAGE_STRIDE) + 1,
+                    "subject": subj, "kind": kind, "answer": answer})
     return {"solutions": out, "with_heading": with_heading}
 
 
