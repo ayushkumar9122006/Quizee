@@ -262,7 +262,7 @@ async def run_resend_test_suite():
         await client.post("/auth/register", json={
             "email": expired_email,
             "name": "Expired Tester",
-            "password": "password123",
+            "password": "Kota#Phy42",
             "role": "student"
         })
         with patch("services.email_service._send_resend_async", new_callable=AsyncMock) as mock_resend, \
@@ -301,7 +301,7 @@ async def run_resend_test_suite():
         await client.post("/auth/register", json={
             "email": failing_email,
             "name": "Fail Tester",
-            "password": "password123",
+            "password": "Kota#Phy42",
             "role": "student"
         })
         with patch("services.email_service._send_resend_async", new_callable=AsyncMock) as mock_resend, \

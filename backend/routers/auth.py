@@ -23,6 +23,10 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
         )
     # Ensure role is explicitly student for public registration
     data.role = UserRole.student
+    from utils.password_policy import password_problem
+    problem = password_problem(data.password, data.email, data.name)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
     existing = await get_user_by_email(db, data.email.lower().strip())
     if existing:
         raise HTTPException(status_code=400, detail="This email is already registered. Sign in to that account, or use a different email to create a new one.")
@@ -227,14 +231,15 @@ async def forgot_password_reset_password(data: ResetPasswordRequest, db: AsyncSe
     from crud.user import reset_password_with_token
 
     target_role = "admin" if str(data.role).lower() == "admin" else "student"
-    if len(data.new_password) < 6:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be at least 6 characters.")
-
     clean_email = data.email.lower().strip()
     user = await get_user_by_email(db, clean_email)
     user_role = (user.role.value if hasattr(user.role, "value") else str(user.role)).lower() if user else ""
     if not user or user_role != target_role:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset request.")
+    from utils.password_policy import password_problem
+    problem = password_problem(data.new_password, clean_email, user.name)
+    if problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
 
     try:
         await reset_password_with_token(

@@ -7,7 +7,7 @@ from typing import Optional
 class UserCreate(BaseModel):
     email: EmailStr
     name: str = Field(min_length=2, max_length=255)
-    password: str = Field(min_length=6, max_length=100)
+    password: str = Field(min_length=1, max_length=100)   # rules: utils/password_policy.py
     role: UserRole = UserRole.student
 
 
@@ -58,7 +58,7 @@ class VerifyOtpResponse(BaseModel):
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
     reset_token: str
-    new_password: str = Field(min_length=6, max_length=100)
+    new_password: str = Field(min_length=1, max_length=100)   # rules: utils/password_policy.py
     role: str = "student" # "student" | "admin"
 
 

@@ -44,7 +44,7 @@ async function login(role, email, pass) {
   if (role !== 'admin') await skipTour();
 }
 const TITLE = `E2E JEE Main Mock ${Date.now() % 100000}`;
-const STUDENT = { name: 'Riya Test', email: `riya${Date.now() % 100000}@test.com`, pass: 'Riya@1234' };
+const STUDENT = { name: 'Riya Test', email: `riya${Date.now() % 100000}@test.com`, pass: 'Kota#Phy42' };
 module.exports = { step, sleep, login, signOut, STUDENT, WEB, API, results, setPage: p => (page = p), getPage: () => page };
 
 if (require.main === module) (async () => {
@@ -83,9 +83,9 @@ if (require.main === module) (async () => {
     const otpBox = page.locator('input[inputmode=numeric], input[maxlength="6"], input[placeholder*="code" i], input[placeholder*="OTP" i]').first();
     await otpBox.fill(m[1]);
     await page.getByRole('button', { name: /verify/i }).first().click(); await page.waitForTimeout(1500);
-    for (const pw of await page.locator('input[type=password]').all()) await pw.fill('Riya@5678');
+    for (const pw of await page.locator('input[type=password]').all()) await pw.fill('Mango#Tree7');
     await page.getByRole('button', { name: /Change Password/i }).first().click(); await page.waitForTimeout(1500);
-    STUDENT.pass = 'Riya@5678';
+    STUDENT.pass = 'Mango#Tree7';
     await login('student', STUDENT.email, STUDENT.pass); await page.waitForSelector('text=Your Tests', { timeout: 6000 });
   });
   await signOut().catch(() => {});
@@ -180,7 +180,7 @@ if (require.main === module) (async () => {
 
   await step('3 students submit at the same moment: ranks are correct', async () => {
     const stamp = Date.now() % 100000;
-    const people = [0, 1, 2].map(i => ({ name: `Rank ${i}`, email: `rank${i}_${stamp}@test.com`, password: 'Rank@1234' }));
+    const people = [0, 1, 2].map(i => ({ name: `Rank ${i}`, email: `rank${i}_${stamp}@test.com`, password: 'Kota#Phy42' }));
     for (const p of people) await api('POST', '/auth/register', null, { ...p, role: 'student' });
     const toks = await Promise.all(people.map(p => tok(p.email, p.password)));
     const full = await api('GET', `/quizzes/${quiz.id}`, adminTok);

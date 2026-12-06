@@ -185,6 +185,12 @@ E-mail capitals (Dec 2026): sign-up used to save the e-mail as typed while login
 ignores capitals (exact match first), migration 0020 lowercases old addresses unless that would clash (pair left for the
 admin). Sign-up with an existing address → 400 "Email already registered". No screen to change one's own name yet.
 test_email_case.py.
+Password rules (Dec 2026, backend/utils/password_policy.py + frontend/src/services/passwordPolicy.js, same list in
+utils/common_passwords.json = frontend/src/data/common-passwords.json): new passwords (sign-up, Forgot password) need 8+
+characters with a letter and a number, not a common password / common word + digits, not close to the email or name;
+message "You cannot use this password: …", live check + Good / Strong bar (components/Common/PasswordCheck.jsx). Old
+passwords still log in. No "another user has this password" check on purpose (would reveal passwords; hashes are salted).
+test_password_policy.py.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and

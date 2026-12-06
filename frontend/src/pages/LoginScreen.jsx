@@ -4,6 +4,8 @@ import PolicyLinks from '../components/Common/PolicyLinks.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { sendForgotOtp, verifyForgotOtp, resetPasswordWithOtp } from '../services/authService.js'
 import PasswordInput from '../components/Common/PasswordInput.jsx'
+import PasswordCheck from '../components/Common/PasswordCheck.jsx'
+import { passwordProblem } from '../services/passwordPolicy.js'
 import GoogleSignInButton from '../components/Common/GoogleSignInButton.jsx'
 
 // Login / sign-up frame: brand panel on the left (laptops), the form on the right.
@@ -84,6 +86,8 @@ export default function LoginScreen() {
         await login({ email: form.email.trim(), password: form.password })
       } else {
         if (!form.name.trim()) { setErr('Name is required.'); setBusy(false); return }
+        const bad = passwordProblem(form.password, form.email.trim(), form.name.trim())
+        if (bad) { setErr(bad); setBusy(false); return }
         await register({ email: form.email.trim(), name: form.name.trim(), password: form.password, role })
       }
     } catch (e) {
@@ -176,8 +180,9 @@ export default function LoginScreen() {
   // Step 3: Set new password
   const handleResetPassword = async () => {
     setErr(''); setRecoveryMsg('')
-    if (!newPassword || newPassword.length < 6) {
-      setErr('New password must be at least 6 characters long.')
+    const bad = passwordProblem(newPassword, recoveryEmail.trim())
+    if (bad) {
+      setErr(bad)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -385,9 +390,10 @@ export default function LoginScreen() {
                   <PasswordInput
                     value={newPassword}
                     onChange={e => setNewPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="At least 8 characters"
                     autoFocus
                   />
+                  <PasswordCheck password={newPassword} email={recoveryEmail.trim()} />
                 </div>
 
                 <div>
@@ -506,9 +512,10 @@ export default function LoginScreen() {
             <PasswordInput
               value={form.password}
               onChange={e => up('password', e.target.value)}
-              placeholder="Min 6 characters"
+              placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
               onKeyDown={e => e.key === 'Enter' && handleSubmit()}
             />
+            {mode === 'register' && <PasswordCheck password={form.password} email={form.email.trim()} name={form.name.trim()} />}
           </div>
         </div>
 
