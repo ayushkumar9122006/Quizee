@@ -109,7 +109,7 @@ async def prefetch_images(quiz) -> dict:
     import httpx
     urls = set()
     for q in quiz.questions or []:
-        for v in (q.question_image, q.diagram):
+        for v in (q.question_image, q.diagram, getattr(q, "explanation_image", None)):
             if isinstance(v, str) and v.startswith("http"):
                 urls.add(v)
         for o in q.options or []:
@@ -234,6 +234,55 @@ def generate_response_sheet_pdf(
     def new_pdf_page():
         p = doc.new_page(width=page_w, height=page_h)
         return p
+
+    def _draw_solution(doc_, page_, y, raw: bytes, number: int):
+        """The question's worked solution (picture cut from the solution PDF) under its card, at true size,
+        continued on the next page(s) when it is taller than the space left."""
+        try:
+            pix = pymupdf.Pixmap(raw)
+            pw_, ph_ = pix.width, pix.height
+            pix = None
+        except Exception:
+            return page_, y
+        if pw_ <= 0 or ph_ <= 0:
+            return page_, y
+        w = min(usable_w - 20, pw_ / 2.4)            # crops are rendered at 2.4x: print at true size
+        scale = w / pw_                               # points per pixel
+        full_h = 18 + ph_ * scale
+        # not enough room here: a solution that fits on one page starts on the next page (not split);
+        # only one taller than a page is cut, and then a first slice of at least 80 pt must fit
+        if y + full_h > bottom_m and (full_h <= bottom_m - top_m or y + 18 + 80 > bottom_m):
+            page_, y = new_pdf_page(), top_m
+        page_.insert_text(pymupdf.Point(left_m + 10, y + 11), f"Solution  •  Question {number}",
+                          fontsize=9, fontname="hebo", color=(0.20, 0.25, 0.65))
+        y += 16
+        x0 = left_m + 10
+        done = 0                                       # pixel rows already drawn
+        while done < ph_:
+            room = bottom_m - y
+            if room < 40:
+                page_, y = new_pdf_page(), top_m
+                room = bottom_m - y
+            rows = min(ph_ - done, int(room / scale))
+            rect = pymupdf.Rect(x0, y, x0 + w, y + rows * scale)
+            page_.draw_rect(pymupdf.Rect(rect.x0 - 2, rect.y0 - 2, rect.x1 + 2, rect.y1 + 2),
+                            color=(0.82, 0.85, 0.92), fill=(1, 1, 1), width=0.6)
+            if done == 0 and rows == ph_:
+                page_.insert_image(rect, stream=raw)
+            else:
+                _insert_slice(page_, rect, raw, pw_, done, rows)   # a tall solution, cut across pages
+            done += rows
+            y = rect.y1 + 6
+        return page_, y + 6
+
+    def _insert_slice(page_, rect, raw, pw_, top, rows):
+        full = pymupdf.Pixmap(raw)
+        if full.alpha:
+            full = pymupdf.Pixmap(full, 0)
+        part = pymupdf.Pixmap(full.colorspace, pymupdf.IRect(0, 0, pw_, rows), False)
+        full.set_origin(0, -top)
+        part.copy(full, pymupdf.IRect(0, 0, pw_, rows))
+        page_.insert_image(rect, pixmap=part)
 
     opt_letters = ["A", "B", "C", "D", "E", "F", "G", "H"]
     questions = sorted(quiz.questions or [], key=lambda q: q.order_index)
@@ -642,6 +691,9 @@ def generate_response_sheet_pdf(
         real_expl = (q.explanation or "").strip()
         if re.fullmatch(r"(?:PDF\s*)?Page\s*\d+", real_expl, re.IGNORECASE):
             real_expl = ""   # just where the question was in the source PDF, not a solution
+        sol_bytes = _extract_image_bytes(getattr(q, "explanation_image", None))
+        if sol_bytes:
+            real_expl = ""   # the worked solution picture is shown instead (as on the result page)
         if real_expl:
             explanation_h = measure_text_height(f"Official Explanation: {real_expl}", usable_w - 28, fontsize=8.5, fontname="helv") + 16.0
 
@@ -924,6 +976,9 @@ def generate_response_sheet_pdf(
         )
         curr_y = card_end_y + 10.0
 
+        if sol_bytes:
+            page, curr_y = _draw_solution(doc, page, curr_y, sol_bytes, idx + 1)
+
     # ── 6. Running Headers & Footers on Every Page ───────────────────────────
     total_pages = len(doc)
     for p_num in range(total_pages):
@@ -976,6 +1031,11 @@ def generate_response_sheet_pdf(
         )
 
     scratch_doc.close()
-    pdf_bytes = doc.tobytes(deflate=True)
+    # every HTML box embeds its own copy of the fonts: keep only the glyphs used, once (27 MB → ~2 MB)
+    try:
+        doc.subset_fonts()
+    except Exception:
+        pass
+    pdf_bytes = doc.tobytes(garbage=4, deflate=True)
     doc.close()
     return pdf_bytes

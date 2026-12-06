@@ -246,6 +246,25 @@ def test_mixed_8_questions_pdf():
         f.write(pdf_bytes)
     print(f"✓ Output written to {out_path} for inspection.")
     doc.close()
+
+    # Per-question solution pictures (from "Add solutions from PDF") are printed under their question,
+    # and a solution taller than a page is continued on the next page
+    sol = pymupdf.open(); sp = sol.new_page(width=500, height=1900)
+    for k in range(60):
+        sp.insert_text((20, 30 + k * 30), f"worked step {k}", fontsize=14)
+    tall = "data:image/png;base64," + base64.b64encode(sp.get_pixmap(matrix=pymupdf.Matrix(2.4, 2.4)).tobytes("png")).decode()
+    for q in all_qs:
+        q.explanation_image = create_dummy_png_base64()
+    all_qs[0].explanation_image = tall
+    pdf2 = generate_response_sheet_pdf(attempt=attempt, quiz=quiz, student_user=student, total_participants=45)
+    d2 = pymupdf.open(stream=pdf2, filetype="pdf")
+    text2 = "".join(p.get_text() for p in d2)
+    import re as _re
+    shown = {int(n) for n in _re.findall(r"Solution\s+\S\s+Question (\d+)", text2)}
+    assert shown == set(range(1, len(all_qs) + 1)), f"every question shows its solution: {shown}"
+    assert len(d2) > page_count, "solutions add pages"
+    assert sum(len(p.get_images()) for p in d2) >= len(all_qs) + 1, "the tall solution is split across pages"
+    print(f"✓ Solutions under each question ({len(d2)} pages, {len(pdf2):,} bytes).")
     print("=== ALL TESTS PASSED SUCCESSFULLY! ===")
 
 
