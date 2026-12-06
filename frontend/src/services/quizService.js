@@ -54,12 +54,38 @@ export async function deleteSolutionPdf(quizId) {
 }
 
 export async function viewSolutionPdf(quizId) {
-  const response = await api.get(`/quizzes/${quizId}/solution-pdf`, {
-    responseType: 'blob',
-  })
+  // Safari (and other browsers) block a tab opened after a download has finished, so the tab is
+  // opened right on the tap and the PDF is put into it when it arrives.
+  let tab = null
+  try {
+    tab = window.open('', '_blank')
+    if (tab) {
+      tab.document.title = 'Solutions'
+      tab.document.body.innerHTML = '<p style="font-family:sans-serif;padding:24px;color:#374151">Loading solutions…</p>'
+    }
+  } catch { tab = null }
+  let response
+  try {
+    response = await api.get(`/quizzes/${quizId}/solution-pdf`, { responseType: 'blob' })
+  } catch (err) {
+    try { tab && tab.close() } catch { /* already closed */ }
+    alert('Could not open the solutions. Please try again.')
+    throw err
+  }
   const blob = new Blob([response.data], { type: 'application/pdf' })
   const url = window.URL.createObjectURL(blob)
-  window.open(url, '_blank')
+  if (tab && !tab.closed) {
+    tab.location.href = url
+  } else {
+    // pop-ups blocked / installed app: save the file instead
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'solutions.pdf'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+  }
+  setTimeout(() => window.URL.revokeObjectURL(url), 60000)
 }
 
 // Convert frontend quiz format → backend API format
