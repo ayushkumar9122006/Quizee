@@ -523,7 +523,16 @@ def parse_layout(doc) -> Dict[str, Any]:
         # the statement often starts on the same line as "Q15." (Word / Docs papers): keep that line
         same_line = [it for it in items if it is not hs and it.page == hs.page and hs.gy0 - 2 <= it.gcy <= hs.gy1 + 2
                      and it.rect.x0 >= hs.rect.x1 - 1]
-        body = same_line + [it for it in items if gy1 + 0.5 < it.gcy < end - 0.5 and it not in same_line]
+        # "Q1.  [Chapter: Units and Measurements]" tag on the question's own line: the chapter, never the statement
+        head_chapter = None
+        head_txt = " ".join(it.text.strip() for it in sorted(same_line, key=lambda i: i.rect.x0) if it.kind == "span").strip()
+        hcm = CHAPTER_RE.match(head_txt)
+        dropped: set = set()
+        if hcm:
+            head_chapter = hcm.group(1).strip()
+            dropped = {id(it) for it in same_line}
+            same_line = []
+        body = same_line + [it for it in items if gy1 + 0.5 < it.gcy < end - 0.5 and it not in same_line and id(it) not in dropped]
         body_spans = [it for it in body if it.kind == "span"]
         brows = _rows(body_spans)
 
@@ -537,8 +546,8 @@ def parse_layout(doc) -> Dict[str, Any]:
                 answer_gy = min(s.gy0 for s in row)
                 break
         # optional "Chapter: …" line (usually under the answer); never part of the question
-        chapter_raw, chapter_gy = None, None
-        for row in brows:
+        chapter_raw, chapter_gy = head_chapter, None
+        for row in ([] if head_chapter else brows):
             cm = CHAPTER_RE.match(_row_text(row))
             if cm:
                 chapter_raw = cm.group(1).strip()
@@ -591,7 +600,8 @@ def parse_layout(doc) -> Dict[str, Any]:
 
         statement_image = diagram = None
         if has_math_or_table:
-            statement_image = _crop(doc, [it for it in items if it is not hs], (gy0 - 0.5) if same_line else (gy1 + 0.5), stmt_end)
+            statement_image = _crop(doc, [it for it in items if it is not hs and id(it) not in dropped],
+                                    (gy0 - 0.5) if same_line else (gy1 + 0.5), stmt_end)
         elif has_pictures:
             pics = [it for it in stmt_items if it.kind == "image"]
             diagram = _crop(doc, items, min(p.gy0 for p in pics), max(p.gy1 for p in pics), pad=2)

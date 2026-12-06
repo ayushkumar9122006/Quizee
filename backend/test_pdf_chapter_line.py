@@ -56,6 +56,29 @@ async def main():
         assert "Chapter" not in blob, (q.question_number, blob)
     assert [o.text for o in q1.options][-1].strip() == "40 m", [o.text for o in q1.options]
     assert q1.raw_answer == "C" or q1.correct_answer == 2
+
+    # owner's format (Dec 2026): "Q1.  [Chapter: Units and Measurements]" tag on the question's own line,
+    # statement on the next line, "Answer: (B) …" at the end of the Solution box
+    doc = pymupdf.open(); page = doc.new_page(); y = 60
+    page.insert_text((72, y), "Physics · Section A (MCQ)", fontsize=12); y += 30
+    for n, chap, key in ((1, "Units and Measurements", "B"), (2, "Laws of Motion", "C")):
+        page.insert_text((72, y), f"Q{n}.", fontsize=11)
+        r = pymupdf.Rect(100, y - 10, 250, y + 3)
+        page.draw_rect(r, color=(0.3, 0.4, 0.8), fill=(0.9, 0.93, 1), width=0.6)
+        page.insert_text((104, y), f"Chapter: {chap}", fontsize=8); y += 20
+        page.insert_text((72, y), f"Statement of question {n} about friction on a block.", fontsize=10); y += 18
+        for lab, v in zip("ABCD", ("0.1", "0.5", "0.7", "2.22")):
+            page.insert_text((72, y), f"({lab})  {v}", fontsize=10); y += 16
+        page.insert_text((72, y), "Solution", fontsize=10); y += 16
+        page.insert_text((80, y), "Worked steps of the solution.", fontsize=10); y += 16
+        page.insert_text((80, y), f"Answer: ({key}) 2.22", fontsize=10); y += 30
+    r2 = await analyze_pdf(file_bytes=doc.tobytes(), filename="tags.pdf")
+    t = {q.question_number: q for q in r2.questions}
+    assert t[1].chapter == "Units and Measurements" and t[1].chapter_source == "admin", (t[1].chapter, t[1].chapter_source)
+    assert t[2].chapter == "Laws of Motion", t[2].chapter
+    assert all("Chapter" not in (q.text or "") and q.text.startswith("Statement") for q in t.values()), [q.text for q in t.values()]
+    assert t[1].correct_answer == 1 and t[2].correct_answer == 2 and len(t[1].options) == 4
+    assert t[1].explanation_image, "solution kept"
     print("test_pdf_chapter_line PASSED")
 
 

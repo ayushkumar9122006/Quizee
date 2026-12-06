@@ -64,6 +64,8 @@ see it under the question after they submit (and in the downloaded response shee
 Section banners may use a dot: `Physics · Section B (Numerical)`. A running page header such as
 `JEE MAIN MOCK TEST 2 · Detailed Solutions   Physics` and page numbers are left out automatically.
 This is the recommended way: one PDF with questions + solutions, imported with **Bulk Import PDF**.
+The chapter can also be a tag on the question's own line: `Q1.  Chapter: Units and Measurements`
+(statement on the next line); it is saved as the confirmed chapter and never shown in the question.
 
 For a test that is already uploaded, use **Add solutions from PDF** on the test card: a solution PDF in
 this same layout (`Q1.` … with a `Solution` heading) is cut question by question; a PDF with only

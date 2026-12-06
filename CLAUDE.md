@@ -165,7 +165,8 @@ Owner's workflow from Dec 2026: ONE PDF per test with questions + "Solution" box
 solution (format: JEE_Main_Mock_Test_2_Solutions.pdf), imported with Bulk Import PDF; solutions saved as explanation_image.
 Parser: "Subject · Section B (Numerical)" banners; running page headers / footers / page numbers dropped
 (pdf_layout_parser._running_items, never lines like Solution / Q1. / Answer); importer reads only the leading option
-label ("(C) 2.22" = C). Response sheet PDF prints the solution picture under each question; fonts subset (27 MB → ~3 MB).
+label ("(C) 2.22" = C). "Q1. [Chapter: …]" tag on the question line = admin-confirmed chapter (owner's
+JEE_Main_Mock_Test_2_Solutions-3.pdf: 75/75, keys = answer lines, 75 chapters, 0 review). Response sheet PDF prints the solution picture under each question; fonts subset (27 MB → ~3 MB).
 "View Detailed Solutions" opens its tab on the tap (Safari pop-up blocker), else downloads.
 Test screen = JEE Main CBT look (Dec 2026, components/Quiz/QuizAttempt.jsx + Palette.jsx, .cbt-* in app.css): header
 (test name, Time Left), section tabs, question with radio / checkbox options, palette with legend on the right (drawer on
