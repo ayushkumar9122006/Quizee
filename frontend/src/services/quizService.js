@@ -234,6 +234,7 @@ export function fromApiFormat(apiQuiz) {
     title:             apiQuiz.title,
     description:       apiQuiz.description,
     instructions:      apiQuiz.instructions,
+    category:          apiQuiz.category,
     solution_pdf_name: apiQuiz.solution_pdf_name,
     has_solution_pdf:  Boolean(apiQuiz.has_solution_pdf ?? apiQuiz.solution_pdf),
     total_duration_minutes: apiQuiz.total_duration_minutes,

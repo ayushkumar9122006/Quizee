@@ -5,6 +5,8 @@ import AttemptHistory from '../components/Student/AttemptHistory.jsx'
 import QuizAttempt from '../components/Quiz/QuizAttempt.jsx'
 import DemoResult from '../components/Student/DemoResult.jsx'
 import { makeDemoQuiz, clearOldDemoRuns, gradeDemo } from '../services/demoTest.js'
+import { examOrder } from '../services/examOrder.js'
+import Tour, { tourSeen, markTourSeen } from '../components/Common/Tour.jsx'
 import Results from '../components/Quiz/Results.jsx'
 import AnalyticsDashboard from '../components/Admin/Analytics/AnalyticsDashboard.jsx'
 import CelebrationOverlay from '../components/Quiz/CelebrationOverlay.jsx'
@@ -43,6 +45,20 @@ function formatIST(dateStr) {
   }
 }
 
+// Tour of the exam screen, shown on the first demo test (the demo clock waits until it is closed)
+const EXAM_TOUR = [
+  { target: null, title: 'The exam screen', text: 'This screen works like the real JEE Main computer-based test. A short tour first: the clock starts when it ends.' },
+  { target: '.cbt-time:not(.cbt-qtime)', title: 'Time Left', text: 'Time for the whole test. At 0 the test is submitted by itself, with every saved answer.' },
+  { target: '.cbt-qtime', title: 'This Question', text: 'Each question gets the test time ÷ the number of questions. At 0 you move to the next question, and a choice on screen is saved first.' },
+  { target: '.cbt-tabs', title: 'Subjects', text: 'Mathematics, then Physics, then Chemistry. Tap a subject to jump to it.' },
+  { target: ['.cbt-opts', '.cbt-qscroll'], title: 'Answer here', text: 'Tap an option. For a numerical question, type the number.' },
+  { target: '.cbt-btn.green', title: 'SAVE & NEXT: important!', text: 'Your choice counts ONLY after you press a save button. Moving away with NEXT, BACK or the palette does not save it.' },
+  { target: '.cbt-btn.blue', title: 'Mark for review', text: 'Not sure? MARK FOR REVIEW & NEXT keeps the question purple so you can come back. SAVE & MARK FOR REVIEW saves the answer too, and it is counted.' },
+  { target: ['.cbt-pal-btn', '.cbt-pal'], title: 'Question palette', text: 'Green = answered, red = not answered, grey = not visited, purple = marked for review, purple with a tick = answered and marked (counted). Tap a number to go there.' },
+  { target: '.cbt-btn.submit', title: 'SUBMIT', text: 'Shows a summary of each subject first, then submits. On the last question the buttons read SAVE and MARK FOR REVIEW.' },
+  { target: null, title: 'Ready?', text: 'Marking: +4 for a correct answer, −1 for a wrong option, 0 for a wrong number. The demo is practice only. Press Start and the clock begins.' },
+]
+
 export default function StudentPage({
   user, screen, setScreen,
   activeQuiz, currentResult,
@@ -57,12 +73,14 @@ export default function StudentPage({
   // Built-in demo test (browser only): the running demo quiz, then its result
   const [demoQuiz, setDemoQuiz] = useState(null)
   const [demoResult, setDemoResult] = useState(null)
+  const [examTour, setExamTour] = useState(false)   // exam-screen tour on the first demo test; the clock waits
   useEffect(() => { if (screen !== 'quiz' && demoQuiz) setDemoQuiz(null) }, [screen, demoQuiz])
   const startDemo = () => {
     enterFullscreen()   // inside the click, like a real test
     clearOldDemoRuns()
     setDemoResult(null)
     setDemoQuiz(makeDemoQuiz())
+    setExamTour(!tourSeen('exam', user?.id))
     setScreen('quiz')
   }
   const handleDemoSubmit = async (answers) => {
@@ -223,9 +241,14 @@ export default function StudentPage({
       const full = fromApiFormat(await getQuiz(target.id))
 
       // Update quiz effective duration if clamped by closing deadline
+      const category = full.category || target.category || 'jee_main'
       const configuredQuiz = {
         ...target,
         ...full,
+        category,
+        // JEE Main order on screen: Mathematics → Physics → Chemistry (JEE Advanced keeps its paper's order)
+        questions: examOrder(full.questions || [], category),
+        legacyOrderIds: (full.questions || []).map(q => q.id),   // order before this change, for tests already in progress
         savedAnswers: resp.saved_answers || [],
         savedTabSwitches: resp.tab_switches || 0,
         effectiveDurationSec: resp.duration_sec,
@@ -591,7 +614,10 @@ export default function StudentPage({
   )
 
   if (screen === 'quiz' && demoQuiz) return (
-    <QuizAttempt key={demoQuiz.id} quiz={demoQuiz} userName={user?.name} userId={user?.id} onSubmit={handleDemoSubmit} />
+    <>
+      <QuizAttempt key={demoQuiz.id} quiz={demoQuiz} userName={user?.name} userId={user?.id} onSubmit={handleDemoSubmit} holdTimer={examTour} />
+      {examTour && <Tour steps={EXAM_TOUR} startLabel="Start the demo" onClose={() => { setExamTour(false); markTourSeen('exam', user?.id) }} />}
+    </>
   )
 
   if (screen === 'demoResult' && demoResult) return (

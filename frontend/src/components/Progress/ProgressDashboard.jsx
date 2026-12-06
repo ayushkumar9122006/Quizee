@@ -1,5 +1,5 @@
 /**
- * ProgressDashboard — a student's preparation across all full-syllabus tests.
+ * ProgressDashboard — a student's preparation across the tests of one type (JEE Main full syllabus, part syllabus, formula, JEE Advanced).
  * Used by the student ("My Progress") and by admins (per-student drilldown).
  *
  * props:
@@ -187,8 +187,37 @@ function ChapterTable({ chapters }) {
   )
 }
 
-export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook, last = null, onLast, busy = false }) {
+// Each test type has its own progress page
+const CATEGORY_TEXT = {
+  jee_main: 'Full-syllabus JEE Main tests: score curve, rank, target out of 300 and the chapters where marks keep slipping.',
+  part_syllabus: 'Part-syllabus tests only: scores and the chapters where marks keep slipping. No JEE percentile estimate (not a full paper).',
+  formula: 'Formula tests only: how well formulas are remembered, chapter by chapter. No JEE percentile estimate (not a full paper).',
+  jee_advanced: 'JEE Advanced tests only: scores, rank and the chapters where marks keep slipping. No JEE Main percentile estimate.',
+}
+const categoryName = (data) => {
+  const c = (data.categories || []).find(x => x.id === data.category)
+  return c ? c.label : 'full-syllabus'
+}
+
+function CategoryTabs({ categories, value, onChange, busy }) {
+  if (!categories || !onChange) return null
+  const shown = categories.filter(c => c.tests > 0 || c.id === value)
+  if (shown.length < 2) return null
+  return (
+    <div role="tablist" aria-label="Test type" className="prog-cat-tabs">
+      {shown.map(c => (
+        <button key={c.id} type="button" role="tab" aria-selected={c.id === value} disabled={busy && c.id !== value}
+          className={`prog-cat-tab${c.id === value ? ' on' : ''}`} onClick={() => onChange(c.id)}>
+          {c.label} <span className="prog-cat-n">{c.tests}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook, last = null, onLast, onCategory, busy = false }) {
   const timeline = data?.timeline || []
+  const fullPaper = !data?.category || data.category === 'jee_main'   // JEE Main percentile estimate only for full papers
   const chartData = useMemo(() => timeline.map((t, i) => ({
     name: shortTitle(t.quiz_title) || `Test ${i + 1}`,
     full: t.quiz_title,
@@ -218,11 +247,13 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
           <h2 style={{ fontSize: 24, fontWeight: 900, margin: 0, color: '#111827' }}>{title}</h2>
           <p style={{ color: '#6b7280', fontSize: 13, margin: '3px 0 0' }}>
             {adminView && data.student?.name ? `${data.student.name}${data.student.email ? ' · ' + data.student.email : ''} · ` : ''}
-            Performance across every full-syllabus test, and the chapters where marks keep slipping.
+            {CATEGORY_TEXT[data.category] || CATEGORY_TEXT.jee_main}
           </p>
         </div>
         {data.tests_taken > 0 && <TrendBadge label={trend.label} size={13} title={metricText(trend, adminView)} />}
       </div>
+
+      <CategoryTabs categories={data.categories} value={data.category} onChange={onCategory} busy={busy} />
 
       {data.range?.tests_total > 5 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '-6px 0 16px' }}>
@@ -236,7 +267,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
         <div style={{ textAlign: 'center', padding: '3.5rem 1.5rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
           <div style={{ marginBottom: 10, color: '#6366f1' }}><TrendingUp size={46} aria-hidden /></div>
           <p style={{ fontWeight: 800, fontSize: 18, margin: '0 0 6px', color: '#111827' }}>No completed tests yet</p>
-          <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>After the first full-syllabus test, the score curve and chapter weaknesses will appear here.</p>
+          <p style={{ color: '#94a3b8', fontSize: 14, margin: 0 }}>After the first {categoryName(data)} test, the score curve and chapter weaknesses will appear here.</p>
         </div>
       ) : (
         <>
@@ -410,7 +441,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
                 <thead>
                   <tr style={{ borderBottom: '1.5px solid #f1f5f9', color: '#64748b', fontSize: 11 }}>
                     <th style={{ textAlign: 'left', padding: '8px' }}>TEST</th>
-                    <th>DATE</th><th>SCORE</th><th>RANK</th><th>BATCH %ILE</th><th title="Estimated JEE Main percentile from marks scaled to 300">JEE %ILE*</th>
+                    <th>DATE</th><th>SCORE</th><th>RANK</th><th>BATCH %ILE</th>{fullPaper && <th title="Estimated JEE Main percentile from marks scaled to 300">JEE %ILE*</th>}
                     {subjects.map(sub => <th key={sub}>{sub.slice(0, 4).toUpperCase()}</th>)}
                     <th>−VE MARKS</th>
                   </tr>
@@ -423,7 +454,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
                       <td style={{ fontWeight: 800 }}>{t.score}/{t.total_marks} <span style={{ color: '#94a3b8', fontWeight: 600 }}>({t.score_pct}%)</span></td>
                       <td>{t.rank}/{t.participants}</td>
                       <td style={{ fontWeight: 700, color: '#059669' }}>{t.percentile}</td>
-                      <td style={{ color: '#4338ca', fontWeight: 700 }}>{t.estimated_jee_percentile != null ? `≈${t.estimated_jee_percentile}` : '—'}</td>
+                      {fullPaper && <td style={{ color: '#4338ca', fontWeight: 700 }}>{t.estimated_jee_percentile != null ? `≈${t.estimated_jee_percentile}` : '—'}</td>}
                       {subjects.map(sub => <td key={sub} style={{ color: SUBJECT_COLORS[sub], fontWeight: 700 }}>{t.subjects?.[sub] ? `${t.subjects[sub].score_pct}%` : '—'}</td>)}
                       <td style={{ color: '#b91c1c', fontWeight: 700 }}>{t.negative_marks ? `−${t.negative_marks}` : '0'}</td>
                     </tr>

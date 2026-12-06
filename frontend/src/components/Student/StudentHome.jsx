@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight, PlayCircle } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight, PlayCircle, HelpCircle } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -8,6 +8,7 @@ import InstallAppButton from '../Common/InstallAppButton.jsx'
 import AccessBanner, { useBilling } from '../Billing/AccessBanner.jsx'
 import TestPlannerCard from './TestPlannerCard.jsx'
 import UrgentNotices from '../Notice/UrgentNotices.jsx'
+import Tour, { tourSeen, markTourSeen } from '../Common/Tour.jsx'
 import { DEMO_MINUTES, DEMO_QUESTIONS } from '../../services/demoTest.js'
 import { StreakChip, useStreak } from '../Progress/Motivation.jsx'
 
@@ -55,6 +56,29 @@ export default function StudentHome({
   const [streak] = useStreak(Boolean(onNotebook))
   const [showCompleted, setShowCompleted] = useState(false)
   const [billing, , setBilling] = useBilling()
+  // First visit: guided tour of the home page (once per student on this device; "How to use" shows it again)
+  const [tour, setTour] = useState(false)
+  useEffect(() => {
+    if (!loading && user?.id && !tourSeen('home', user.id)) setTour(true)
+  }, [loading, user?.id])
+  const closeTour = (how) => {
+    setTour(false)
+    if (user?.id) markTourSeen('home', user.id)
+    if (how === 'done' && histCount === 0 && onStartDemo) onStartDemo()
+  }
+  const firstName = (user?.name || '').split(' ')[0] || 'there'
+  const tourSteps = [
+    { target: null, title: `Welcome to QuiZee, ${firstName}!`, text: 'A quick tour of your home page: it takes under a minute. Use Next, or Skip if you know your way around.' },
+    { target: '[data-tour="demo"]', title: 'Start with the demo test', text: 'A 6-minute practice test on the same screen as the real exam. It teaches the buttons and the question palette. Nothing is saved and there is no rank.' },
+    { target: '.tcard', title: 'Your tests', text: 'Each card is a test. Tap Start Test, read the instructions, and the test opens full screen. A card with a lock needs a plan (see Subscription).' },
+    { target: '[data-tour="progress"]', title: 'My Progress', text: 'After each test: your score curve, rank, weak chapters and where you lose the most marks. Full JEE Main, part syllabus, formula and JEE Advanced tests each have their own tab.' },
+    { target: '[data-tour="notebook"]', title: 'Mistake Notebook', text: 'Every wrong or skipped question is saved here with its solution, so you can practise it again.' },
+    { target: '[data-tour="history"]', title: 'Test History', text: 'Your results, the solution of every question and the response sheet PDF of each test you wrote.' },
+    { target: ['[data-tour="bell"]', '[data-tour="notices"]'], title: 'Notices', text: 'Updates from your teacher. Urgent notices also appear at the top of this page.' },
+    { target: '[data-tour="sub"]', title: 'Subscription', text: 'Your free trial and plans. The free tests are marked "Free" on their cards.' },
+    { target: '[data-tour="feedback"]', title: 'Requests & Feedback', text: 'Ask for a test, rate a test or report a problem. You will see the reply here.' },
+    { target: '[data-tour="howto"]', title: 'See this tour again', text: histCount === 0 ? 'Tap "How to use" any time. Ready? Start the demo test now.' : 'Tap "How to use" any time to see this tour again.' },
+  ]
 
   // Map of completed quiz IDs
   const completedMap = {}
@@ -262,6 +286,9 @@ export default function StudentHome({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {streak && <StreakChip streak={streak} onClick={onNotebook} />}
+          <button type="button" className="btn-sec home-howto" data-tour="howto" onClick={() => setTour(true)}>
+            <HelpCircle size={15} aria-hidden /> How to use
+          </button>
           <InstallAppButton />
         </div>
       </div>
@@ -271,7 +298,7 @@ export default function StudentHome({
 
       {/* First-time students: a short practice test on the real exam screen */}
       {onStartDemo && histCount === 0 && (
-        <div className="demo-card">
+        <div className="demo-card" data-tour="demo">
           <div className="demo-card-icon"><PlayCircle size={22} aria-hidden /></div>
           <div className="demo-card-text">
             <strong>New here? Try a {DEMO_MINUTES}-minute demo test</strong>
@@ -291,7 +318,7 @@ export default function StudentHome({
           onSubscription && { key: 'sub', icon: <Crown size={18} aria-hidden />, tone: ['#fefce8', '#ca8a04'], title: 'Subscription', desc: 'Plans and payments', onClick: onSubscription },
           onFeedback && { key: 'feedback', icon: <MessageSquare size={18} aria-hidden />, tone: ['#f0fdf4', '#16a34a'], title: 'Requests & Feedback', desc: 'Ask for a test, report a problem', onClick: onFeedback },
         ].filter(Boolean).map(t => (
-          <button key={t.key} type="button" className={`home-tile${t.primary ? ' primary' : ''}`} onClick={t.onClick}>
+          <button key={t.key} type="button" data-tour={t.key} className={`home-tile${t.primary ? ' primary' : ''}`} onClick={t.onClick}>
             <span className="home-tile-ic" style={t.tone ? { background: t.tone[0], color: t.tone[1] } : undefined}>{t.icon}</span>
             <span style={{ minWidth: 0 }}>
               <span className="home-tile-t">{t.title}{t.badge > 0 && <span className="home-tile-badge">{t.badge}</span>}</span>
@@ -304,7 +331,7 @@ export default function StudentHome({
       <div className="home-section-head">
         <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: '#0f172a' }}>Your Tests</h3>
         {onStartDemo && histCount > 0 && (
-          <button type="button" className="btn-ghost demo-link" onClick={onStartDemo}>
+          <button type="button" data-tour="demo" className="btn-ghost demo-link" onClick={onStartDemo}>
             <PlayCircle size={14} aria-hidden /> Try the demo test
           </button>
         )}
@@ -440,6 +467,7 @@ export default function StudentHome({
           <ArrowRight size={18} aria-hidden />
         </div>
       )}
+      {tour && <Tour steps={tourSteps} onClose={closeTour} startLabel={histCount === 0 && onStartDemo ? 'Start demo test' : null} />}
     </div>
   )
 }

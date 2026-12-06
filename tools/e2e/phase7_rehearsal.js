@@ -23,6 +23,16 @@ async function step(name, fn) {
   catch (e) { results.push(['FAIL', name, e.message.split('\n')[0]]); console.log('FAIL', name, '→', e.message.split('\n')[0]); await page.screenshot({ path: `/tmp/e2e_fail_${n}.png` }).catch(() => {}); }
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// First-visit guided tour (new students): the checklist checks it opens, then skips it like a student would
+async function skipTour() {
+  const card = page.locator('.tour-card');
+  if (await card.isVisible({ timeout: 2500 }).catch(() => false)) {
+    await page.getByRole('button', { name: 'Skip tour' }).click();
+    await card.waitFor({ state: 'detached', timeout: 3000 });
+    return true;
+  }
+  return false;
+}
 async function signOut() { await page.getByRole('button', { name: 'Sign out' }).first().click(); await page.waitForTimeout(800); }
 async function login(role, email, pass) {
   await page.goto(WEB); await page.waitForTimeout(1200);
@@ -31,6 +41,7 @@ async function login(role, email, pass) {
   await page.locator('input[type=password]').fill(pass);
   await page.getByRole('button', { name: /Sign in →/ }).click();
   await page.waitForTimeout(2000);
+  if (role !== 'admin') await skipTour();
 }
 const TITLE = `E2E JEE Main Mock ${Date.now() % 100000}`;
 const STUDENT = { name: 'Riya Test', email: `riya${Date.now() % 100000}@test.com`, pass: 'Riya@1234' };
@@ -54,6 +65,7 @@ if (require.main === module) (async () => {
     for (const pw of await page.locator('input[type=password]').all()) await pw.fill(STUDENT.pass);
     await page.getByRole('button', { name: /Create account →|Sign up|Create my account|Register/i }).last().click();
     await page.waitForSelector('text=Your Tests', { timeout: 8000 });
+    if (!(await skipTour())) throw new Error('the first-visit tour did not open');
   });
   await step('Sign out and back in', async () => { await signOut(); await login('student', STUDENT.email, STUDENT.pass); await page.waitForSelector('text=Your Tests', { timeout: 6000 }); });
   await step('Wrong password shows an error', async () => {

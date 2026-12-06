@@ -12,9 +12,11 @@ export async function getSyllabus() {
   return data
 }
 
-/** last: null (all tests) or 5 / 10 / 20 (latest N tests only) */
-export async function getMyProgress(last = null) {
-  const { data } = await api.get('/progress/me', { params: last ? { last } : {} })
+const progressParams = (last, category) => ({ ...(last ? { last } : {}), ...(category ? { category } : {}) })
+
+/** last: null (all tests) or 5 / 10 / 20 (latest N tests only); category: jee_main | part_syllabus | formula | jee_advanced (null = server picks) */
+export async function getMyProgress(last = null, category = null) {
+  const { data } = await api.get('/progress/me', { params: progressParams(last, category) })
   return data
 }
 
@@ -41,8 +43,8 @@ export async function getStudentsProgress({ page = 1, q = '', trend = '' } = {})
   return data
 }
 
-export async function getStudentProgress(studentId, last = null) {
-  const { data } = await api.get(`/progress/students/${studentId}`, { params: last ? { last } : {} })
+export async function getStudentProgress(studentId, last = null, category = null) {
+  const { data } = await api.get(`/progress/students/${studentId}`, { params: progressParams(last, category) })
   return data
 }
 

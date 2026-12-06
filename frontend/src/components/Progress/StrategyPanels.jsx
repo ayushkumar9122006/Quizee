@@ -243,7 +243,11 @@ export function TargetPanel({ target, onSaved, editable = true, compact = false 
 
   return (
     <Panel title="Target tracker" icon="🏁" right={editable && t && !editing ? <button className="btn-sec" style={{ fontSize: 12, padding: '5px 11px' }} onClick={() => { setVal(t); setEditing(true) }}>Change target</button> : null}>
-      {(!t || editing) && editable ? (
+      {!t && !editable ? (
+        <div style={{ fontSize: 14, color: '#0f172a' }}>
+          No target set yet.{current != null && <> {target.recent_avg_300 != null ? 'Recent average' : 'This test'}: <b>{current}/300</b> ≈ <b>{currentPct}</b> JEE Main percentile*</>}
+        </div>
+      ) : (!t || editing) && editable ? (
         <div>
           {current != null && (
             <div style={{ fontSize: 14, color: '#0f172a', marginBottom: 8 }}>

@@ -14,7 +14,10 @@ const AWAY_GRACE_MS = 2000
 
 const LABELS = ['A','B','C','D','E','F']
 
-export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null, onStrike = null }) {
+export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null, onStrike = null, holdTimer = false }) {
+  // holdTimer: the clocks wait (demo test while its guided tour is open); the deadline moves on with it
+  const holdRef = useRef(holdTimer)
+  holdRef.current = holdTimer
   const questions = quiz.questions || []
   const perQ      = Math.max(1, Math.round(Number(quiz.timePerQ) || 300))
   const totalTime = Math.max(1, Math.round(quiz.effectiveDurationSec || (questions.length * perQ)))
@@ -52,24 +55,51 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     return diffSec > 0 ? diffSec : totalTime
   }
 
+  // This device keeps answers by question position. If the order changed since it was saved (e.g. the
+  // Maths → Physics → Chemistry order arrived mid-test), move each saved item to its question's new place.
+  const remapRef = useRef(null)
+  if (remapRef.current === null) {
+    const ids = questions.map((x, i) => x.id ?? `#${i}`)
+    const stored = readAttempt(userId, quiz.id, 'order', null)
+    const oldIds = Array.isArray(stored) && stored.length === ids.length ? stored
+      : (Array.isArray(quiz.legacyOrderIds) && quiz.legacyOrderIds.length === ids.length ? quiz.legacyOrderIds : ids)
+    const pos = Object.fromEntries(ids.map((id, i) => [id, i]))
+    const same = oldIds.every((id, i) => id === ids[i])
+    const at = i => (same ? i : pos[oldIds[i]])
+    remapRef.current = {
+      index: i => { const n = at(Number(i)); return Number.isInteger(n) ? n : null },
+      keys: obj => {
+        if (same || !obj || typeof obj !== 'object') return obj
+        const out = {}
+        Object.entries(obj).forEach(([k, v]) => { const n = at(Number(k)); if (Number.isInteger(n)) out[n] = v })
+        return out
+      },
+      list: arr => (same || !Array.isArray(arr) ? arr : arr.map(i => at(Number(i))).filter(Number.isInteger)),
+    }
+    remapRef.current.ids = ids
+  }
+  const remap = remapRef.current
+  // Remember the order only after mounting (render must stay free of side effects)
+  useEffect(() => { writeAttempt(userId, quiz.id, 'order', remap.ids) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Answers saved on the server (autosave) — used when this device has nothing, e.g. resuming on a new device
   const serverCopy = useRef(null)
   if (serverCopy.current === null) serverCopy.current = restoreSavedAnswers(questions, quiz.savedAnswers || [])
   const [answers,  setAnswers]  = useState(() => {
     try {
       const raw = localStorage.getItem(storageAnswersKey) || sessionStorage.getItem(storageAnswersKey)
-      const local = raw ? JSON.parse(raw) : {}
+      const local = remap.keys(raw ? JSON.parse(raw) : {}) || {}
       return Object.keys(local).length ? local : serverCopy.current.answers
     } catch { return serverCopy.current.answers }
   })
   const [cur,      setCur]      = useState(() => {
-    const c = Number(readAttempt(userId, quiz.id, 'cur', 0))
+    const c = remap.index(readAttempt(userId, quiz.id, 'cur', 0))
     return Number.isInteger(c) && c >= 0 && c < questions.length ? c : 0
   })
   const [totLeft,  setTotLeft]  = useState(getInitialTotLeft)
   const [confirm,  setConfirm]  = useState(false)
   const [marked,   setMarked]   = useState(() => {
-    const local = readAttempt(userId, quiz.id, 'marked', null)
+    const local = remap.list(readAttempt(userId, quiz.id, 'marked', null))
     return local ? new Set(local) : new Set(serverCopy.current.marked)
   })
   const [palette,  setPalette]  = useState(false)   // palette drawer on small screens
@@ -78,7 +108,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const [draft,    setDraft]    = useState(() => answers[cur])
   const [qLeft,    setQLeft]    = useState(qLimit)
   const [visited,  setVisited]  = useState(() => {
-    const v = readAttempt(userId, quiz.id, 'visited', null)
+    const v = remap.list(readAttempt(userId, quiz.id, 'visited', null))
     const s = new Set(Array.isArray(v) ? v : [])
     Object.keys(answers || {}).forEach(k => s.add(Number(k)))
     s.add(cur)
@@ -101,7 +131,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   })
   const [tabWarningModal, setTabWarningModal] = useState(null)
 
-  const [qTimes,   setQTimes]   = useState(() => readAttempt(userId, quiz.id, 'qtimes', null) || serverCopy.current.qTimes || {})
+  const [qTimes,   setQTimes]   = useState(() => remap.keys(readAttempt(userId, quiz.id, 'qtimes', null)) || serverCopy.current.qTimes || {})
   const [totalSpent, setTotalSpent] = useState(() => Number(readAttempt(userId, quiz.id, 'spent', 0)) || 0)
   const [lastVisitedPerSec, setLastVisitedPerSec] = useState({})
 
@@ -480,6 +510,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   useEffect(() => {
     const t = setInterval(() => {
       if (submittedRef.current) return
+      if (holdRef.current) { deadlineMsRef.current += 1000; return }
       // Track per-question time
       setQTimes(prev => {
         const c = curRef.current
@@ -567,7 +598,11 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const isLastQ = cur >= questions.length - 1
 
   const goTo = (i) => { setPalette(false); setCur(Math.max(0, Math.min(questions.length - 1, i))) }
-  const goNext = () => goTo(cur + 1 >= questions.length ? 0 : cur + 1)   // after the last question: back to the first
+  // On the last question there is no "next": the answer is saved and the student stays here
+  const goNext = () => {
+    if (cur + 1 < questions.length) { goTo(cur + 1); return }
+    setHint('Saved. This is the last question: check the palette, then press SUBMIT.')
+  }
 
   // Save the choice on screen as this question's answer. false = not saved (invalid numerical value)
   const saveDraft = () => {
@@ -592,7 +627,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     goNext()
   }
   const saveAndMark = () => {
-    if (!isQuestionAnswered(q, draft)) { setHint('Choose an answer first, or use "Mark for Review & Next".'); return }
+    if (!isQuestionAnswered(q, draft)) { setHint(`Choose an answer first, or use "${isLastQ ? 'Mark for Review' : 'Mark for Review & Next'}".`); return }
     if (!saveDraft()) return
     setMark(true)
     goNext()
@@ -852,14 +887,14 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
           <div className="cbt-actions">
             {hint && <div className="cbt-hint" role="status">{hint}</div>}
             <div className="cbt-row">
-              <button type="button" className="cbt-btn green" onClick={saveAndNext}>SAVE &amp; NEXT</button>
+              <button type="button" className="cbt-btn green" onClick={saveAndNext}>{isLastQ ? 'SAVE' : <>SAVE &amp; NEXT</>}</button>
               <button type="button" className="cbt-btn white" onClick={clearResponse}>CLEAR</button>
               <button type="button" className="cbt-btn orange" onClick={saveAndMark}>SAVE &amp; MARK FOR REVIEW</button>
-              <button type="button" className="cbt-btn blue" onClick={markAndNext}>MARK FOR REVIEW &amp; NEXT</button>
+              <button type="button" className="cbt-btn blue" onClick={markAndNext}>{isLastQ ? 'MARK FOR REVIEW' : <>MARK FOR REVIEW &amp; NEXT</>}</button>
             </div>
             <div className="cbt-row cbt-row2">
               <button type="button" className="cbt-btn white" onClick={() => goTo(cur - 1)} disabled={cur === 0}>&lt;&lt; BACK</button>
-              <button type="button" className="cbt-btn white" onClick={() => goTo(cur + 1)} disabled={cur === questions.length - 1}>NEXT &gt;&gt;</button>
+              {!isLastQ && <button type="button" className="cbt-btn white" onClick={() => goTo(cur + 1)}>NEXT &gt;&gt;</button>}
               <button type="button" className="cbt-btn submit" onClick={() => setConfirm(true)} disabled={isSubmitting}>
                 {isSubmitting ? 'SUBMITTING…' : 'SUBMIT'}
               </button>
