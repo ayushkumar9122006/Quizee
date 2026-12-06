@@ -163,6 +163,12 @@ export default function QuestionRunner({ items = [], onCheck, onFinish, title, r
             <div style={{ fontWeight: 900, fontSize: 15 }}>{kindStyle.t}</div>
             {result.kind !== 'correct' && <div style={{ fontSize: 13.5, marginTop: 4, color: '#1f2937' }}>Correct answer: <CorrectAnswer q={q} result={result} /></div>}
             {result.explanation && <div style={{ fontSize: 13, marginTop: 6, color: '#374151', whiteSpace: 'pre-wrap' }}>{result.explanation}</div>}
+            {result.explanation_image && (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 800, color: '#4338ca', marginBottom: 6 }}>Solution</div>
+                <img src={result.explanation_image} alt="Solution" loading="lazy" style={{ display: 'block', maxWidth: '100%', height: 'auto', background: '#fff', borderRadius: 8, border: '1px solid #e5e7eb' }} />
+              </div>
+            )}
             {renderMeta && <div style={{ fontSize: 12.5, marginTop: 6 }}>{renderMeta(item, result)}</div>}
           </div>
         )}

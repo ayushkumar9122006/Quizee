@@ -67,7 +67,8 @@ def question_payload(q: Question) -> dict:
 
 def answer_reveal(q: Question) -> dict:
     exp = q.explanation if q.explanation and not str(q.explanation).startswith("PDF Page") else None
-    return {"correct_answer": q.correct_answer, "raw_answer": q.raw_answer, "explanation": exp}
+    return {"correct_answer": q.correct_answer, "raw_answer": q.raw_answer, "explanation": exp,
+            "explanation_image": q.explanation_image}
 
 
 def _kind_of(ans: Optional[Answer]) -> str:

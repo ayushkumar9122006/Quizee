@@ -840,7 +840,16 @@ export default function Results({
                           )}
                         </div>
 
-                        {/* AI Explanation Toggle */}
+                        {/* Worked solution from the test's solution PDF, right under the question */}
+                        {q.explanation_image ? (
+                          <div style={{ borderTop: '1px solid #e0e7ff', padding: '12px 1.4rem 14px', background: '#f8faff' }}>
+                            <div style={{ fontSize: 13, fontWeight: 800, color: '#4338ca', marginBottom: 8 }}>Solution</div>
+                            <img src={q.explanation_image} alt={`Solution of question ${i + 1}`} loading="lazy"
+                              onClick={() => setLightbox(q.explanation_image)}
+                              style={{ display: 'block', maxWidth: '100%', height: 'auto', cursor: 'zoom-in', background: '#fff', borderRadius: 8, border: '1px solid #e5e7eb' }} />
+                          </div>
+                        ) : (
+                        /* AI Explanation Toggle */
                         <div style={{ borderTop: '1px solid #f1f5f9', padding: '10px 1.4rem', background: '#fafafa' }}>
                           <button
                             onClick={() => { const o = isExp; setExpanded(o ? null : i); if (!o) loadE(q) }}
@@ -858,6 +867,7 @@ export default function Results({
                             </div>
                           )}
                         </div>
+                        )}
                       </div>
                     )
                   })}

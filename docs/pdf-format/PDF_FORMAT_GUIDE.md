@@ -54,6 +54,16 @@ the AI on the review screen.
 - A name that is not in the syllabus list is left empty and the card says "please pick it".
 - `Chapter - Kinematics` and `Chapter name: Kinematics` also work.
 
+### Solution (optional)
+
+Put a line `Solution` (alone on its line) under the answer / chapter line and write the worked
+solution below it, up to the next question. It is saved as a picture (maths stays exact) and students
+see it under the question after they submit. `Sol.` / `Explanation` headings also work.
+
+For a test that is already uploaded, use **Add solutions from PDF** on the test card: a solution PDF in
+this same layout (`Q1.` … with a `Solution` heading) is cut question by question; a PDF with only
+`Q1.` + solution (no heading) also works. You can keep the same PDF as the downloadable Solution PDF.
+
 ---
 
 ## 2. Words that set the question type

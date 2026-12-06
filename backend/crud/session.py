@@ -528,6 +528,7 @@ async def get_student_attempts(db: AsyncSession, student_id: str) -> List[dict]:
                 "raw_answer": q.raw_answer,
                 "question_type": q.question_type or "single_correct",
                 "explanation": q.explanation,
+                "explanation_image": q.explanation_image,
                 "marks": pos_m,
                 "positive_marks": pos_m,
                 "negative_marks": neg_m,

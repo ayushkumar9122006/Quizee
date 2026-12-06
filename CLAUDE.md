@@ -151,6 +151,13 @@ test_solution_pdf_compress.py. Login brand panel "Sample report" box removed. An
 rewritten): students only for a test they submitted (403 otherwise; button only on completed cards), only their own data;
 every keyed question counts (never opened = skipped), correct/partial/wrong/skipped via evaluate_answer (numerical no longer
 "skipped"), accuracy = correct ÷ attempted, score % separate, negative scores in the 0-20% bucket; test_analytics.py.
+Per-question solutions (Dec 2026): questions.explanation_image (picture of the worked solution). Admin card button
+"Add solutions from PDF" (components/Admin/SolutionsFromPdf.jsx, routers/solutions.py: POST /quizzes/{id}/solutions/read,
+PUT / DELETE /quizzes/{id}/solutions) cuts a solution PDF per "Q1." block (only the part under a "Solution" heading when
+there is one; numbers restarting per subject → matched in order), preview + untick, save; optional keep as Solution PDF.
+Import of a paper with "Solution" headings keeps them too (parse_layout solution_image). Shown under each question in
+the result review (instead of the AI explanation) and in notebook practice. Owner's JEE Main Mock Test 1 solutions: 75/75.
+test_solutions_pdf.py (SOLUTION_PDF_SAMPLE=<path> also checks a real PDF).
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and
