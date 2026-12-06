@@ -1,204 +1,452 @@
 <div align="center">
 
-# 📝 QuizForge
+# QuiZee
 
-**JEE test platform: PDF/OCR import, ranks & percentiles, and progress analytics that help students improve test after test**
+**JEE Main and JEE Advanced mock tests on a real exam screen, with ranks, detailed analysis and a plan for what to fix next.**
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react)](https://react.dev)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql)](https://postgresql.org)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat&logo=postgresql)](https://postgresql.org)
 [![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?style=flat)](https://web.dev/progressive-web-apps/)
+
+Live: **https://quizee-family.vercel.app**
 
 </div>
 
 ---
 
-## 1. Project Overview
+## Contents
 
-QuizForge is a full-stack test platform for JEE coaching:
-
-- **Admins** create quizzes (manual, OCR-scanned from photos, or bulk-imported from PDFs), tag chapters, and publish them with an availability window.
-- **Students** start published tests directly within the window (fullscreen, autosaved), then get rank, percentile, chapter-wise mistakes and a long-term progress dashboard.
-- **AI** (via OpenRouter, optional) suggests JEE chapters for questions and writes answer explanations, which students can open only after submitting that test. It never guesses answer keys: a question without a key is ungraded until the admin sets one.
-
-**Stack:** FastAPI (async SQLAlchemy 2.0) · PostgreSQL 16 · Alembic migrations · JWT auth · React 18 + Vite · Recharts · installable PWA.
-
-### Built for improving JEE marks
-- **Mistake notebook** with spaced re-attempts (3 / 7 / 21 days, mastered after two correct in a row).
-- **Practice my weak chapters**: one click, 15–20 questions, instant feedback.
-- **Time strategy, easy-question mistakes and a target tracker** with an estimated JEE Main percentile.
-- **Autosave every 30 s**, resume on any device, **installable app** with **fullscreen test mode**.
-- Optional **Cloudinary** image storage (`CLOUDINARY_URL`), with `backend/migrate_images_to_cloudinary.py` for existing images.
-- **Daily streak and goal, 16 badges, and a most-improved leaderboard** that ranks students by how much they improved, not by the top score.
-- **Answer keys are never guessed**: questions without a key are ungraded until the admin sets it; setting or fixing a key re-scores every attempt.
-
-### JEE progress analytics
-Every question carries a **subject** and a **JEE syllabus chapter**: the AI suggests and the admin confirms. From that, students get a **My Progress** dashboard showing whether they are improving test after test, which chapters they keep getting wrong, and what to revise next. Every result screen shows rank, percentile, subject-wise rank and where the marks were lost. Admins get a **Students & Progress** view with per-student drill-down and the chapters the whole batch struggles with. See `docs/API.md → Progress Analytics`.
+1. [What QuiZee is](#1-what-quizee-is)
+2. [Features for students](#2-features-for-students)
+3. [Features for the admin](#3-features-for-the-admin)
+4. [Test types and marking](#4-test-types-and-marking)
+5. [PDF import](#5-pdf-import)
+6. [Subscriptions and payments](#6-subscriptions-and-payments)
+7. [Accounts and security](#7-accounts-and-security)
+8. [Tech stack and project layout](#8-tech-stack-and-project-layout)
+9. [Running it locally](#9-running-it-locally)
+10. [Environment variables](#10-environment-variables)
+11. [Deployment](#11-deployment)
+12. [Tests](#12-tests)
+13. [Performance](#13-performance)
+14. [Known limitations](#14-known-limitations)
+15. [More documentation](#15-more-documentation)
 
 ---
 
-## 2. Installation
+## 1. What QuiZee is
 
-### Prerequisites
-- Python 3.12+
-- Node.js 18+ and npm
-- PostgreSQL 14+ (16 recommended)
+QuiZee is a full-stack test platform for JEE preparation.
 
-### Clone & install
-```bash
-git clone https://github.com/ayushkumar9122006/quizforge
-cd quizforge
+- **The admin** imports a question paper from a PDF, checks keys and chapters, and publishes it.
+- **Students** write the test on a screen that looks and works like the JEE Main CBT. When they submit, they get their score, rank, percentile and a breakdown of where their marks went.
+- **Over many tests**, students see whether they are improving, which chapters keep costing them marks, and why.
 
-# Backend
-cd backend
-python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-
-# Frontend
-cd ../frontend
-npm install
-```
+It runs in the browser on phones and laptops. It can also be installed as an app (PWA).
 
 ---
 
-## 3. Environment Variables
+## 2. Features for students
 
-Copy `.env.example` → `.env` at the project root (and/or `backend/.env`, `frontend/.env` — both are read independently) and fill in real values before deploying anywhere beyond local development.
+### Getting started
+- **Sign up** with email and password, or **Continue with Google**.
+- **Guided tour** on the first visit:
+  - 10 steps that point at each part of the home screen;
+  - the "How to use" button shows it again;
+  - a second tour explains the exam screen during the first demo test.
+- **6-minute demo test** for new students:
+  - 6 questions (Maths, Physics, Chemistry) on the real exam screen;
+  - works fully in the browser, so nothing is saved, ranked or counted in progress;
+  - after submitting, students see every answer with a short explanation.
+- **Forgot password**: a 6-digit code is sent by email, then the student sets a new password.
 
-### Backend (`backend/.env`)
-| Variable | Description | Default |
+### Home screen
+- **Urgent notices** are shown in full at the top. They stay until the admin changes them, or they expire.
+- **Available tests first**, as compact cards. Each card shows duration, questions, marks, window and status (new / in progress / completed / locked).
+- **Test planner** with the admin's upcoming test schedule (file can be opened or downloaded).
+- **Notice board** with an unread count (checked every 30 s) and attachments.
+- **Daily streak and goal**, motivation messages and badges.
+- **Subscription** screen: current plan, days left, Buy buttons, payment history and receipt PDFs.
+- **Requests & Feedback**: ask for a test, rate a test (1–5 stars), report a problem, give app feedback, and see the admin's reply.
+
+### The exam screen (JEE Main CBT style)
+- **Header** with the test name, **Time Left**, and a **This Question** clock.
+- **Section tabs**, plus a **question palette** with the official colours and legend. On phones the palette is a drawer.
+- **Official buttons**: SAVE & NEXT, CLEAR, SAVE & MARK FOR REVIEW, MARK FOR REVIEW & NEXT, BACK, NEXT, SUBMIT.
+- **CBT rule**: a choice counts only after a save button is pressed. BACK, NEXT and the palette keep the last saved answer.
+- **Question statuses**: Not Visited, Not Answered, Answered, Marked for Review, and Answered & Marked (which is graded).
+- **Subject order**: JEE Main style tests open Mathematics → Physics → Chemistry, like the real exam. JEE Advanced keeps the paper's order.
+- **Last question**: the buttons become SAVE / MARK FOR REVIEW. There is no NEXT and no jump back to question 1, and a hint says to submit.
+- **Per-question auto-move**:
+  - each question gets *test duration ÷ number of questions* (at least 10 s);
+  - when that runs out, a valid choice on screen is saved and the next question opens;
+  - the clock restarts when a question is opened again.
+- **Server timer**: the test ends automatically when time is up, even if the phone was closed.
+- **Autosave every 30 s** and on every save. Answers are also kept on the device, so a crash, reload or switch of device resumes where the student left off.
+- **Exam summary table** (answered, marked, not visited per section) before the final submit.
+- **Fair-play rules**:
+  - fullscreen during the test, and the screen is kept awake;
+  - leaving the test for 2 s or more counts as a tab switch, and the count is stored on the server;
+  - turning the screen off does not count.
+- **Pictures**: questions and options with images can be tapped to zoom.
+
+### After the test: result page
+- **Score** (counts up), correct / wrong / skipped counts, accuracy, **rank**, **percentile** and **subject-wise rank**.
+- **Live leaderboard** for the test.
+- **Report tab**:
+  - marks lost by chapter;
+  - time strategy (time spent vs. marks);
+  - easy questions missed;
+  - target tracker and estimated JEE Main percentile (JEE Main tests only).
+- **Question-by-question review** with your answer and the correct answer. Where the admin added them, a **worked-solution picture** is shown under each question; otherwise the AI explanation, if one exists.
+- **"Why did I get it wrong?" tags** under each wrong or skipped question:
+  - wrong or partly correct answers can be tagged with one of 6 reasons;
+  - skipped questions can be tagged as concept, formula, time or unsure.
+- **Response sheet PDF** with every question, your answer, the key and the solution picture.
+- **Detailed Solutions PDF** (if the admin uploaded one).
+- **Paper 1 + Paper 2 combined result** for linked JEE Advanced papers, with a rank among students who wrote both.
+- **Analytics** for a submitted test (students see only their own data). Accuracy is correct ÷ attempted; the score % is shown separately.
+
+### Long-term progress
+- **My Progress** is shown **per test type** (JEE Main / Part syllabus / Formula / JEE Advanced), with tabs when the student has more than one type.
+- Filters: **All · Last 5 / 10 / 20 tests**.
+- Score trend, rank and percentile history, and chapter strength / weakness.
+- **"Your top leaks"** card and a **"Why marks were lost"** panel, built from real counts and the student's own reason tags.
+- **Target tracker** (out of 300) with a JEE Main percentile estimate (JEE Main tests only).
+- **Mistake Notebook**: every wrong or skipped question comes back for re-attempts after 3, 7 and 21 days, and is "mastered" after two correct answers in a row. Reason tags are shown here too.
+- **Practice my weak chapters**: one click gives 15–20 questions from the weakest chapters, with instant feedback.
+- **Badges** (16) and a **Most improved** leaderboard that ranks students by improvement, not top score.
+- **Attempt history** with links back to every result.
+
+---
+
+## 3. Features for the admin
+
+### Creating tests
+- **Bulk Import PDF** (main workflow; see [PDF import](#5-pdf-import)).
+  - Choose a category first: JEE Main / Part syllabus / JEE Advanced / Formula. It fills sections, marks per question type, duration and instructions, and all of these can be edited.
+  - A review screen opens on "Needs review". The admin can fix text, options, keys, chapters and pictures, then import.
+- **Manual editor** for questions: single correct, multiple correct, numerical, matching list and paragraph types, with images.
+- **OCR from photos**: crop questions and diagrams out of a photo or scan.
+- **Add solutions from PDF**:
+  - cuts a solution PDF into one picture per question and matches it to the test (by subject, type and number);
+  - checks the PDF's "Answer:" line against the key, and flags any question where they differ;
+  - preview, untick, save.
+- **Solution PDF upload**. Files up to 40 MB are accepted; anything over 15 MB is compressed automatically.
+
+### Managing tests
+- Publish / unpublish, an availability window, duration and sections per test.
+- **Category** per test (sets which plan it belongs to) and **Free test** flag (trial students can open only these).
+- **Audience** per test: everyone / Main plan / Advanced plan.
+- **Link Paper 1 + Paper 2** for JEE Advanced.
+- **Chapter tagger**: confirm or change the AI / keyword chapter of each question. "⚠ Check chapter" marks low-confidence tags.
+- Changing a key or chapter **re-scores every submitted attempt** and refreshes saved stats.
+- **Delete a test** asks for the test name and shows how many attempts will go. It also deletes the test's Cloudinary images.
+
+### Students and batch
+- **Students & Progress**: paged list (50 per page) with search, plus the same progress dashboard for each student.
+- **Batch insights**: chapters the whole batch struggles with.
+- **Analytics** per test: score distribution, question difficulty, subject and chapter breakdown.
+- **Users** screen: list users and delete students. Their attempts are removed and the test is re-ranked. You can't delete yourself, or an admin who owns tests or notices.
+- **Subscribers** screen: paid students, end dates, and **give free days**.
+- **Requests & Feedback** inbox with a red count for new items. Filter, reply, set status, delete.
+
+### Communication
+- **Notice board**: text, attachment, priority (normal / high / **urgent**), expiry, on / off.
+- **Test planner**: upload the schedule (PDF or image, up to 10 MB) for students.
+- Emails (through Brevo): password-reset codes, a "2 days left" reminder, and a payment receipt.
+
+---
+
+## 4. Test types and marking
+
+| Category | Plan | Typical setup |
 |---|---|---|
-| `DATABASE_URL` | Async Postgres connection string | `postgresql+asyncpg://quizforge:quizforge123@localhost:5432/quizforge_db` |
-| `SECRET_KEY` | JWT signing secret — **must** be changed for production | *(placeholder — see Known Limitations)* |
-| `ALGORITHM` | JWT signing algorithm | `HS256` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `30` |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime | `7` |
-| `OPENROUTER_API_KEY` | Real key required for AI explanations/answer-resolution to return genuine model output | *(placeholder)* |
-| `OPENROUTER_MODEL` | Model slug used for LLM calls | `meta-llama/llama-3.1-8b-instruct:free` |
-| `FRONTEND_URL` | Allowed CORS origin | `http://localhost:5173` |
-| `UPLOAD_DIR` | Directory for static file mounts (auto-created on boot) | `uploads` |
-| `CLOUDINARY_URL` | `cloudinary://<api_key>:<api_secret>@<cloud_name>`. When set, question/option images are stored on Cloudinary instead of the DB | *(unset)* |
-| `GOOGLE_CLIENT_ID` | OAuth **Web** client ID for "Continue with Google" (`…apps.googleusercontent.com`). The login screen reads it from the backend, so only the backend needs it. Unset = button hidden | *(unset)* |
-| `BREVO_API_KEY` | Brevo **API** key (`xkeysib-…`, not the SMTP key) for password-reset OTP emails. Sent over HTTPS, so it works on hosts that block SMTP (Render free) | *(unset)* |
-| `BREVO_SENDER_EMAIL` / `BREVO_SENDER_NAME` | Sender verified in Brevo → Senders, and the name students see | *(unset)* / `QuiZee` |
-| `RESEND_API_KEY`, `SMTP_*` | Optional fallbacks, tried after Brevo. With no provider set (outside production), the OTP is printed in the backend terminal | *(unset)* |
-| `STREAK_TIMEZONE` | Time zone that decides when a streak day starts | `Asia/Kolkata` |
-| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | Used by `seed.py` | see `.env.example` |
-| `SEED_STUDENT_EMAIL` / `SEED_STUDENT_PASSWORD` | Used by `seed.py` | see `.env.example` |
+| JEE Main (full syllabus) | Main | 3 subjects × (Section A single correct + Section B numerical), 180 min |
+| Part syllabus | Main | Same pattern on chosen chapters, time per question |
+| Formula | Main | Short formula-based tests, ~1 min per question |
+| JEE Advanced | Advanced | Paper pattern from the PDF; Paper 1 + Paper 2 can be linked |
 
-### Frontend (`frontend/.env`)
-| Variable | Description | Default |
-|---|---|---|
-| `VITE_BACKEND_URL` | Backend base URL for the REST API | `http://localhost:8000` |
+Marking is set per section in the preset and can be edited.
+
+- **JEE Main**:
+  - single correct: +4 / −1;
+  - numerical: +4 / 0.
+- **JEE Advanced** (2024–25 pattern):
+  - single correct: +3 / −1;
+  - one or more correct: +4 if fully correct; +1 for each correct option chosen when no wrong option is chosen; −2 if any wrong option is chosen; 0 if left blank;
+  - numerical / integer: +4 / 0;
+  - matching list: +4 / −1.
+- Numerical answers can have a range ("2.30 to 2.50") or alternatives ("41.5 or 42").
+- **Answer keys are never guessed.** A question without a key is not graded until the admin sets one.
 
 ---
 
-### Sign in with Google (optional)
-1. [Google Cloud Console](https://console.cloud.google.com) → **Google Auth Platform** → set up the app (name, support email).
-2. **Clients → Create client → Web application.** Under **Authorised JavaScript origins** add your frontend URL (e.g. `https://quizforge-nine.vercel.app`) and `http://localhost:5173`. No redirect URI or client secret is needed.
-3. **Audience → Publish app**, so any Google account can sign in (in "Testing" only listed test users can).
-4. Set `GOOGLE_CLIENT_ID` on the backend.
+## 5. PDF import
 
-Rules: an existing account with the same email signs straight in; a new email on the Student screen gets a student account; Google never creates admins (admin sign-in works only for emails that already are admins).
+QuiZee reads **digital PDFs** (made from Word / LaTeX / a PDF editor). Scanned PDFs have no text layer, so they return 0 questions with a clear message.
+
+- **Layout-aware parser**: reads `Q1.` / `Q.15` question headers, `(A)`–`(D)` options and `Answer: (B)` / `Ans. B` lines.
+- **Sections from the paper's banners**, e.g. "Physics · Section B (Numerical)". Lines such as "ONE OR MORE THAN ONE", "NUMERICAL VALUE" or "List-I" set the question type.
+- **Maths and figures are kept as picture crops**, so nothing is lost. Crops are saved as JPEG when that is much smaller.
+- **Options inside the question picture** (official-paper tables): plain "Option A–D" choices are added.
+- **Paragraph / passage questions** (JEE Advanced): the paragraph is attached to each of its questions.
+- **Solution boxes**: a "Solution" heading under a question becomes its worked-solution picture.
+- **Chapter**: either a `Chapter: <name>` line or a `[Chapter: …]` tag on the question line sets the chapter, marked as confirmed by the admin. Names are matched to the JEE syllabus, including common aliases and spelling slips.
+- **Automatic chapter tagging** for the rest:
+  - keyword and formula matching;
+  - AI through OpenRouter when a key is set (two keyword / AI opinions are resolved by a second AI call);
+  - questions that are only a picture are read by a vision model, 5 per request.
+- **Clean-up**: running page headers, footers, page numbers and invisible control characters are removed.
+- **Duration**: if left empty, it is worked out from the number of questions after the PDF is read.
+- Import runs in a worker thread, and images move to Cloudinary in the background.
+
+Format guide for paper makers: [`docs/pdf-format/PDF_FORMAT_GUIDE.md`](docs/pdf-format/PDF_FORMAT_GUIDE.md), with sample papers for every category in `docs/pdf-format/`.
 
 ---
 
-## 4. Database Setup
+## 6. Subscriptions and payments
 
-```bash
-# Create the role and database (adjust to your local Postgres setup)
-psql postgres -c "CREATE USER quizforge WITH PASSWORD 'quizforge123';"
-psql postgres -c "CREATE DATABASE quizforge_db OWNER quizforge;"
-psql postgres -c "GRANT ALL PRIVILEGES ON DATABASE quizforge_db TO quizforge;"
+Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set. While they are off, every test is open.
+
+- **Free trial**: 7 days from the first check. During the trial, students can open only tests marked **Free test**. Every other test shows "Subscribe to unlock", and after 7 days the free tests lock too.
+- **Plans** (30 days, one-time payment through Razorpay):
+  - **JEE Main** ₹99: JEE Main, Part syllabus and Formula tests;
+  - **JEE Main + Advanced** ₹199: everything, including JEE Advanced.
+- The first payment, or free days given by the admin, ends the trial.
+- A paid student who has started a test can always resume it. Only *new* tests are locked.
+- **Safety**:
+  - the checkout signature is checked (HMAC);
+  - the webhook (`/billing/webhook`: payment.captured, order.paid, payment.failed) is verified;
+  - days are added only once per order.
+- **Receipt PDF** for each paid pass (receipt no. `QZ-<date>-<id>`), plus a receipt email.
+- Policy pages required by Razorpay: About, Contact, Pricing, Terms, Privacy, Refund, Disclaimer (`frontend/public`).
+
+---
+
+## 7. Accounts and security
+
+- **Passwords** are hashed with bcrypt, which runs in a thread so it doesn't block the server.
+- **Password rules** apply to new passwords, at sign-up and "Forgot password":
+  - at least 8 characters, with a letter and a number;
+  - not a common password, or a common word plus digits (`Password@123`, `Jee@2026!`);
+  - not close to the student's name or email.
+
+  The app shows "You cannot use this password: …" and a Good / Strong bar while typing, and the server checks the same rules. Existing passwords keep working.
+- **Emails ignore capital letters**, so `Riya@gmail.com` and `riya@gmail.com` are the same account. Signing up with an existing email is refused, with buttons to sign in or reset the password.
+- **Google sign-in** never creates admins. An existing account with the same email signs straight in.
+- **JWT** access and refresh tokens.
+- **Answer keys never reach the student before they submit**:
+  - students get a stripped copy of the test;
+  - keys, explanations and solutions unlock only after submit;
+  - scoring happens on the server, and a repeated submit changes nothing.
+- **Password-reset codes** expire, and requests are throttled (60 s between codes).
+- **Students see only their own data** in progress and analytics.
+- **Secrets** live only in the hosting dashboards (Render / Vercel), never in the repository.
+
+---
+
+## 8. Tech stack and project layout
+
+| Part | Technology |
+|---|---|
+| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0020), Pydantic v2, JWT + bcrypt |
+| PDF | PyMuPDF (layout parser, crops, compression, response sheets and receipts) |
+| Frontend | React 18 + Vite, axios, Recharts, lucide-react icons, PWA (service worker) |
+| Database | PostgreSQL (production: Neon, AWS Singapore) |
+| Services | Cloudinary (images), Brevo (email), Google Identity (sign-in), OpenRouter (optional AI), Razorpay (payments) |
+| Hosting | Render (backend, Singapore) and Vercel (frontend) |
+
+```
+backend/
+  main.py                 app, CORS, routers, startup tasks (/health)
+  routers/                auth, quiz, session, progress, notebook, notice, billing,
+                          solutions, feedback, test_plans, admin_users, motivation, llm
+  services/               pdf_layout_parser, pdf_importer_service, chapter_tagger, jee_syllabus,
+                          progress_service, stats_store, analytics_service, billing_service,
+                          response_sheet_service, pdf_compress, email_service, error_reasons ...
+  crud/                   database reads / writes (scoring in crud/session.py)
+  models/all_models.py    tables
+  schemas/                request / response models
+  utils/                  security, password_policy
+  alembic/versions/       migrations 0001-0020
+  test_*.py               test scripts (see Tests)
+frontend/
+  src/pages/              LoginScreen, StudentPage, AdminPage
+  src/components/         Quiz (exam screen, results), Student, Progress, Practice, Admin,
+                          Billing, Notice, Feedback, OCR, Common (Tour, PasswordCheck ...)
+  src/services/           API clients, attemptStorage, examOrder, importPresets, demoTest, passwordPolicy
+  public/                 PWA files and policy pages
+docs/                     API, architecture, deployment, launch plan, load tests, PDF format guide
+tools/e2e/                Playwright rehearsal of the launch checklist
 ```
 
-## 5. Migration Commands
+---
+
+## 9. Running it locally
+
+You need Python 3.11, Node.js 18+ and PostgreSQL 16+.
+
+1. Create a database and user in Postgres.
+2. Backend:
+   ```bash
+   cd backend
+   ```
+   ```bash
+   python3.11 -m venv .venv
+   ```
+   ```bash
+   source .venv/bin/activate
+   ```
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. Set `DATABASE_URL` (e.g. `postgresql+asyncpg://user:password@localhost/dbname`) and `SECRET_KEY` in `backend/.env`.
+4. Create the tables and the demo users:
+   ```bash
+   alembic upgrade head
+   ```
+   ```bash
+   python seed.py
+   ```
+   Optional JEE demo data (local only): `python seed_jee_demo.py`.
+5. Start the API (docs at http://localhost:8000/docs):
+   ```bash
+   uvicorn main:app --port 8000
+   ```
+6. In a second terminal, start the frontend (http://localhost:5173):
+   ```bash
+   cd frontend
+   ```
+   ```bash
+   npm ci
+   ```
+   ```bash
+   VITE_BACKEND_URL=http://localhost:8000 npm run dev
+   ```
+
+Without email keys, the password-reset code is printed in the backend terminal (outside production).
+
+---
+
+## 10. Environment variables
+
+Set these in the Render / Vercel dashboards (or `backend/.env` locally). **Never commit real values.**
+
+### Backend
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Postgres connection (`postgresql+asyncpg://…`; use the pooler URL on Neon) |
+| `SECRET_KEY` | JWT signing secret (long and random) |
+| `FRONTEND_URL` | Allowed CORS origin(s) |
+| `ENVIRONMENT` | `production` on the live server |
+| `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | JWT settings (defaults in `render.yaml`) |
+| `GOOGLE_CLIENT_ID` | Google sign-in (Web client ID). Unset = button hidden |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | Email (codes, reminders, receipts) |
+| `RESEND_API_KEY`, `SMTP_*`, `EMAIL_FROM`, `OTP_EXPIRE_MINUTES` | Optional email fallbacks and code lifetime |
+| `CLOUDINARY_URL` | Image storage; without it, images stay in the database |
+| `OPENROUTER_API_KEY` | Optional AI (chapter tagging, explanations) |
+| `OPENROUTER_MODEL`, `OPENROUTER_TAG_MODEL`, `OPENROUTER_VISION_MODEL` | Optional model choices |
+| `STREAK_TIMEZONE` | When a streak day starts (default `Asia/Kolkata`) |
+| `PAYMENTS_ENABLED` | `true` turns on the trial and plans |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay |
+| `PASS_MAIN_PAISE`, `PASS_ADVANCED_PAISE`, `PASS_DAYS`, `TRIAL_DAYS` | Optional prices / lengths (9900, 19900, 30, 7) |
+
+### Frontend
+| Variable | Purpose |
+|---|---|
+| `VITE_BACKEND_URL` | Backend URL. Redeploy after changing it |
+
+Google sign-in: in Google Cloud, add every frontend URL students use to **Authorised JavaScript origins**, and publish the app.
+
+---
+
+## 11. Deployment
+
+- **Backend on Render** (web service):
+  - root dir `backend`;
+  - build: `pip install -r requirements.txt`;
+  - start: `alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT`;
+  - health check: `/health`.
+- **Frontend on Vercel**: root dir `frontend`, with `VITE_BACKEND_URL` set. `vercel.json` handles page refresh on deep links.
+- **Database**: Neon Postgres in the same region as the backend.
+- Merging to `main` deploys both automatically.
+- Also included:
+  - `docker-compose.yml` and Dockerfiles;
+  - `railway.json`;
+  - `render.yaml`, an older template; the live service was set up by hand.
+
+More: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+---
+
+## 12. Tests
+
+Tests are plain scripts, not pytest. Run them from `backend/`:
 
 ```bash
-cd backend
-
-# Apply all migrations (run this on every fresh database)
-alembic upgrade head
-
-# Check current revision
-alembic current
-
-# Create a new migration after changing models/all_models.py
-alembic revision -m "describe your change"
-
-# Roll back one revision
-alembic downgrade -1
+python test_password_policy.py
 ```
 
-The migration chain runs `0001` → `0011` (`0010` question subject/chapter, `0011` targets, mistake notebook and practice). Always run `alembic upgrade head`.
+- Most tests use SQLite in memory. A few need `DATABASE_URL` pointing to a seeded Postgres.
+- Some scripts keep running after they print "PASSED". Judge each one by its output.
+- Main scripts:
+  - **Scoring**: `test_jee_advanced_marking`, `test_skipped_count`.
+  - **Progress**: `test_progress_stats`, `test_progress_categories`, `test_analytics`, `test_error_reasons`.
+  - **PDF import**: `test_pdf_formats`, `test_paragraph_questions`, `test_options_in_picture`, `test_pdf_chapter_line`, `test_control_chars`.
+  - **Solutions**: `test_solutions_pdf`, `test_solution_pdf_compress`.
+  - **Chapter tagging**: `test_chapter_tagging`, `test_image_chapter_tagging`.
+  - **Payments**: `test_billing`.
+  - **Admin and feedback**: `test_admin_features`, `test_feedback`.
+  - **Accounts**: `test_email_case`, `test_password_policy`.
 
-Optionally seed a demo admin/student:
+**End-to-end rehearsal** (Playwright, against a local copy) covers:
+
+- sign-up, wrong password, password reset;
+- PDF import;
+- notice and solution PDF;
+- test with reload and resume, then submit, result, response sheet;
+- progress, notebook;
+- 3 students submitting at the same moment (checks ranks);
+- admin delete.
+
 ```bash
-python seed.py
+node tools/e2e/phase7_rehearsal.js
 ```
 
----
-
-## 6. Local Development
-
-```bash
-# Terminal 1 — backend
-cd backend
-source venv/bin/activate
-uvicorn main:app --reload --port 8000
-
-# Terminal 2 — frontend
-cd frontend
-npm run dev
-```
-
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8000
-- Interactive API docs: http://localhost:8000/docs
+Use `PHONE=1` for phone size. Both sizes pass 15/15.
 
 ---
 
-## 7. Production Deployment
+## 13. Performance
 
-- `docker-compose.yml`, `backend/Dockerfile`, and `frontend/Dockerfile` are provided for containerized deployment.
-- `render.yaml` and `railway.json` are provided for one-click deploys on Render/Railway.
-- `frontend/vercel.json` + `frontend/nginx-spa.conf` support static-hosting deployments (Vercel or any nginx-fronted host) — both are SPA-rewrite configs so client-side routing works on refresh/deep-link.
-- Before deploying:
-  1. Set a strong, unique `SECRET_KEY`.
-  2. Set a real `OPENROUTER_API_KEY` if AI explanations/answer-resolution should return genuine model output.
-  3. Point `DATABASE_URL` at your production Postgres instance and run `alembic upgrade head` against it.
-  4. Set `FRONTEND_URL` (backend) and `VITE_BACKEND_URL` (frontend) to your real deployed origins.
-  5. Add a rate limiter in front of `/auth/login` (see Known Limitations) before any public launch.
+Load tests are in [`docs/load-testing/`](docs/load-testing/).
+
+- About **1 CPU core ≈ 50 requests/s ≈ 1,000 students** writing a test at the same time. The free Render plan handles about 100.
+- Moving the server to Singapore cut the median response from 753 ms to 143 ms.
+- Moving pictures to Cloudinary cut a paper from 2.7 MB to about 90 KB.
+- Progress pages read saved stats: My Progress went from 18 s to 0.5 s for 2,000 students × 10 tests.
+- Ranks are recomputed with one SQL statement per submit, with a lock per test.
 
 ---
 
-## 8. How a Test Works
+## 14. Known limitations
 
-1. The admin creates a test (manual, OCR from photos, or **bulk import from a PDF**), checks the answer keys and chapter tags, and publishes it with an availability window.
-2. During the window, students start the test straight from their home screen.
-3. The test runs in fullscreen with a server-side timer. Answers autosave every 30 s, so a student can resume on any device. Leaving fullscreen counts as a strike.
-4. On submit, or automatically when time runs out, the server scores the attempt. A submit arriving more than 90 s late scores the last autosaved answers.
-5. The student sees rank, percentile, subject-wise rank, mistakes by chapter and time strategy. Mistakes go into their **mistake notebook** for spaced re-attempts.
-6. Over many tests, **My Progress** (student) and **Students & Progress** (admin) show who is improving and which chapters keep going wrong.
-
-Full change history: `CHANGELOG.md`.
+- **Scanned PDFs can't be imported.** Use a digital PDF, or OCR from photos.
+- **No rate limiter on `/auth/login`** yet (bcrypt slows guessing, but a limiter is still advised).
+- **AI is optional.** Without an OpenRouter key, chapters come from keyword matching, and image-only questions need a manual chapter.
+- **Questions stored as pictures** (maths or figures) can't be edited as text.
+- **On the free Render plan** the server may sleep. The live service is kept awake by a cron job; Render Starter is planned once there are about 20 active students.
+- **Vercel Hobby** is for non-commercial use, so the frontend should move to Vercel Pro before charging.
 
 ---
 
-## 9. Security & Data Rules
+## 15. More documentation
 
-- **Students never receive answer keys before submitting**: they get a stripped schema, and keys, explanations and solution PDFs unlock only after they submit that test.
-- **Scoring is server-side only**, and a duplicate or retried submit is a safe no-op.
-- **Answer keys are never guessed.** Setting or correcting a key re-scores every submitted attempt.
-- Passwords are hashed with bcrypt, and forgot-password requests are throttled (60 s cooldown).
-
----
-
-## 10. Known Limitations
-
-- **No rate limiting on `/auth/login`.** Add one (e.g. `slowapi`) before any public deployment.
-- **AI chapter suggestions and explanations need a real `OPENROUTER_API_KEY`.** Without one, chapter tagging falls back to keyword matching and explanations use a template; nothing crashes.
-- **PDF import is tuned for "Q1. … (a)–(d) … Correct Answer: X" papers.** Questions with typeset maths are stored as images cut from the PDF, so their wording can't be edited as text. A diagram printed between two lines of text appears after the text.
-- **Free hosting tiers sleep when idle**, so the first request after a quiet period can take up to ~50 s on Render's free plan.
-- **Images are stored in the database** unless `CLOUDINARY_URL` is set. For large question banks, set it and run `backend/migrate_images_to_cloudinary.py`.
+- [`docs/API.md`](docs/API.md): API endpoints
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the parts fit together
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deploy steps
+- [`docs/LAUNCH_PLAN.md`](docs/LAUNCH_PLAN.md): launch checklist (phases 1–8)
+- [`docs/pdf-format/PDF_FORMAT_GUIDE.md`](docs/pdf-format/PDF_FORMAT_GUIDE.md): how to prepare a paper PDF
+- [`CHANGELOG.md`](CHANGELOG.md): change history

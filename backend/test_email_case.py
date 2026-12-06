@@ -17,19 +17,19 @@ async def main():
     sf = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     async with sf() as db:
         # 1. sign up with capitals (phones often capitalise the first letter) → saved in small letters
-        u = await register(UserCreate(email="Riya.Sharma@Gmail.com", name="Riya", password="Riya@1234"), db)
+        u = await register(UserCreate(email="Riya.Sharma@Gmail.com", name="Riya", password="Kota#Phy42"), db)
         await db.commit()
         assert u.email == "riya.sharma@gmail.com", u.email
 
         # 2. log in with any capitals
         for typed in ("riya.sharma@gmail.com", "Riya.Sharma@Gmail.com", "  RIYA.SHARMA@GMAIL.COM "):
-            tok = await login(UserLogin(email=typed.strip(), password="Riya@1234"), db)
+            tok = await login(UserLogin(email=typed.strip(), password="Kota#Phy42"), db)
             assert tok.access_token, typed
 
         # 3. a second sign-up with the same address (other capitals, other name) is refused
         for typed in ("riya.sharma@gmail.com", "RIYA.sharma@gmail.com"):
             try:
-                await register(UserCreate(email=typed, name="Riya New Name", password="Other@1234"), db)
+                await register(UserCreate(email=typed, name="Riya New Name", password="Mango#Tree7"), db)
                 raise AssertionError("duplicate account was created for " + typed)
             except HTTPException as e:
                 assert e.status_code == 400 and "already registered" in e.detail, e.detail
@@ -42,7 +42,7 @@ async def main():
         assert (await get_user_by_email(db, "old.student@gmail.com")).name == "Old"
         assert (await login(UserLogin(email="old.student@gmail.com", password="Old@12345"), db)).access_token
         try:
-            await register(UserCreate(email="old.student@gmail.com", name="Copy", password="Copy@1234"), db)
+            await register(UserCreate(email="old.student@gmail.com", name="Copy", password="Blue#River9"), db)
             raise AssertionError("duplicate of an old capitalised account was created")
         except HTTPException as e:
             assert e.status_code == 400
