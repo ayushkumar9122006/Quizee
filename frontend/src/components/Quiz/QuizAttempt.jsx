@@ -18,6 +18,9 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   const questions = quiz.questions || []
   const perQ      = Math.max(1, Math.round(Number(quiz.timePerQ) || 300))
   const totalTime = Math.max(1, Math.round(quiz.effectiveDurationSec || (questions.length * perQ)))
+  // Time per question = test duration ÷ number of questions (100 min, 100 questions → 1 min).
+  // When it runs out the student is moved on to the next question (not on the last one).
+  const qLimit    = Math.max(10, Math.floor(totalTime / Math.max(1, questions.length)))
 
   // Saved per student + quiz so an accidental navigation / refresh resumes exactly here
   const storageDeadlineKey    = attemptKey(userId, quiz.id, 'deadline')
@@ -73,6 +76,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   // JEE Main CBT rules: a choice counts only once it is saved (Save & Next / Save & Mark for Review /
   // Mark for Review & Next); moving away with Back, Next or the palette leaves the saved answer as it was.
   const [draft,    setDraft]    = useState(() => answers[cur])
+  const [qLeft,    setQLeft]    = useState(qLimit)
   const [visited,  setVisited]  = useState(() => {
     const v = readAttempt(userId, quiz.id, 'visited', null)
     const s = new Set(Array.isArray(v) ? v : [])
@@ -170,6 +174,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   useEffect(() => {
     setVisited(v => (v.has(cur) ? v : new Set(v).add(cur)))
     setDraft(answersRef.current[cur])
+    setQLeft(qLimit)
     setHint('')
     setNumErrors(prev => { if (!(cur in prev)) return prev; const n = { ...prev }; delete n[cur]; return n })
   }, [cur])
@@ -481,6 +486,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
         return { ...prev, [c]: (prev[c] || 0) + 1 }
       })
       setTotalSpent(s => s + 1)
+      autoMoveRef.current?.()
 
       // Authoritative overall remaining time against absolute deadline
       const curRemaining = Math.max(0, Math.ceil((deadlineMsRef.current - Date.now()) / 1000))
@@ -546,6 +552,19 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     q.text?.toLowerCase().includes('match the column') ||
     q.text?.toLowerCase().includes('match each')
   )
+
+  // Per-question clock: count down; at 0 keep the choice on screen (if it is a valid answer) and move on
+  const autoMoveRef = useRef(null)
+  autoMoveRef.current = () => {
+    if (confirm || cur >= questions.length - 1) return
+    if (qLeft > 1) { setQLeft(qLeft - 1); return }
+    if (isQuestionAnswered(q, draft) && !(isNumerical && numErrors[cur])) {
+      setAnswers(prev => ({ ...prev, [cur]: draft }))
+    }
+    setPalette(false)
+    setCur(cur + 1)
+  }
+  const isLastQ = cur >= questions.length - 1
 
   const goTo = (i) => { setPalette(false); setCur(Math.max(0, Math.min(questions.length - 1, i))) }
   const goNext = () => goTo(cur + 1 >= questions.length ? 0 : cur + 1)   // after the last question: back to the first
@@ -693,6 +712,11 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
           {screenMode === 'none' && (
             <span className="cbt-save cbt-save-offline" title="This phone did not allow keeping the screen on (Battery Saver?). Tap the screen now and then.">⚠ Screen may sleep</span>
           )}
+          <div className={`cbt-time cbt-qtime${!isLastQ && qLeft <= 10 ? ' low' : ''}`}
+            title={isLastQ ? 'Last question: no time limit for this question' : `Time for this question (${formatTime(qLimit)} each). At 0 you move to the next question; a choice on screen is saved.`}>
+            <span className="cbt-time-l">This Question</span><span className="cbt-time-s" aria-hidden>Q</span>
+            <span className="cbt-time-v timer-display">{isLastQ ? '—' : formatTime(qLeft)}</span>
+          </div>
           <div className={`cbt-time${lowTime ? ' low' : ''}`} title="Time left for the whole test">
             <span className="cbt-time-l">Time Left</span>
             <span className="cbt-time-v timer-display">{formatTime(totLeft)}</span>
