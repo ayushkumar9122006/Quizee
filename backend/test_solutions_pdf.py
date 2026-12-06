@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 from models.all_models import Base, User, Quiz, Question
 from services.pdf_layout_parser import parse_solutions, parse_layout
 from routers.solutions import read_solutions, save_solutions, delete_solutions, SaveSolutions, SolutionItem, match
+from routers.solutions import answer_agrees as agrees_fn
 
 
 def make_pdf(blocks, with_heading=True, banners=None) -> bytes:
@@ -52,6 +53,42 @@ async def main():
     # 2. no "Solution" headings: the whole block is the solution
     r2 = parse_solutions(pymupdf.open(stream=make_pdf([(1, "a"), (2, "b")], with_heading=False), filetype="pdf"))
     assert not r2["with_heading"] and all(s["image"] for s in r2["solutions"])
+
+    # 3b. "Mathematics · Section B (Numerical)" banners, a page header on every page, the "Answer:" line
+    #     printed at the END of the solution (owner's FULL SYLLABUS TEST 1 solutions)
+    doc = pymupdf.open()
+    plan = [("Mathematics", "A (MCQ)", 1, "(B) 176"), ("Mathematics", "A (MCQ)", 2, "(A) A, B only"),
+            ("Mathematics", "B (Numerical)", 3, "41.56 (about 42)"), ("Physics", "A (MCQ)", 4, "(C) 0.07")]
+    page, y, cur = None, 0, None
+    for subj, sec, n, ans in plan:
+        if page is None or y > 500:
+            page = doc.new_page(width=595, height=842); y = 120
+            page.insert_text((60, 40), "FULL TEST · Detailed Solutions", fontsize=9)
+            page.insert_text((480, 40), subj, fontsize=9)
+            page.insert_text((290, 815), str(len(doc)), fontsize=9)
+        if (subj, sec) != cur:
+            page.insert_text((60, y), f"{subj} · Section {sec}", fontsize=13, fontname="hebo"); y += 28; cur = (subj, sec)
+        page.insert_text((50, y), f"Q{n}.", fontsize=11, fontname="hebo"); page.insert_text((90, y), f"Question {n}?", fontsize=11); y += 20
+        page.insert_text((90, y), "Solution", fontsize=11, fontname="hebo"); y += 18
+        for k in range(1, 12):
+            page.insert_text((95, y), f"step {k} of question {n}", fontsize=11); y += 17
+        page.insert_text((90, y), f"Answer: {ans}", fontsize=11, fontname="hebo"); y += 30
+    for _ in range(2):                         # 3+ pages so the header counts as a running header
+        pg = doc.new_page(width=595, height=842)
+        pg.insert_text((60, 40), "FULL TEST · Detailed Solutions", fontsize=9); pg.insert_text((480, 40), "Physics", fontsize=9)
+    rs = parse_solutions(pymupdf.open(stream=doc.tobytes(), filetype="pdf"))["solutions"]
+    got = [(s["number"], s["subject"], s["kind"], s["answer"]) for s in rs]
+    assert got == [(1, "Mathematics", "MCQ", "(B) 176"), (2, "Mathematics", "MCQ", "(A) A, B only"),
+                   (3, "Mathematics", "Numerical", "41.56 (about 42)"), (4, "Physics", "MCQ", "(C) 0.07")], got
+
+    class _Q:
+        options, positive_marks, negative_marks, marks, correct_answers = ["a", "b", "c", "d"], 4, 1, 4, None
+        def __init__(self, t, ca=None, raw=None):
+            self.question_type, self.correct_answer, self.raw_answer = t, ca, raw
+    assert agrees_fn(_Q("single_correct", 0), "(A) A, B only") is True       # option text is not read as letters
+    assert agrees_fn(_Q("single_correct", 1), "(A) A, B only") is False
+    assert agrees_fn(_Q("numerical", None, "41.56"), "41.56 (about 42)") is True
+    assert agrees_fn(_Q("numerical", None, "-560"), "−560") is True
 
     # 3. numbers restart for each subject → matched in order
     sols = [{"number": n, "image": "x", "page": 1} for n in (1, 2, 1, 2)]

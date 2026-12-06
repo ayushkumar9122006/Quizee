@@ -110,15 +110,23 @@ def answer_agrees(q, answer: Optional[str]) -> Optional[bool]:
     from crud.session import evaluate_answer, has_answer_key
     if not answer or not has_answer_key(q):
         return None
-    a = answer.strip()
-    letters = re.findall(r"\b([A-D])\b", a.upper())
+    a = answer.strip().replace("−", "-").replace("–", "-")
     t = (q.question_type or "single_correct")
+    # option letters at the start: "(B) 176", "B", "(A), (C)", "A and C"; the option text after them
+    # ("(A) A, B only") is not read as more letters
+    head = re.match(r"^(?:\(\s*[A-Da-d]\s*\)|[A-D](?![A-Za-z0-9]))(?:\s*(?:,|and|&)?\s*(?:\(\s*[A-Da-d]\s*\)|[A-D](?![A-Za-z0-9])))*", a)
+    letters = re.findall(r"[A-D]", head.group(0).upper()) if head else re.findall(r"\b([A-D])\b", a.upper())
     if t == "numerical":
-        r = evaluate_answer(q, None, re.split(r"\s*(?:to|or|,)\s*", a)[0])
+        num = re.search(r"-?\d+(?:\.\d+)?", a)
+        if not num:
+            return False
+        r = evaluate_answer(q, None, num.group(0))
     elif t == "multi_correct":
-        r = evaluate_answer(q, None, json.dumps(letters)) if letters else {"kind": "wrong"}
+        r = evaluate_answer(q, None, json.dumps(sorted(set(letters)))) if letters else {"kind": "wrong"}
     else:
-        if len(letters) != 1:
+        if head and a.startswith("("):
+            letters = letters[:1]          # "(A) A, B": the option is A, the rest is its text
+        if len(set(letters)) != 1:
             return False
         r = evaluate_answer(q, ord(letters[0]) - 65, None)
     return r["kind"] == "correct"
@@ -135,8 +143,10 @@ def best_match(solutions: list, questions: list) -> tuple:
         if not pairs or len(pairs) < most / 2:      # a way that leaves most questions out is not a match
             continue
         checks = [answer_agrees(questions[i], s.get("answer")) for i, s in pairs]
-        # fewest answers that disagree with the key wins; on a tie the safer way (listed first) is kept
-        score = (-sum(1 for c in checks if c is False), -prio)
+        # fewest answers that disagree with the key wins
+        # on a tie: by subject / by number, whichever matches more questions (reading order never wins on
+        # count: a PDF that leaves out Q6 would shift every later solution), then the way listed first
+        score = (-sum(1 for c in checks if c is False), len(pairs) if name != "in order" else 0, -prio)
         if best is None or score > best[0]:
             best = (score, name, pairs)
     return (best[1], best[2]) if best else ("", [])
