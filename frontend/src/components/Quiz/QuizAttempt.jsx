@@ -14,7 +14,10 @@ const AWAY_GRACE_MS = 2000
 
 const LABELS = ['A','B','C','D','E','F']
 
-export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null, onStrike = null }) {
+export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, onAutosave = null, onStrike = null, holdTimer = false }) {
+  // holdTimer: the clocks wait (demo test while its guided tour is open); the deadline moves on with it
+  const holdRef = useRef(holdTimer)
+  holdRef.current = holdTimer
   const questions = quiz.questions || []
   const perQ      = Math.max(1, Math.round(Number(quiz.timePerQ) || 300))
   const totalTime = Math.max(1, Math.round(quiz.effectiveDurationSec || (questions.length * perQ)))
@@ -507,6 +510,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   useEffect(() => {
     const t = setInterval(() => {
       if (submittedRef.current) return
+      if (holdRef.current) { deadlineMsRef.current += 1000; return }
       // Track per-question time
       setQTimes(prev => {
         const c = curRef.current

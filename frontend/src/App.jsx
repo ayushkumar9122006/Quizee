@@ -122,6 +122,7 @@ export default function App() {
                   color: '#374151',
                   marginRight: 2
                 }}
+                data-tour="bell"
                 title={unreadNoticesCount > 0 ? `${unreadNoticesCount} unread notices` : "Notice Board"}
               >
                 <Bell size={17} aria-hidden />
