@@ -515,6 +515,14 @@ export default function LoginScreen() {
         {err && (
           <div style={{ marginTop:12, padding:'9px 12px', background:'#fef2f2', border:'1px solid #fca5a5', borderRadius:8, fontSize:13, color:'#dc2626', fontWeight:600 }}>
             {err}
+            {mode === 'register' && /already/i.test(err) && (
+              <div style={{ marginTop:8, display:'flex', gap:12, flexWrap:'wrap' }}>
+                <button type="button" className="btn-ghost" style={{ color:'#4338ca', fontWeight:700 }}
+                  onClick={() => { setMode('login'); setErr('') }}>Sign in instead →</button>
+                <button type="button" className="btn-ghost" style={{ color:'#4338ca', fontWeight:700 }}
+                  onClick={() => { setErr(''); handleStartRecovery() }}>Forgot password?</button>
+              </div>
+            )}
           </div>
         )}
 
