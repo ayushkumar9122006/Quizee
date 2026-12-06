@@ -165,7 +165,7 @@ export default function StudentHome({
           <div className="tcard-foot">
             <span className="tcard-detail">{availability.detail}</span>
             <div className="quiz-card-actions" style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}>
-              {onAnalytics && (
+              {onAnalytics && availability.isCompleted && (
                 <button
                   className="btn-sec"
                   style={{ fontSize: 12, padding: '7px 12px' }}

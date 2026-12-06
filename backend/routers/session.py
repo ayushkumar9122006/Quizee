@@ -328,4 +328,7 @@ async def analytics(
     user: User = Depends(get_current_user),
 ):
     student_id = user.id if user.role == UserRole.student else None
-    return await get_session_analytics(db, session_id, student_id=student_id)
+    data = await get_session_analytics(db, session_id, student_id=student_id)
+    if student_id and not data.get("total_submitted"):
+        raise HTTPException(status_code=403, detail="Analytics opens after you submit this test.")
+    return data

@@ -1,0 +1,153 @@
+import { useRef, useState } from 'react'
+import { FileText, Upload, CheckCircle2, AlertTriangle, Trash2 } from 'lucide-react'
+import { readSolutionsPdf, saveSolutions, deleteSolutions, uploadSolutionPdf } from '../../services/quizService.js'
+
+/**
+ * Admin: add a worked solution under every question of an existing test, cut from a solution PDF
+ * ("Q1." headers; the part under a "Solution" heading). Preview, untick wrong ones, save.
+ */
+export default function SolutionsFromPdf({ quiz, onBack }) {
+  const fileRef = useRef(null)
+  const [file, setFile] = useState(null)
+  const [data, setData] = useState(null)
+  const [use, setUse] = useState({})            // question_id → true / false
+  const [busy, setBusy] = useState(null)        // 'read' | 'save' | 'delete'
+  const [err, setErr] = useState(null)
+  const [done, setDone] = useState(null)
+  const [keepPdf, setKeepPdf] = useState(!(quiz.has_solution_pdf || quiz.solution_pdf_name))
+  const [existing, setExisting] = useState(quiz.solution_count || 0)
+
+  const pick = async e => {
+    const f = e.target.files?.[0]
+    e.target.value = ''
+    if (!f) return
+    if (!f.name.toLowerCase().endsWith('.pdf')) { setErr('Please choose a PDF file.'); return }
+    if (f.size > 40 * 1024 * 1024) { setErr('PDF must be under 40 MB. Please split it into parts.'); return }
+    setFile(f); setErr(null); setDone(null); setData(null); setBusy('read')
+    try {
+      const d = await readSolutionsPdf(quiz.id, f)
+      setData(d)
+      setUse(Object.fromEntries(d.items.map(it => [it.question_id, Boolean(it.image)])))
+    } catch (e2) {
+      setErr(e2?.response?.data?.detail || 'Could not read this PDF. Check your internet and try again.')
+    }
+    setBusy(null)
+  }
+
+  const chosen = data ? data.items.filter(it => it.image && use[it.question_id]) : []
+
+  const save = async () => {
+    if (!chosen.length) return
+    setBusy('save'); setErr(null)
+    try {
+      const r = await saveSolutions(quiz.id, chosen.map(it => ({ question_id: it.question_id, image: it.image })))
+      let pdfNote = ''
+      if (keepPdf && file) {
+        try { await uploadSolutionPdf(quiz.id, file); pdfNote = ' The PDF is also kept as the downloadable solution PDF.' }
+        catch (e3) { pdfNote = ` (The full PDF could not be kept: ${e3?.response?.data?.detail || 'upload failed'}.)` }
+      }
+      setExisting(r.with_solution)
+      setDone(`Saved. ${r.with_solution} of ${r.total_questions} questions now show a solution to students after they submit.${pdfNote}`)
+      setData(null); setFile(null)
+    } catch (e2) {
+      setErr(e2?.response?.data?.detail || 'Could not save. Check your internet and try again.')
+    }
+    setBusy(null)
+  }
+
+  const removeAll = async () => {
+    if (!window.confirm(`Remove the solution under every question of "${quiz.title}"? The solution PDF (if any) stays.`)) return
+    setBusy('delete'); setErr(null)
+    try { await deleteSolutions(quiz.id); setExisting(0); setDone('All per-question solutions removed.') }
+    catch { setErr('Could not remove. Try again.') }
+    setBusy(null)
+  }
+
+  return (
+    <div style={{ maxWidth: 'var(--page-max)', margin: '0 auto', padding: '2rem 1.25rem 3rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6, flexWrap: 'wrap' }}>
+        <button className="btn-ghost" onClick={onBack}>← Back</button>
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <FileText size={21} color="#6366f1" aria-hidden /> Solutions from PDF
+        </h2>
+      </div>
+      <p style={{ fontSize: 13.5, color: '#64748b', margin: '0 0 6px' }}>{quiz.title} · {quiz.question_count ?? '?'} questions · {existing} with a solution now</p>
+      <p style={{ fontSize: 13, color: '#475569', margin: '0 0 16px', lineHeight: 1.6 }}>
+        Choose the solution PDF of this test. Each solution must start with the question number (<b>Q1.</b>, <b>Q2.</b> …). If the PDF has a
+        <b> Solution</b> heading under each question, only the part under it is used. Every solution is kept as a picture, so maths stays exact.
+        Students see it under the question after they submit the test.
+      </p>
+
+      <input ref={fileRef} type="file" accept="application/pdf,.pdf" onChange={pick} style={{ display: 'none' }} />
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+        <button className="btn-pri" disabled={!!busy} onClick={() => fileRef.current?.click()}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44 }}>
+          <Upload size={16} aria-hidden /> {busy === 'read' ? 'Reading the PDF…' : data ? 'Choose another PDF' : 'Choose solution PDF'}
+        </button>
+        {existing > 0 && !data && (
+          <button className="btn-sec" disabled={!!busy} onClick={removeAll} style={{ color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Trash2 size={15} aria-hidden /> {busy === 'delete' ? 'Removing…' : 'Remove all solutions'}
+          </button>
+        )}
+      </div>
+
+      {err && <div role="alert" style={{ padding: '10px 14px', borderRadius: 12, background: '#fef2f2', color: '#991b1b', border: '1px solid #fecaca', fontSize: 13.5, marginBottom: 14 }}>{err}</div>}
+      {done && (
+        <div role="status" style={{ padding: '10px 14px', borderRadius: 12, background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', fontSize: 13.5, marginBottom: 14, fontWeight: 600 }}>
+          <CheckCircle2 size={15} style={{ verticalAlign: -3, marginRight: 6 }} aria-hidden />{done}
+        </div>
+      )}
+
+      {data && (
+        <>
+          <div style={{ padding: '12px 14px', borderRadius: 12, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: 13.5, color: '#334155', marginBottom: 14, lineHeight: 1.7 }}>
+            Found <b>{data.found}</b> solutions in the PDF · matched <b>{data.matched}</b> of <b>{data.total_questions}</b> questions ({data.numbering === 'in order' ? 'numbers restart, matched in order' : 'matched by question number'}).
+            {data.missing.length > 0 && <div style={{ color: '#b45309' }}><AlertTriangle size={14} style={{ verticalAlign: -2 }} aria-hidden /> No solution for Q{data.missing.slice(0, 20).join(', Q')}{data.missing.length > 20 ? '…' : ''}</div>}
+            {data.extra.length > 0 && <div style={{ color: '#b45309' }}><AlertTriangle size={14} style={{ verticalAlign: -2 }} aria-hidden /> In the PDF but not in this test: Q{data.extra.slice(0, 20).join(', Q')}</div>}
+            <div style={{ color: '#64748b' }}>Check a few below: the question on the left, its solution on the right. Untick any that do not match.</div>
+          </div>
+
+          <div style={{ display: 'grid', gap: 10, marginBottom: 90 }}>
+            {data.items.map(it => (
+              <div key={it.question_id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, padding: 12, borderRadius: 14,
+                border: `1.5px solid ${it.image && use[it.question_id] ? '#c7d2fe' : '#e5e7eb'}`, background: '#fff', opacity: it.image && !use[it.question_id] ? 0.6 : 1 }}>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 800, fontSize: 14, color: '#111827', marginBottom: 6, cursor: it.image ? 'pointer' : 'default' }}>
+                    <input type="checkbox" disabled={!it.image} checked={!!use[it.question_id]}
+                      onChange={e => setUse(u => ({ ...u, [it.question_id]: e.target.checked }))} style={{ width: 18, height: 18 }} />
+                    Q{it.number}
+                    <span style={{ fontWeight: 600, fontSize: 12, color: '#64748b' }}>{it.section}</span>
+                    {it.has_solution && <span style={{ fontWeight: 700, fontSize: 11, color: '#92400e', background: '#fffbeb', padding: '1px 7px', borderRadius: 999 }}>will replace</span>}
+                  </label>
+                  {it.question_text
+                    ? <div style={{ fontSize: 13, color: '#475569', lineHeight: 1.5 }}>{it.question_text}</div>
+                    : it.question_image
+                      ? <img src={it.question_image} alt={`Question ${it.number}`} loading="lazy" style={{ maxWidth: '100%', maxHeight: 140, objectFit: 'contain', objectPosition: 'left top' }} />
+                      : <div style={{ fontSize: 12.5, color: '#94a3b8' }}>(picture question)</div>}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  {it.image ? (
+                    <>
+                      <div style={{ fontSize: 11.5, fontWeight: 800, color: '#4338ca', marginBottom: 4 }}>Solution · PDF Q{it.pdf_number}, page {it.pdf_page}</div>
+                      <img src={it.image} alt={`Solution ${it.number}`} loading="lazy" style={{ maxWidth: '100%', border: '1px solid #eef2f7', borderRadius: 8 }} />
+                    </>
+                  ) : <div style={{ fontSize: 13, color: '#b45309', paddingTop: 4 }}>No solution found in the PDF</div>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ position: 'sticky', bottom: 0, background: 'rgba(255,255,255,.96)', borderTop: '1px solid #e5e7eb', padding: '12px 0', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#334155', cursor: 'pointer' }}>
+              <input type="checkbox" checked={keepPdf} onChange={e => setKeepPdf(e.target.checked)} style={{ width: 17, height: 17 }} />
+              Also keep this PDF as the downloadable "Solution PDF"{(quiz.has_solution_pdf || quiz.solution_pdf_name) ? ' (replaces the current one)' : ''}
+            </label>
+            <button className="btn-pri" disabled={!!busy || !chosen.length} onClick={save} style={{ marginLeft: 'auto', minHeight: 44, fontWeight: 800 }}>
+              {busy === 'save' ? 'Saving…' : `Save ${chosen.length} solution${chosen.length === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

@@ -23,6 +23,7 @@ from models.all_models import User, UserRole, QuizStatus, SessionStatus, Attempt
 from typing import List
 from datetime import datetime, timezone, timedelta
 import zoneinfo
+import asyncio
 import base64
 
 IST = zoneinfo.ZoneInfo("Asia/Kolkata")
@@ -450,9 +451,16 @@ async def quiz_analytics(
         raise HTTPException(status_code=404, detail="Quiz not found")
     student_id = user.id if user.role == UserRole.student else None
     data = await get_quiz_analytics(db, quiz_id, student_id=student_id)
+    if student_id and not data.get("total_submitted"):
+        # a student sees analytics only for a test they have submitted
+        raise HTTPException(status_code=403, detail="Analytics opens after you submit this test.")
     data["quiz_title"] = quiz.title
     data["quiz_id"]    = quiz_id
     return data
+
+
+MAX_SOLUTION_UPLOAD = 40 * 1024 * 1024   # accepted upload; bigger ones are refused
+MAX_SOLUTION_STORED = 15 * 1024 * 1024   # kept in the database; bigger uploads are compressed first
 
 
 @router.post("/{quiz_id}/solution-pdf")
@@ -466,8 +474,19 @@ async def upload_solution_pdf(
         raise HTTPException(status_code=400, detail="Only PDF files are allowed")
 
     content = await file.read()
-    if len(content) > 15 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="PDF size exceeds 15MB limit")
+    mb = 1024 * 1024
+    if len(content) > MAX_SOLUTION_UPLOAD:
+        raise HTTPException(status_code=400, detail=f"This PDF is {len(content) / mb:.0f} MB. The largest PDF you can upload is {MAX_SOLUTION_UPLOAD // mb} MB: please split it into parts.")
+    if len(content) > MAX_SOLUTION_STORED:
+        # big scans / photos: shrink the pictures in a worker thread (keeps /health answering)
+        from services.pdf_compress import shrink_to_fit
+        try:
+            content = await asyncio.to_thread(shrink_to_fit, content, MAX_SOLUTION_STORED)
+        except Exception as e:
+            print(f"[solution-pdf] compress failed: {e}")
+            raise HTTPException(status_code=400, detail="Could not read this PDF. Please check the file and try again.")
+        if len(content) > MAX_SOLUTION_STORED:
+            raise HTTPException(status_code=400, detail=f"This PDF is still {len(content) / mb:.0f} MB after compressing (limit {MAX_SOLUTION_STORED // mb} MB). Please split it into two parts or reduce the pictures.")
 
     quiz = await get_quiz(db, quiz_id)
     if not quiz:

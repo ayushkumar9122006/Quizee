@@ -13,6 +13,7 @@ import AdminNoticeManager from './AdminNoticeManager.jsx'
 import BatchInsights from './BatchInsights.jsx'
 import Subscribers from './Subscribers.jsx'
 import AdminFeedback from '../Feedback/AdminFeedback.jsx'
+import SolutionsFromPdf from './SolutionsFromPdf.jsx'
 import { getAllFeedback } from '../../services/feedbackService.js'
 import ChapterTagger from './ChapterTagger.jsx'
 import DeleteQuizModal from './DeleteQuizModal.jsx'
@@ -81,6 +82,7 @@ export default function AdminDashboard({ onLogout }) {
     return () => window.removeEventListener('admin:open', open)
   }, [])
   const [taggingQuizId, setTaggingQuizId] = useState(null)
+  const [solutionsQuiz, setSolutionsQuiz] = useState(null)
   // unread student requests / feedback, shown on the dashboard button
   const [newFeedback, setNewFeedback] = useState(0)
   useEffect(() => {
@@ -156,8 +158,8 @@ export default function AdminDashboard({ onLogout }) {
       alert('Please select a valid PDF file.')
       return
     }
-    if (file.size > 25 * 1024 * 1024) {
-      alert('PDF file size must be under 25MB.')
+    if (file.size > 40 * 1024 * 1024) {
+      alert('PDF must be under 40 MB (files over 15 MB are compressed automatically; if it is still too big, split it into parts).')
       return
     }
 
@@ -365,6 +367,10 @@ export default function AdminDashboard({ onLogout }) {
 
   if (screen === 'batch') return (
     <BatchInsights onBack={() => setScreen('dash')} />
+  )
+
+  if (screen === 'solutions' && solutionsQuiz) return (
+    <SolutionsFromPdf quiz={solutionsQuiz} onBack={() => { setScreen('dash'); setSolutionsQuiz(null); reload() }} />
   )
 
   if (screen === 'chapters' && taggingQuizId) return (
@@ -661,6 +667,14 @@ export default function AdminDashboard({ onLogout }) {
                   </button>
                 )}
 
+                <button
+                  className="btn-sec"
+                  style={{ fontSize: 12, padding: '6px 11px', fontWeight: 700, ...(quiz.solution_count > 0 ? { color: '#047857', borderColor: '#a7f3d0', background: '#ecfdf5' } : { color: '#4f46e5' }) }}
+                  title="Show a worked solution under every question, cut from the solution PDF"
+                  onClick={() => { setSolutionsQuiz(quiz); setScreen('solutions') }}
+                >
+                  🧾 {quiz.solution_count > 0 ? `Solutions ${quiz.solution_count}/${quiz.question_count ?? '?'}` : 'Add solutions from PDF'}
+                </button>
                 <button
                   className="btn-sec"
                   style={{ fontSize: 12, padding: '6px 10px', color: '#6366f1' }}

@@ -187,8 +187,8 @@ export default function QuestionReviewScreen({
       alert('Please upload a valid PDF file.')
       return
     }
-    if (file.size > 25 * 1024 * 1024) {
-      alert('Solution PDF size must be under 25MB.')
+    if (file.size > 40 * 1024 * 1024) {
+      alert('Solution PDF must be under 40 MB (files over 15 MB are compressed automatically; if it is still too big, split it into parts).')
       return
     }
     setPdfUploading(true)

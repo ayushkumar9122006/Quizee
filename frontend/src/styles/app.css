@@ -408,7 +408,6 @@ h1,h2,h3{letter-spacing:-.022em;}
 @keyframes qz-fade { from { opacity: 0 } to { opacity: 1 } }
 @keyframes qz-grow-x { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @keyframes qz-shimmer { 0% { background-position: -400px 0 } 100% { background-position: 400px 0 } }
-@keyframes qz-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
 @keyframes qz-drift { 0%,100% { transform: translate(0,0) scale(1) } 50% { transform: translate(30px,-20px) scale(1.08) } }
 @keyframes qz-sheen { from { transform: translateX(-120%) skewX(-18deg) } to { transform: translateX(220%) skewX(-18deg) } }
 @keyframes qz-pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(239,68,68,.45) } 70% { box-shadow: 0 0 0 7px rgba(239,68,68,0) } 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0) } }
@@ -451,19 +450,12 @@ h1,h2,h3{letter-spacing:-.022em;}
 .skel{border-radius:10px;background:linear-gradient(90deg,#eef0f5 0px,#f7f8fb 160px,#eef0f5 320px);background-size:800px 100%;animation:qz-shimmer 1.3s linear infinite;}
 .skel-card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px 20px;display:flex;gap:14px;}
 
-/* Login: slow-moving light behind the brand panel + floating sample report */
+/* Login: slow-moving light behind the brand panel */
 .auth-orb{position:absolute;border-radius:50%;filter:blur(40px);opacity:.55;pointer-events:none;z-index:0 !important;animation:qz-drift 14s ease-in-out infinite;}
-.auth-preview{position:absolute;right:48px;top:92px;width:250px;padding:16px;border-radius:18px;color:#fff;
-  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-  box-shadow:0 30px 60px -20px rgba(0,0,0,.5);animation:qz-float 6s ease-in-out infinite;}
-.auth-preview-row{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#c7d2fe;margin-top:7px;}
-.auth-preview-bar{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden;}
-.auth-preview-bar i{display:block;height:100%;border-radius:3px;transform-origin:left;animation:qz-grow-x 1.2s cubic-bezier(.2,.8,.2,1) .4s backwards;}
-@media (max-width: 1180px){ .auth-preview{display:none;} }
 
 @media (prefers-reduced-motion: reduce){
   [style*="--page-max"], .auth-main-inner, .home-tiles > *, .card-grid > *, .stat-card, .panel, .score-hero, .tcard,
-  .qz-bar-fill, .home-tile-badge, .skel, .auth-orb, .auth-preview, .auth-preview-bar i{animation:none !important;}
+  .qz-bar-fill, .home-tile-badge, .skel, .auth-orb{animation:none !important;}
   .home-tile:hover .home-tile-ic{transform:none;}
   .home-tile.primary:hover::after, .tcard:hover .btn-pri::after{animation:none;}
 }

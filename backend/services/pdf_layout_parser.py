@@ -36,6 +36,9 @@ LABEL_RE = re.compile(r"^\(\s*([a-dA-D1-4])\s*\)")
 CHAPTER_RE = re.compile(r"^Chapter(?:\s*name)?\s*[:\-–]\s*(.+)$", re.IGNORECASE)   # optional "Chapter: Kinematics" line
 ANSWER_RE = re.compile(r"^(?:Correct\s+Answer|Answer|Ans|Key)\s*(?:[:\-–]|\.\s*:?)\s*(.+)$", re.IGNORECASE)
 # "Q15.", "Q.15", "Q 15.", "Q15:", "Question 15." (the number must be followed by a dot / colon / bracket or the end)
+# "Solution" / "Sol." / "Explanation" heading alone on its line, or "Sol: text…" starting a line
+SOLUTION_HEAD_RE = re.compile(r"^(?:Detailed\s+)?(?:Solution|Sol|Explanation)s?\s*[:.\-–]?\s*$", re.IGNORECASE)
+SOLUTION_INLINE_RE = re.compile(r"^(?:Solution|Sol)\s*[:.\-–]\s*\S", re.IGNORECASE)
 QHEAD_RE = re.compile(r"^(?:Q\s*\.?|Question)\s*(\d{1,3})(?:\s*[\.:)]|\s*$)", re.IGNORECASE)
 SUBJECTS = {"MATHEMATICS": "Mathematics", "MATHS": "Mathematics", "MATH": "Mathematics",
             "PHYSICS": "Physics", "CHEMISTRY": "Chemistry"}
@@ -262,6 +265,57 @@ def _visual(items: List[_Item]) -> bool:
     return any(it.kind in ("image", "draw") or it.is_math for it in items)
 
 
+def _solution_start(brows) -> Tuple[Optional[float], Optional[float]]:
+    """(top of the 'Solution' line, where the solution picture starts) or (None, None)."""
+    for row in brows:
+        t = _row_text(row)
+        if len(t) <= 40 and SOLUTION_HEAD_RE.match(t):
+            return min(x.gy0 for x in row), max(x.gy1 for x in row) + 0.5     # heading itself left out
+        if SOLUTION_INLINE_RE.match(t):
+            top = min(x.gy0 for x in row)
+            return top, top - 0.5
+    return None, None
+
+
+def parse_solutions(doc) -> Dict[str, Any]:
+    """
+    Solutions of a solution PDF, one picture per question, in reading order:
+    → {"solutions": [{"number", "image", "page"}], "with_heading": bool}
+    A question block is "Q12." up to the next question / subject banner. When the PDF has
+    "Solution" headings only the part under the heading is kept (the question and its options are
+    usually printed above it); otherwise the whole block is the solution.
+    """
+    items = _collect(doc)
+    rows = _rows([it for it in items if it.kind == "span"])
+    heads: List[Tuple[float, float, int]] = []
+    bounds: List[float] = []
+    for row in rows:
+        txt = _row_text(row)
+        m = QHEAD_RE.match(row[0].text.strip()) or QHEAD_RE.match(txt)
+        if m and (len(row[0].text.strip()) <= 14 or len(txt) <= 14):
+            heads.append((row[0].gy0, row[0].gy1, int(m.group(1))))
+            bounds.append(row[0].gy0)
+            continue
+        if len(txt) <= 140 and (BANNER_RE.match(txt) or SUBJECT_ONLY_RE.match(txt)):
+            bounds.append(min(x.gy0 for x in row))
+    bounds.sort()
+    blocks = []
+    for gy0, gy1, num in heads:
+        end = next((b for b in bounds if b > gy0 + 1), float("inf"))
+        brows = [r for r in rows if gy0 - 2 <= min(x.gy0 for x in r) < end - 0.5]
+        _, start = _solution_start(brows)
+        blocks.append((gy0, end, num, start))
+    with_heading = any(b[3] is not None for b in blocks)
+    out = []
+    for gy0, end, num, start in blocks:
+        if with_heading and start is None:
+            image = None
+        else:
+            image = _crop(doc, items, start if start is not None else gy0 - 0.5, end - 0.5)
+        out.append({"number": num, "image": image, "page": int(gy0 // PAGE_STRIDE) + 1})
+    return {"solutions": out, "with_heading": with_heading}
+
+
 def parse_layout(doc) -> Dict[str, Any]:
     """
     → {"questions": {q_num: {...}}, "sections": [labels in order]}
@@ -390,9 +444,12 @@ def parse_layout(doc) -> Dict[str, Any]:
                 chapter_raw = cm.group(1).strip()
                 chapter_gy = min(s.gy0 for s in row)
                 break
-        content_end = min(g for g in (answer_gy, chapter_gy, end) if g is not None)
-        if chapter_gy is not None and answer_gy is None:
-            answer_gy = chapter_gy          # treat it like the answer line: nothing below it is content
+        # optional worked solution under the answer ("Solution" heading): kept as one picture
+        sol_gy, sol_start = _solution_start(brows)
+        content_end = min(g for g in (answer_gy, chapter_gy, sol_gy, end) if g is not None)
+        if answer_gy is None and (chapter_gy is not None or sol_gy is not None):
+            answer_gy = min(g for g in (chapter_gy, sol_gy) if g is not None)   # nothing below it is content
+        solution_image = _crop(doc, items, sol_start, end - 0.5) if sol_start is not None else None
 
         # option labels at the left of a row
         margin = min((r[0].rect.x0 for r in brows), default=0)
@@ -477,6 +534,7 @@ def parse_layout(doc) -> Dict[str, Any]:
             "options": [{"label": o["label"], "text": o["text"], "image": o["image"]} for o in options],
             "answer_raw": answer_raw,
             "chapter_raw": chapter_raw,
+            "solution_image": solution_image,
             "section": section,
             "section_kind": kind,
             "subject": subj,

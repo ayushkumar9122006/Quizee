@@ -5,7 +5,7 @@
 import api from './api.js'
 
 export async function createQuiz(quizData) {
-  const { data } = await api.post('/quizzes/', quizData)
+  const { data } = await api.post('/quizzes/', quizData, { timeout: 300000 })   // a big solution PDF is compressed on the server
   return data
 }
 
@@ -43,6 +43,7 @@ export async function uploadSolutionPdf(quizId, file) {
   formData.append('file', file)
   const { data } = await api.post(`/quizzes/${quizId}/solution-pdf`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000,   // big PDFs are compressed on the server first
   })
   return data
 }
@@ -123,6 +124,7 @@ export function toApiFormat(frontendQuiz, totalDurationMin = null, fallbackTimeP
         positive_marks: pos,
         negative_marks: neg,
         diagram:        q.diagram || null,
+        explanation_image: q.explanation_image || null,
         options: (q.options || []).map((opt, j) => {
           const isImg = opt && typeof opt === 'object' && opt.type === 'image'
           const optText = isImg ? '' : (typeof opt === 'string' ? opt : (opt?.text || ''))
@@ -283,6 +285,7 @@ export async function confirmBulkImport(quizId, questions) {
         positive_marks: pos,
         negative_marks: neg,
         diagram: q.diagram || null,
+        explanation_image: q.explanation_image || null,
         options: (q.options || []).map((opt, j) => {
           const isImg = opt && typeof opt === 'object' && opt.type === 'image'
           return {
@@ -339,5 +342,26 @@ export async function linkPapers(quizId, partnerId) {
 /** Paper 1 + Paper 2 together for the current student: { linked, complete, score, total_marks, rank, ... } */
 export async function getCombinedResult(quizId) {
   const { data } = await api.get(`/quizzes/${quizId}/combined-result`)
+  return data
+}
+
+// ── Per-question solutions read from a solution PDF ──────────────────────────
+export async function readSolutionsPdf(quizId, file) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const { data } = await api.post(`/quizzes/${quizId}/solutions/read`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 300000,
+  })
+  return data
+}
+
+export async function saveSolutions(quizId, items) {
+  const { data } = await api.put(`/quizzes/${quizId}/solutions`, { items }, { timeout: 180000 })
+  return data
+}
+
+export async function deleteSolutions(quizId) {
+  const { data } = await api.delete(`/quizzes/${quizId}/solutions`)
   return data
 }

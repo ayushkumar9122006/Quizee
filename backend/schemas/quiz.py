@@ -38,6 +38,7 @@ class QuestionCreate(BaseModel):
     match_data: Optional[str] = None
     question_type: str = "single_correct"
     explanation: Optional[str] = None
+    explanation_image: Optional[str] = None   # worked solution as a picture (from the solution PDF)
     marks: float = 1.0
     positive_marks: Optional[float] = None
     negative_marks: Optional[float] = None
@@ -61,6 +62,7 @@ class QuestionOut(BaseModel):
     match_data: Optional[str] = None
     question_type: str = "single_correct"
     explanation: Optional[str] = None
+    explanation_image: Optional[str] = None
     marks: float
     positive_marks: float = 1.0
     negative_marks: float = 0.0
@@ -356,6 +358,7 @@ class QuizSummaryOut(BaseModel):
     question_count: int = 0
     untagged_count: int = 0
     missing_key_count: int = 0
+    solution_count: int = 0
     sections: List[QuizSectionSummary] = []
     subjects: List[str] = []
     positive_marks: Optional[float] = None
@@ -387,6 +390,7 @@ class BulkImportQuestionItem(BaseModel):
     statement_is_image: bool = False # statement (maths / tables) is shown as a crop of the PDF
     question_image: Optional[str] = None # base64 data URL of diagram or statement
     diagram: Optional[str] = None
+    explanation_image: Optional[str] = None # worked solution under a "Solution" heading, as a picture
     match_data: Optional[str] = None # JSON string storing structured columns: { column_1, column_2 }
     options: List[BulkImportOptionItem] = []
     correct_answer: Optional[int] = None # 0-based option index

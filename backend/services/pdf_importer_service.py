@@ -888,6 +888,7 @@ async def analyze_pdf(
             statement_is_image=statement_is_image,
             question_image=primary_image,
             diagram=diagram_image,
+            explanation_image=(lq or {}).get("solution_image") if isinstance(lq, dict) else None,
             match_data=match_data_json,
             options=options_models,
             correct_answer=correct_idx,

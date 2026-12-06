@@ -43,6 +43,10 @@ async def create_quiz(db: AsyncSession, data: QuizCreate, creator_id: str) -> Qu
         time_per_q_sec = data.time_per_q_sec or 300
         tot_min = round((time_per_q_sec * total_q) / 60.0, 2)
 
+    if data.solution_pdf:
+        from services.pdf_compress import shrink_data_url
+        data.solution_pdf = await shrink_data_url(data.solution_pdf, 15 * 1024 * 1024)
+
     quiz = Quiz(
         title=data.title,
         description=data.description,
@@ -82,6 +86,7 @@ async def create_quiz(db: AsyncSession, data: QuizCreate, creator_id: str) -> Qu
             question_type=getattr(q_data, "question_type", "single_correct") or "single_correct",
             match_data=getattr(q_data, "match_data", None),
             explanation=q_data.explanation,
+            explanation_image=getattr(q_data, "explanation_image", None),
             marks=pos_marks,
             positive_marks=pos_marks,
             negative_marks=neg_marks,
@@ -140,6 +145,9 @@ async def update_quiz(db: AsyncSession, quiz_id: str, data: QuizUpdate) -> Optio
     if not quiz:
         return None
     dump = data.model_dump(exclude_none=True)
+    if dump.get("solution_pdf"):
+        from services.pdf_compress import shrink_data_url
+        dump["solution_pdf"] = await shrink_data_url(dump["solution_pdf"], 15 * 1024 * 1024)
     if "total_duration_minutes" in dump:
         tot_min = round(float(dump["total_duration_minutes"]), 2)
         total_q = len(quiz.questions) or 1
@@ -244,6 +252,7 @@ async def add_questions_to_quiz(db: AsyncSession, quiz_id: str, new_questions: L
             question_type=getattr(q_data, "question_type", "single_correct") or "single_correct",
             match_data=getattr(q_data, "match_data", None),
             explanation=exp,
+            explanation_image=getattr(q_data, "explanation_image", None),
             marks=pos_marks,
             positive_marks=pos_marks,
             negative_marks=neg_marks,
@@ -301,11 +310,12 @@ async def list_quiz_summaries(db: AsyncSession, *, creator_id: Optional[str] = N
             func.count(Question.id), func.min(Question.order_index),
             func.sum(case((Question.chapter.is_(None), 1), else_=0)),
             func.max(Question.positive_marks), func.max(Question.negative_marks),
+            func.sum(case((Question.explanation_image.isnot(None), 1), else_=0)),
         ).where(Question.quiz_id.in_(ids)).group_by(Question.quiz_id, Question.section, Question.subject)
     )).all()
     per_quiz: dict = {}
-    for quiz_id, section, subject, cnt, first_idx, untagged, pos, neg in sec_rows:
-        per_quiz.setdefault(quiz_id, []).append((first_idx, section, subject, cnt, untagged or 0, pos, neg))
+    for quiz_id, section, subject, cnt, first_idx, untagged, pos, neg, sols in sec_rows:
+        per_quiz.setdefault(quiz_id, []).append((first_idx, section, subject, cnt, untagged or 0, pos, neg, sols or 0))
     # answer keys: same rule as scoring (crud.session.has_answer_key)
     from crud.session import has_answer_key
     missing: dict = {}
@@ -329,6 +339,7 @@ async def list_quiz_summaries(db: AsyncSession, *, creator_id: Optional[str] = N
             "question_count": n,
             "untagged_count": sum(t[4] for t in secs),
             "missing_key_count": missing.get(x["id"], 0),
+            "solution_count": sum(t[7] for t in secs),   # questions with a per-question solution picture
             "sections": [{"name": t[1], "subject": t[2], "count": t[3]} for t in secs],
             "subjects": list(dict.fromkeys(t[2] for t in secs if t[2])),
             "positive_marks": secs[0][5] if secs else None,

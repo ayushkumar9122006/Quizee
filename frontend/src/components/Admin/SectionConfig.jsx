@@ -84,8 +84,8 @@ export default function SectionConfig({ onDone, onBack, onBulkImportClick }) {
       alert('Please upload a valid PDF file.')
       return
     }
-    if (file.size > 25 * 1024 * 1024) {
-      alert('PDF file size should be less than 25MB.')
+    if (file.size > 40 * 1024 * 1024) {
+      alert('PDF must be under 40 MB (files over 15 MB are compressed automatically; if it is still too big, split it into parts).')
       return
     }
     setPdfUploading(true)
