@@ -1,4 +1,4 @@
-# QuizForge — API Reference
+# QuiZee — API Reference
 
 Base URL: `http://localhost:8000`  
 Interactive docs: `http://localhost:8000/docs`
@@ -224,3 +224,111 @@ Late submits: a submit more than 90 s past the server deadline (duration from `s
 A day counts towards the streak when the student revises their daily goal of questions (notebook re-attempts + practice answers) or submits a test. Days are calendar days in `STREAK_TIMEZONE` (default `Asia/Kolkata`). The streak stays alive through today if yesterday counted.
 
 Most improved = average of the last 2 tests − average of the 2 before (only 2 tests: latest − first), in percentile points when most tests had ≥ 5 takers (only those tests count), otherwise in score % points.
+
+---
+
+## Complete endpoint list
+
+Generated from the code by `backend/tools/api_index.py` (run it again after adding a route).
+Auth: **Admin** = admin only, **Student** = student only, **Login** = any signed-in user (the route then
+checks ownership where it matters), **None** = public. The public ones are: health, sign-up / log-in /
+refresh / log-out, password reset by OTP, Google sign-in, the Razorpay webhook (checked by its signature)
+and `/csp-report` (browser security reports).
+
+| Method | Endpoint | Auth | What it does |
+|---|---|---|---|
+| GET | `/health` | None | Status, version, AI settings |
+| GET | `/admin/users` | Admin | list users |
+| DELETE | `/admin/users/{user_id}` | Admin | delete user |
+| POST | `/auth/forgot-password/reset-password` | None | forgot password reset password |
+| POST | `/auth/forgot-password/send-otp` | None | forgot password send otp |
+| POST | `/auth/forgot-password/verify-otp` | None | forgot password verify otp |
+| POST | `/auth/google` | None | Sign in with Google |
+| GET | `/auth/google/config` | None | Tells the login screen whether to show "Continue with Google" (the client ID is public) |
+| POST | `/auth/login` | None | login |
+| POST | `/auth/logout` | None | logout |
+| POST | `/auth/refresh` | None | refresh |
+| POST | `/auth/register` | None | register |
+| POST | `/billing/grant` | Admin | grant |
+| POST | `/billing/order` | Login | order |
+| GET | `/billing/payments` | Login | The student's own paid passes and free days (newest first) for the Subscription page |
+| GET | `/billing/payments/{payment_id}/receipt` | Login | PDF bill for one paid pass: the student's own, or any for the admin |
+| GET | `/billing/status` | Login | status |
+| GET | `/billing/subscribers` | Admin | subscribers |
+| POST | `/billing/verify` | Login | verify |
+| POST | `/billing/webhook` | None | webhook |
+| POST | `/csp-report` | None | csp report |
+| GET | `/feedback` | Admin | list all |
+| POST | `/feedback` | Login | send |
+| GET | `/feedback/mine` | Login | mine |
+| DELETE | `/feedback/{feedback_id}` | Admin | delete |
+| PATCH | `/feedback/{feedback_id}` | Admin | update |
+| POST | `/llm/explain` | Login | explain |
+| GET | `/progress/badges` | Login | badges |
+| PUT | `/progress/daily-goal` | Login | daily goal |
+| GET | `/progress/leaderboard/improved` | Login | improved |
+| GET | `/progress/streak` | Login | streak |
+| GET | `/progress/students/{student_id}/motivation` | Admin | student motivation |
+| GET | `/mistakes` | Login | mistakes summary |
+| GET | `/mistakes/due` | Login | mistakes due |
+| POST | `/mistakes/{item_id}/answer` | Login | mistakes answer |
+| PUT | `/mistakes/{item_id}/reason` | Login | mistakes reason |
+| GET | `/practice` | Login | practice list |
+| POST | `/practice/weak-chapters` | Login | practice create |
+| GET | `/practice/{set_id}` | Login | practice get |
+| POST | `/practice/{set_id}/answer` | Login | practice answer |
+| GET | `/progress/target` | Login | get target |
+| PUT | `/progress/target` | Login | set target |
+| GET | `/notices/` | Login | Lists active, non-expired notices ordered by pinned first, then newest first |
+| POST | `/notices/` | Admin | Admin-only: Creates and publishes a new announcement |
+| GET | `/notices/admin` | Admin | Admin-only: Lists all notices including inactive and expired |
+| POST | `/notices/mark-read` | Login | Marks active, non-expired notices as read for the current user |
+| GET | `/notices/unread-count` | Login | Returns the count of active, unexpired notices not yet read by the current user |
+| DELETE | `/notices/{notice_id}` | Admin | Admin-only: Permanently deletes a notice |
+| GET | `/notices/{notice_id}` | Login | Returns full details for a single notice |
+| PATCH | `/notices/{notice_id}` | Admin | Admin-only: Updates an existing notice without clearing existing read receipts |
+| GET | `/progress/attempts/{attempt_id}/reasons` | Login | get reasons |
+| PUT | `/progress/attempts/{attempt_id}/reasons` | Login | put reason |
+| GET | `/progress/attempts/{attempt_id}/report` | Login | report |
+| GET | `/progress/batch` | Admin | batch |
+| POST | `/progress/chapters/suggest` | Admin | suggest |
+| GET | `/progress/me` | Login | my progress |
+| GET | `/progress/students` | Admin | Paged student list (50 per page) with search by name / email and a trend filter |
+| GET | `/progress/students/{student_id}` | Admin | student detail |
+| GET | `/progress/syllabus` | Login | syllabus |
+| POST | `/quizzes/` | Admin | create |
+| POST | `/quizzes/import/analyze-pdf` | Admin | Accepts an uploaded PDF, performs hybrid layout analysis, |
+| GET | `/quizzes/my` | Admin | Admin's quizzes as lightweight cards (no questions / images / PDFs) |
+| GET | `/quizzes/published` | Login | Published quizzes as lightweight cards. Full questions come from GET /quizzes/{id} once a test starts |
+| DELETE | `/quizzes/{quiz_id}` | Admin | delete |
+| GET | `/quizzes/{quiz_id}` | Login | get one |
+| PATCH | `/quizzes/{quiz_id}` | Admin | update |
+| GET | `/quizzes/{quiz_id}/analytics` | Login | Aggregate analytics for a quiz across all sessions (admin gets all, student gets isolated data) |
+| PUT | `/quizzes/{quiz_id}/answer-keys` | Admin | Set or correct answer keys. Every submitted attempt of the quiz is re-scored |
+| PATCH | `/quizzes/{quiz_id}/availability` | Admin | update availability |
+| PUT | `/quizzes/{quiz_id}/chapters` | Admin | Admin confirms / edits subject + chapter for questions of a quiz (stored as source=admin) |
+| POST | `/quizzes/{quiz_id}/chapters/auto-tag` | Admin | Suggest chapters (AI when configured, keywords otherwise) for questions that |
+| GET | `/quizzes/{quiz_id}/combined-result` | Login | Paper 1 + Paper 2 together, like the real JEE Advanced: the student's total, and rank / percentile |
+| GET | `/quizzes/{quiz_id}/delete-info` | Admin | What deleting this test will erase (shown in the admin's confirmation box) |
+| POST | `/quizzes/{quiz_id}/import/confirm` | Admin | Appends admin-approved questions to the specified quiz |
+| PUT | `/quizzes/{quiz_id}/paper-link` | Admin | JEE Advanced: link this test (Paper 1) with another (Paper 2) for a combined score and rank; partner None unli |
+| POST | `/quizzes/{quiz_id}/publish` | Admin | publish |
+| DELETE | `/quizzes/{quiz_id}/solution-pdf` | Admin | delete solution pdf |
+| GET | `/quizzes/{quiz_id}/solution-pdf` | Login | get solution pdf |
+| POST | `/quizzes/{quiz_id}/solution-pdf` | Admin | upload solution pdf |
+| POST | `/quizzes/{quiz_id}/start-attempt` | Login | Starts or resumes an attempt for a published quiz based on admin-defined availability |
+| GET | `/sessions/attempts/my` | Login | Return all completed attempts belonging to the authenticated student |
+| GET | `/sessions/attempts/{attempt_id}/response-sheet-pdf` | Login | Generate and stream an authoritative student response-sheet PDF in memory |
+| GET | `/sessions/my-attempts` | Login | Alias for /attempts/my |
+| GET | `/sessions/{session_id}/analytics` | Login | analytics |
+| PUT | `/sessions/{session_id}/autosave` | Login | Save in-progress answers without scoring (called every ~30 s by the test page) |
+| GET | `/sessions/{session_id}/leaderboard` | Login | leaderboard |
+| PUT | `/sessions/{session_id}/strikes` | Login | Save the student's tab-switch strike count. The client sends its own count; |
+| POST | `/sessions/{session_id}/submit` | Login | submit |
+| DELETE | `/quizzes/{quiz_id}/solutions` | Admin | delete solutions |
+| PUT | `/quizzes/{quiz_id}/solutions` | Admin | save solutions |
+| POST | `/quizzes/{quiz_id}/solutions/read` | Admin | read solutions |
+| GET | `/test-plans` | Login | list plans |
+| POST | `/test-plans` | Admin | upload plan |
+| DELETE | `/test-plans/{plan_id}` | Admin | delete plan |
+| GET | `/test-plans/{plan_id}/file` | Login | plan file |

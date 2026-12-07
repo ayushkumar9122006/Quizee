@@ -7,14 +7,13 @@ Admin: all users, delete a user.
 Deleting a student removes their attempts, answers, progress, notebook, practice and payments
 (database cascades), then re-ranks the tests they had written.
 """
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.config import get_db
-from models.all_models import Attempt, Notice, Payment, Quiz, QuizSession, QuizStats, User, UserRole
+from models.all_models import Attempt, Notice, Quiz, QuizSession, QuizStats, User, UserRole
 from utils.dependencies import require_admin
 
 router = APIRouter(prefix="/admin/users", tags=["Admin users"])

@@ -23,7 +23,7 @@ flowchart LR
     BG["Background tasks<br/>stats backfill, image upload"]
   end
 
-  DB[("Neon PostgreSQL<br/>22 tables, Alembic 0001-0020")]
+  DB[("Neon PostgreSQL<br/>22 tables, Alembic 0001-0021")]
   CDN["Cloudinary<br/>question images"]
   Mail["Brevo<br/>OTP, reminders, receipts"]
   Google["Google Identity<br/>sign-in ID tokens"]
@@ -63,7 +63,7 @@ flowchart LR
 | Models | `models/all_models.py` | SQLAlchemy tables |
 | Schemas | `schemas/` | Pydantic request / response models (keys stripped for students) |
 | Utils | `utils/` | JWT + bcrypt, dependencies (`get_current_user`, `require_admin`), password rules, login limit |
-| Migrations | `alembic/versions/` | 0001-0020, run on every deploy (`alembic upgrade head`) |
+| Migrations | `alembic/versions/` | 0001-0021, run on every deploy (`alembic upgrade head`) |
 
 ## Database tables (22)
 
@@ -145,9 +145,9 @@ My Progress / Students & Progress update across tests
 | Layer | Technology |
 |-------|-----------|
 | Frontend | React 18, Vite 5, axios, Recharts, lucide-react, Tesseract.js (admin OCR) |
-| Backend | Python 3.11, FastAPI 0.111, SQLAlchemy 2.0 async + asyncpg, Alembic, Pydantic v2 |
+| Backend | Python 3.11, FastAPI 0.165, SQLAlchemy 2.0 async + asyncpg, Alembic, Pydantic v2 |
 | Database | PostgreSQL (Neon, Postgres 17 in production; 16 locally and in CI) |
-| Auth | JWT (python-jose), bcrypt (passlib), Google ID tokens |
+| Auth | JWT (PyJWT), bcrypt (passlib), Google ID tokens |
 | PDF | PyMuPDF (import, crops, compression, response sheets, receipts) |
 | Offline / mobile | Installable PWA, service worker, fullscreen test mode, screen wake lock |
 | External | Cloudinary, Brevo, Google Identity, OpenRouter (optional), Razorpay |

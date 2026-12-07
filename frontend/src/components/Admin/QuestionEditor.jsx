@@ -3,6 +3,7 @@ import ChapterSelect, { useSyllabus } from '../Progress/ChapterSelect.jsx'
 import { suggestChapters, questionTextForTagging, inferSubjectFromSection, tagImageFor } from '../../services/progressService.js'
 import QuestionImagePanel from '../OCR/QuestionImagePanel.jsx'
 import CropFromSource     from '../OCR/CropFromSource.jsx'
+import { uid } from '../../services/utils.js'
 
 const LABELS = ['A','B','C','D','E','F']
 

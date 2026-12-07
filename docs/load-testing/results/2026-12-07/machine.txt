@@ -1,0 +1,5 @@
+date: 2026-12-07T08:16:23+00:00
+cpu: 4 cores,  Intel(R) Xeon(R) Processor @ 2.10GHz
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.0Gi        13Gi       153Mi       1.5Gi        14Gi
+api: http://127.0.0.1:8100 pid 7115 (cpu affinity:  3)

@@ -1,5 +1,6 @@
 from passlib.context import CryptContext
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 from datetime import datetime, timedelta
 import secrets
 import asyncio
@@ -47,5 +48,5 @@ def create_refresh_token(data: dict) -> tuple[str, datetime]:
 def decode_token(token: str) -> Optional[dict]:
     try:
         return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-    except JWTError:
+    except InvalidTokenError:
         return None

@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.config import get_db
-from models.all_models import Feedback, Quiz, User, UserRole
+from models.all_models import Feedback, Quiz, User
 from utils.dependencies import get_current_user, require_admin
 
 router = APIRouter(prefix="/feedback", tags=["Requests & feedback"])

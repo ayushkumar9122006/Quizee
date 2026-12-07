@@ -1,0 +1,26 @@
+
+     ✓ ok
+
+     checks.........................: 100.00% 6001 out of 6001
+     data_received..................: 41 MB   338 kB/s
+     data_sent......................: 21 MB   168 kB/s
+     http_req_blocked...............: avg=268.12µs med=249.67µs p(90)=334.23µs p(95)=370.37µs p(99)=589.01µs max=9.56ms
+     http_req_connecting............: avg=174.69µs med=159.13µs p(90)=223.49µs p(95)=256.57µs p(99)=444.35µs max=6.95ms
+     http_req_duration..............: avg=1.57s    med=1.69s    p(90)=2.94s    p(95)=3.14s    p(99)=3.28s    max=3.39s 
+       { expected_response:true }...: avg=1.57s    med=1.69s    p(90)=2.94s    p(95)=3.14s    p(99)=3.28s    max=3.39s 
+     ✓ { name:autosave }............: avg=1.59s    med=1.72s    p(90)=2.95s    p(95)=3.16s    p(99)=3.29s    max=3.39s 
+     ✓ { name:load paper }..........: avg=1.53s    med=1.65s    p(90)=2.92s    p(95)=3.05s    p(99)=3.17s    max=3.28s 
+     ✓ { name:notices }.............: avg=1.47s    med=1.63s    p(90)=2.82s    p(95)=3.03s    p(99)=3.18s    max=3.21s 
+     ✓ { name:published }...........: avg=1.57s    med=1.75s    p(90)=2.8s     p(95)=3.08s    p(99)=3.23s    max=3.28s 
+     ✓ { name:start/resume }........: avg=1.53s    med=1.55s    p(90)=2.95s    p(95)=3.13s    p(99)=3.31s    max=3.36s 
+   ✓ http_req_failed................: 0.00%   0 out of 6001
+     http_req_receiving.............: avg=72.63µs  med=66.32µs  p(90)=93.36µs  p(95)=108.25µs p(99)=178.84µs max=2.13ms
+     http_req_sending...............: avg=97.95µs  med=88.91µs  p(90)=142.09µs p(95)=156.51µs p(99)=213.53µs max=2.6ms 
+     http_req_tls_handshaking.......: avg=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s    
+     http_req_waiting...............: avg=1.57s    med=1.69s    p(90)=2.94s    p(95)=3.14s    p(99)=3.28s    max=3.39s 
+     http_reqs......................: 6001    48.908078/s
+     iteration_duration.............: avg=1.57s    med=1.69s    p(90)=2.94s    p(95)=3.14s    p(99)=3.28s    max=3.39s 
+     iterations.....................: 6001    48.908078/s
+     vus............................: 25      min=0            max=166
+     vus_max........................: 500     min=500          max=500
+

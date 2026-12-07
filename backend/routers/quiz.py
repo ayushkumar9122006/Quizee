@@ -3,8 +3,8 @@ from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, UploadFile, File, Form
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from database.config import get_db, settings
+from sqlalchemy import select, text
+from database.config import get_db
 from schemas.quiz import (
     QuizCreate, QuizUpdate, QuizOut, QuizStudentOut, QuizSummaryOut,
     QuizAvailabilityUpdate,
@@ -13,8 +13,7 @@ from schemas.quiz import (
 )
 from schemas.session import StartQuizResponse
 from crud.quiz import (
-    create_quiz, get_quiz, get_quizzes_by_creator,
-    get_published_quizzes, update_quiz, delete_quiz, publish_quiz,
+    create_quiz, get_quiz, update_quiz, delete_quiz, publish_quiz,
     add_questions_to_quiz, list_quiz_summaries
 )
 from services.pdf_importer_service import analyze_pdf
@@ -270,14 +269,36 @@ async def start_quiz_attempt(
     if has_submitted.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="You have already completed this test.")
 
-    # Find or create default active session for this quiz
-    session_res = await db.execute(
-        select(QuizSession).where(
+    # Find or create the active session for this quiz. Students who press Start at the same moment
+    # take turns here (lock per quiz, released at commit), so only one session is ever created;
+    # before this, simultaneous first starts could create two and every later start failed (500).
+    if db.bind.dialect.name == "postgresql":
+        await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"quiz_session:{quiz_id}"})
+
+    # The student's unfinished attempt, in whichever active session holds it
+    attempt = (await db.execute(
+        select(Attempt)
+        .join(QuizSession, Attempt.session_id == QuizSession.id)
+        .where(
             QuizSession.quiz_id == quiz_id,
             QuizSession.status == SessionStatus.active,
+            Attempt.student_id == user.id,
+            Attempt.status == AttemptStatus.in_progress,
         )
-    )
-    session = session_res.scalar_one_or_none()
+        .order_by(Attempt.started_at.asc())
+        .limit(1)
+    )).scalar_one_or_none()
+
+    if attempt:
+        session = await db.get(QuizSession, attempt.session_id)
+    else:
+        # Oldest active session (a database that already has two keeps working: everyone joins the first)
+        session = (await db.execute(
+            select(QuizSession)
+            .where(QuizSession.quiz_id == quiz_id, QuizSession.status == SessionStatus.active)
+            .order_by(QuizSession.created_at.asc(), QuizSession.id.asc())
+            .limit(1)
+        )).scalar_one_or_none()
     if not session:
         session = QuizSession(
             quiz_id=quiz_id,
@@ -287,16 +308,6 @@ async def start_quiz_attempt(
         )
         db.add(session)
         await db.flush()
-
-    # Find or create in-progress attempt for this student
-    attempt_res = await db.execute(
-        select(Attempt).where(
-            Attempt.session_id == session.id,
-            Attempt.student_id == user.id,
-            Attempt.status == AttemptStatus.in_progress,
-        )
-    )
-    attempt = attempt_res.scalar_one_or_none()
     resumed = False
     if not attempt and user.role != UserRole.admin:
         # Trial / pass check only for NEW tests: a test already started is never blocked

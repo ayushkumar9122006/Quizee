@@ -93,7 +93,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
     } catch { return serverCopy.current.answers }
   })
   const [cur,      setCur]      = useState(() => {
-    const c = remap.index(readAttempt(userId, quiz.id, 'cur', 0))
+    const saved = readAttempt(userId, quiz.id, 'cur', null)
+    const c = saved == null ? 0 : remap.index(saved)   // only a saved place is moved, not the default
     return Number.isInteger(c) && c >= 0 && c < questions.length ? c : 0
   })
   const [totLeft,  setTotLeft]  = useState(getInitialTotLeft)

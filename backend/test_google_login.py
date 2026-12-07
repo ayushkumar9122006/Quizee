@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import httpx  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
-from jose import jwk, jwt  # noqa: E402
+import jwt  # noqa: E402
+from jwt.algorithms import RSAAlgorithm  # noqa: E402
 
 from database.config import settings  # noqa: E402
 import utils.google_auth as ga  # noqa: E402
@@ -23,7 +24,7 @@ CLIENT_ID = "1234567890-test.apps.googleusercontent.com"
 _key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PRIV = _key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 PUB = _key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode()
-JWKS = {"keys": [{**jwk.construct(PUB, "RS256").to_dict(), "kid": "test-kid", "use": "sig", "alg": "RS256"}]}
+JWKS = {"keys": [{**RSAAlgorithm.to_jwk(_key.public_key(), as_dict=True), "kid": "test-kid", "use": "sig", "alg": "RS256"}]}
 _other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 OTHER_PRIV = _other.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
 

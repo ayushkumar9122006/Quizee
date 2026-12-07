@@ -1,0 +1,2 @@
+submitted 500, leaderboard 500, ranks 1..500
+RANKS OK

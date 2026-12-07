@@ -21,14 +21,14 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.all_models import (
     Attempt, MistakeItem, MistakeReview, PracticeAnswer, PracticeSet, User, UserRole,
 )
 from services.jee_percentile import scale_to_300
-from services.progress_service import DONE, Cohorts, _load, _r
+from services.progress_service import DONE, Cohorts, _r
 
 DEFAULT_DAILY_GOAL = 10
 GOAL_CHOICES = (5, 10, 15, 20, 30, 50)

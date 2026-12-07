@@ -39,7 +39,7 @@ export async function downloadResponseSheetPdf(attemptId, quizTitle = 'quiz') {
   const url = window.URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  const safeTitle = (quizTitle || 'quiz').replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 30)
+  const safeTitle = (quizTitle || 'quiz').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30)
   a.download = `response_sheet_${safeTitle}_${(attemptId || '').slice(0, 8)}.pdf`
   document.body.appendChild(a)
   a.click()

@@ -1,0 +1,26 @@
+
+     ✓ ok
+
+     checks.........................: 100.00% 1200 out of 1200
+     data_received..................: 9.0 MB  75 kB/s
+     data_sent......................: 4.1 MB  34 kB/s
+     http_req_blocked...............: avg=379.02µs med=355.47µs p(90)=446.01µs p(95)=491.4µs  p(99)=851.13µs max=5.94ms  
+     http_req_connecting............: avg=264.16µs med=244.45µs p(90)=314.85µs p(95)=361.36µs p(99)=603.98µs max=5.84ms  
+     http_req_duration..............: avg=25.8ms   med=24.17ms  p(90)=31.78ms  p(95)=35.39ms  p(99)=121.53ms max=167.66ms
+       { expected_response:true }...: avg=25.8ms   med=24.17ms  p(90)=31.78ms  p(95)=35.39ms  p(99)=121.53ms max=167.66ms
+     ✓ { name:autosave }............: avg=28.68ms  med=25.86ms  p(90)=32.98ms  p(95)=36.94ms  p(99)=126.69ms max=167.66ms
+     ✓ { name:load paper }..........: avg=21.32ms  med=20.21ms  p(90)=26.49ms  p(95)=29.21ms  p(99)=39.12ms  max=47.46ms 
+     ✓ { name:notices }.............: avg=6.88ms   med=6.3ms    p(90)=7.75ms   p(95)=8.32ms   p(99)=21.45ms  max=31.84ms 
+     ✓ { name:published }...........: avg=12.61ms  med=12.46ms  p(90)=15.03ms  p(95)=16.3ms   p(99)=18.2ms   max=19.44ms 
+     ✓ { name:start/resume }........: avg=24.3ms   med=19.79ms  p(90)=26.51ms  p(95)=31.27ms  p(99)=135.68ms max=147.28ms
+   ✓ http_req_failed................: 0.00%   0 out of 1200
+     http_req_receiving.............: avg=104.67µs med=89.25µs  p(90)=118.49µs p(95)=136.14µs p(99)=198.35µs max=7.86ms  
+     http_req_sending...............: avg=144.02µs med=119.47µs p(90)=187.98µs p(95)=208.89µs p(99)=286.81µs max=15.38ms 
+     http_req_tls_handshaking.......: avg=0s       med=0s       p(90)=0s       p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting...............: avg=25.55ms  med=23.92ms  p(90)=31.52ms  p(95)=35.15ms  p(99)=121.25ms max=167.44ms
+     http_reqs......................: 1200    9.999877/s
+     iteration_duration.............: avg=26.76ms  med=25.16ms  p(90)=33.11ms  p(95)=36.7ms   p(99)=122.5ms  max=168.58ms
+     iterations.....................: 1200    9.999877/s
+     vus............................: 0       min=0            max=1  
+     vus_max........................: 300     min=300          max=300
+

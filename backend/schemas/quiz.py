@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
 from datetime import datetime
-from typing import Optional, List, Any
+from typing import Optional, List
 from decimal import Decimal
 from models.all_models import QuizStatus, ContentType
 import re as _re

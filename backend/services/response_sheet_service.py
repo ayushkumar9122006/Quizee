@@ -4,14 +4,12 @@ Generates official, print-ready, high-resolution response sheet PDFs in-memory
 using PyMuPDF with dynamic card heights, proportional diagrams, comprehensive
 section summaries, and precise multi-correct/numerical/matching visual hierarchy.
 """
-import io
 import os
 import re
 import json
-import math
 import base64
 from datetime import datetime, timezone, timedelta
-from typing import List, Optional, Set, Tuple
+from typing import Optional, Set
 import pymupdf
 
 
@@ -457,7 +455,6 @@ def generate_response_sheet_pdf(
     # Render Section Summary Table
     sec_th_h = 18.0
     sec_row_h = 16.0
-    total_sec_table_h = 14.0 + sec_th_h + (len(sec_stats) * sec_row_h) + (sec_row_h if len(sec_stats) > 1 else 0.0)
 
     page.insert_text(
         pymupdf.Point(left_m, curr_y + 10),

@@ -18,8 +18,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install pip-audit
-      - name: Known vulnerabilities in backend packages (report only)
-        run: pip-audit -r backend/requirements.txt || echo "::warning::pip-audit found advisories (see log)"
+      - name: Known vulnerabilities in backend packages (fails the check)
+        run: pip-audit -r backend/requirements.txt
   npm:
     runs-on: ubuntu-latest
     steps:
@@ -27,6 +27,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Known vulnerabilities in frontend packages (report only)
+      - name: Packages sent to students (fails on high / critical)
         working-directory: frontend
-        run: npm audit --omit=dev || echo "::warning::npm audit found advisories (see log)"
+        run: npm audit --omit=dev --audit-level=high
+      - name: Build / test tools only (report only)
+        working-directory: frontend
+        run: npm audit --audit-level=high || echo "::warning::npm audit found advisories in dev tools (see log)"

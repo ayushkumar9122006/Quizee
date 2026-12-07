@@ -1,0 +1,17 @@
+# Backend coverage across the test scripts:  COVERAGE=1 python run_tests.py
+[run]
+source = .
+parallel = True
+omit =
+    test_*.py
+    run_tests.py
+    alembic/*
+    tools/*
+    tests_data/*
+    seed*.py
+    migrate_*.py
+    */.venv/*
+
+[report]
+skip_empty = True
+sort = Cover
