@@ -32,6 +32,7 @@ Live: **https://quizee-family.vercel.app**
 13. [Performance](#13-performance)
 14. [Known limitations](#14-known-limitations)
 15. [More documentation](#15-more-documentation)
+16. [Contributors](#16-contributors)
 
 ---
 
@@ -481,6 +482,15 @@ Load tests are in [`docs/load-testing/`](docs/load-testing/).
 - [`docs/security.md`](docs/security.md): protections in place and known limitations ([`SECURITY.md`](SECURITY.md) for reporting)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): how to work on the code safely
 - [`CHANGELOG.md`](CHANGELOG.md): change history
+
+---
+
+## 16. Contributors
+
+| Name | GitHub | Email |
+|---|---|---|
+| Ayush Kumar | [@ayushkumar9122006](https://github.com/ayushkumar9122006) | ayushkumar9122006@gmail.com |
+| Akshat Agrawal | [@Akshat2401MM02](https://github.com/Akshat2401MM02) | akshat.agrawal10301knp@gmail.com |
 
 ---
 
