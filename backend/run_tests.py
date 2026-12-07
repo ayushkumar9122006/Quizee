@@ -13,6 +13,7 @@ the CI service called "postgres"). Never point it at production.
 """
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -54,11 +55,20 @@ def main() -> int:
             rows.append((name, "SKIP", 0.0, why))
             continue
         t0 = time.time()
+        # -X faulthandler: on a time-out the script gets SIGABRT and prints where every thread was stuck
+        proc = subprocess.Popen([sys.executable, "-X", "faulthandler", "-u", name], cwd=HERE,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
-            p = subprocess.run([sys.executable, name], cwd=HERE, capture_output=True, text=True, timeout=TIMEOUT)
-            rc, out = p.returncode, (p.stdout + p.stderr)
-        except subprocess.TimeoutExpired as e:
-            rc, out = -1, f"timed out after {TIMEOUT}s\n" + ((e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""))
+            out, _ = proc.communicate(timeout=TIMEOUT)
+            rc = proc.returncode
+        except subprocess.TimeoutExpired:
+            proc.send_signal(signal.SIGABRT)
+            try:
+                out, _ = proc.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                out, _ = proc.communicate()
+            rc, out = -1, (out or "") + f"\ntimed out after {TIMEOUT}s"
         dt = time.time() - t0
         last = next((l.strip() for l in reversed(out.splitlines()) if l.strip()), "")
         if rc == 0:
@@ -68,7 +78,7 @@ def main() -> int:
         else:
             failed += 1
             rows.append((name, "FAIL", dt, last))
-            sys.stderr.write(f"\n----- {name} (exit {rc}) -----\n{out[-3000:]}\n")
+            sys.stderr.write(f"\n----- {name} (exit {rc}) -----\n{out[-8000:]}\n")
 
     width = max(len(r[0]) for r in rows) if rows else 10
     print()
