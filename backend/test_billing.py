@@ -217,7 +217,8 @@ async def main():
                 await br.payment_receipt(pid, db, who); raise SystemExit("bill should be refused")
             except HTTPException as e:
                 assert e.status_code == code, e
-        open("/tmp/claude-0/sample_bill.pdf", "wb").write(r.body)
+        import tempfile   # sample bill to look at by hand; works on any machine
+        open(os.path.join(tempfile.gettempdir(), "sample_bill.pdf"), "wb").write(r.body)
     await engine.dispose()
     print("test_billing PASSED")
 
