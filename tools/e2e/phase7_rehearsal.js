@@ -26,7 +26,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // First-visit guided tour (new students): the checklist checks it opens, then skips it like a student would
 async function skipTour() {
   const card = page.locator('.tour-card');
-  if (await card.isVisible({ timeout: 2500 }).catch(() => false)) {
+  // isVisible() does not wait, so wait for the card (it opens once the home data has loaded)
+  if (await card.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false)) {
     await page.getByRole('button', { name: 'Skip tour' }).click();
     await card.waitFor({ state: 'detached', timeout: 3000 });
     return true;

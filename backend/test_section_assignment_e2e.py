@@ -16,7 +16,7 @@ from crud.quiz import create_quiz, get_quiz
 from services.pdf_importer_service import analyze_pdf
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-PDF_PATH = "/Users/ayushkumar/Desktop/quizforge-deploy-ready/JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
+PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests_data", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf")
 
 async def run_regression_tests():
     print("=== Starting Comprehensive Section Assignment Regression Test Suite ===")

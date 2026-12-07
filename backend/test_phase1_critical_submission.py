@@ -292,5 +292,7 @@ async def run_phase1_tests():
     print("ALL 7 PHASE 1 CRITICAL SUBMISSION TESTS PASSED PERFECTLY!")
     print("=" * 70)
 
+    await engine.dispose()   # close the database connection so the script exits
+
 if __name__ == "__main__":
     asyncio.run(run_phase1_tests())

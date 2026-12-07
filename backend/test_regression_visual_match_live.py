@@ -3,7 +3,7 @@ import httpx
 import os
 
 BASE_URL = "http://localhost:8000"
-PDF_PATH = "/Users/ayushkumar/Downloads/JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
+PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests_data", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf")
 if not os.path.exists(PDF_PATH):
     PDF_PATH = "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
 
@@ -17,19 +17,11 @@ async def test_visual_match_pipeline():
         assert health.status_code == 200, f"Backend not healthy: {health.text}"
         print("✓ Backend is alive and reachable.")
 
-        test_email = "visual_admin_test@quizforge.com"
-        test_pass = "AdminPassword123!"
+        # Admins cannot sign up publicly: use the admin made by seed.py (same defaults as seed.py)
+        test_email = os.getenv("SEED_ADMIN_EMAIL", "admin@quizee.com")
+        test_pass = os.getenv("SEED_ADMIN_PASSWORD", "Admin@123")
         login_res = await client.post("/auth/login", json={"email": test_email, "password": test_pass})
-        if login_res.status_code != 200:
-            reg_res = await client.post("/auth/register", json={
-                "email": test_email,
-                "password": test_pass,
-                "name": "Visual Match Admin",
-                "role": "admin"
-            })
-            assert reg_res.status_code in [200, 201], f"Register failed: {reg_res.text}"
-            login_res = await client.post("/auth/login", json={"email": test_email, "password": test_pass})
-        
+
         assert login_res.status_code == 200, f"Login failed: {login_res.text}"
         token = login_res.json()["access_token"]
         auth_headers = {"Authorization": f"Bearer {token}"}
@@ -187,5 +179,16 @@ async def test_visual_match_pipeline():
 
     print("\n🎉 ALL LIVE REGRESSION CHECKS PASSED PERFECTLY!")
 
+
+def _need_live_server(url):
+    """These tests talk to a running backend; skip (exit 77) when none is running."""
+    import httpx
+    try:
+        httpx.get(url + "/health", timeout=3)
+    except Exception:
+        print(f"SKIPPED: needs a running backend at {url} (uvicorn main:app --port 8000)")
+        raise SystemExit(77)
+
 if __name__ == "__main__":
+    _need_live_server(BASE_URL)
     asyncio.run(test_visual_match_pipeline())

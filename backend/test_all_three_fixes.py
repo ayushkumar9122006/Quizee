@@ -252,11 +252,14 @@ async def run_tests():
         assert res.score == 3.0, f"Expected score 3.0 (+4 - 1), got {res.score}"
         assert res.correct_count == 1
         assert res.incorrect_count == 1
-        assert res.skipped_count == 1
+        # Q2 skipped + Q3..Q7 never opened: questions with no answer also count as skipped (Dec 2026 rule)
+        assert res.skipped_count == 6, res.skipped_count
         assert res.marked_count == 1
         print("✓ TEST 7, 8, 9, 10: Student attempt evaluation, marks (+4, -1, 0), timing, and section scoring verified.")
 
     print("\n🎉 ALL 10 TESTS AND VERIFICATIONS PASSED FLAWLESSLY!")
+
+    await engine.dispose()   # close the database connection so the script exits
 
 if __name__ == "__main__":
     asyncio.run(run_tests())

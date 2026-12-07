@@ -106,6 +106,15 @@ def get_settings() -> Settings:
 
 settings = get_settings()
 
+DEFAULT_SECRET_KEY = "change-this-secret-key-in-production"
+if settings.is_production:
+    # Login tokens are signed with this key: with the public default anyone could make an admin token.
+    if not settings.secret_key or settings.secret_key == DEFAULT_SECRET_KEY:
+        raise RuntimeError("SECRET_KEY is not set. Set a long random value in the hosting dashboard.")
+    if len(settings.secret_key) < 32:
+        import logging
+        logging.getLogger("quizee").warning("SECRET_KEY is shorter than 32 characters; use a longer random value.")
+
 # Async engine
 engine = create_async_engine(
     normalize_db_url(settings.database_url),
