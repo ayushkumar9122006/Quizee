@@ -11,8 +11,8 @@ Usage (backend running on :8000, `python seed.py` already run):
     python seed_jee_demo.py            # API defaults to http://localhost:8000
     API_URL=http://localhost:8000 python seed_jee_demo.py
 
-Logins afterwards: admin@quizforge.com / Admin@123,
-students e.g. diya@example.com / Student@123 (aarav, diya, kabir, ananya,
+Logins afterwards: admin@quizee.com / Admin@123 (from seed.py),
+students e.g. diya@example.com / Demo#Rank27 (aarav, diya, kabir, ananya,
 rohan, ishita, vivaan, sara).
 Do NOT run this against a production database.
 """
@@ -25,9 +25,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from database.config import engine, settings  # noqa: E402
 
 API = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
-ADMIN_EMAIL = os.getenv("DEMO_ADMIN_EMAIL", "admin@quizforge.com")
+ADMIN_EMAIL = os.getenv("DEMO_ADMIN_EMAIL", os.getenv("SEED_ADMIN_EMAIL", "admin@quizee.com"))
 ADMIN_PASSWORD = os.getenv("DEMO_ADMIN_PASSWORD", "Admin@123")
 random.seed(7)
+DEMO_PASSWORD = "Demo#Rank27"   # meets the sign-up password rules
 
 STEMS = {
     "Physics": {
@@ -144,8 +145,8 @@ async def main():
         student_tokens = []
         for name, *_ in STUDENTS:
             email = name.split()[0].lower() + "@example.com"
-            await c.post("/auth/register", json={"email": email, "name": name, "password": "Student@123"})
-            t = (await c.post("/auth/login", json={"email": email, "password": "Student@123"})).json()["access_token"]
+            await c.post("/auth/register", json={"email": email, "name": name, "password": DEMO_PASSWORD})
+            t = (await c.post("/auth/login", json={"email": email, "password": DEMO_PASSWORD})).json()["access_token"]
             student_tokens.append(t)
 
         base_date = datetime.utcnow() - timedelta(days=42)
@@ -187,7 +188,7 @@ async def main():
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE attempts SET submitted_at=:s, started_at=:st WHERE id=:id"), spread)
     await engine.dispose()
-    print("\nDone. Log in as diya@example.com / Student@123 → My Progress, or as the admin → Students & Progress.")
+    print("\nDone. Log in as diya@example.com / Demo#Rank27 → My Progress, or as the admin → Students & Progress.")
 
 
 asyncio.run(main())

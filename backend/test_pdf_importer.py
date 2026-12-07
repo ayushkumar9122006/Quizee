@@ -13,7 +13,7 @@ from schemas.quiz import QuizCreate, QuestionCreate, OptionCreate, BulkImportQue
 
 PDF_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"))
 if not os.path.exists(PDF_PATH):
-    PDF_PATH = "/Users/ayushkumar/Downloads/JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
+    PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests_data", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf")
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
 async def test_bulk_importer():

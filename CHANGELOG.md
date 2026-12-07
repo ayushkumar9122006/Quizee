@@ -1,5 +1,36 @@
 # Changelog
 
+## [Unreleased] - Repository quality pass (Dec 2026)
+
+### Security
+- **Login limit:** 10 wrong passwords for one email in 10 minutes → 429 with `Retry-After`. A correct login or a password reset clears the count (`utils/login_limit.py`, `test_login_limit.py`).
+- **Login timing:** unknown emails now take as long as real ones (dummy bcrypt check).
+- **Secret key:** production refuses to start when `SECRET_KEY` is missing or still the default (warns when it is shorter than 32 characters).
+- **Frontend headers** (`frontend/vercel.json`): `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
+- **Dependencies:** python-multipart 0.0.9 → 0.0.31, Pillow 10.4 → 13.0, python-dotenv 1.0.1 → 1.2.2, axios 1.18 → 1.22 (fixes published advisories; `npm audit` now reports 0).
+
+### Tests and CI
+- **`backend/run_tests.py`** runs every test script with a time limit and prints a pass / fail / skip table. It only runs the database scripts against a local database.
+- **GitHub Actions:** backend tests on Postgres 16, frontend build, weekly dependency audit.
+- **Fixed test scripts:**
+  - 4 scripts that printed PASSED but never exited now close their database connection;
+  - `test_all_three_fixes` follows the current skipped-count rule;
+  - 5 scripts no longer use paths on the owner's computer;
+  - the 2 live-server scripts skip cleanly when no server is running;
+  - `test_brevo_email` creates its own test student;
+  - `test_regression_visual_match_live` signs in as the seeded admin (admins cannot sign up publicly).
+- `requirements-dev.txt` (aiosqlite for the tests).
+- `seed_jee_demo.py` uses a password that meets the new password rules.
+
+### Frontend
+- **The admin and student screens load as separate files**, so students no longer download the admin tools. A file missing after a new deploy triggers one reload.
+
+### Repository
+- Removed `quizforge-deploy-ready.zip` (an old copy of the app) and `patches-dec6/`.
+- Moved the sample paper into `backend/tests_data/`.
+- Stopped tracking the generated `test_response_sheet_output.pdf`.
+- **New docs:** architecture diagram (`docs/ARCHITECTURE.md`), `docs/testing.md`, `docs/security.md`, `SECURITY.md`, a load-test plan for 50 / 100 / 250 / 500 students, and README screenshots taken with demo data.
+
 ## [Unreleased] — Fast import with Cloudinary
 
 ### Fixed

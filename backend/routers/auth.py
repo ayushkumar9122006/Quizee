@@ -10,6 +10,8 @@ from models.all_models import UserRole, User
 from crud.user import get_user_by_email, create_user, save_refresh_token, get_refresh_token, revoke_refresh_token
 from utils.security import verify_password, verify_password_async, create_access_token, create_refresh_token, decode_token, hash_password
 
+from utils import login_limit
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
@@ -34,11 +36,27 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
     return user
 
 
+_DUMMY_HASH = hash_password("not-a-real-password-just-for-timing")
+
+
 @router.post("/login", response_model=TokenOut)
 async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
-    user = await get_user_by_email(db, data.email.lower().strip())
-    if not user or not await verify_password_async(data.password, user.hashed_password):
+    email = data.email.lower().strip()
+    wait = login_limit.blocked_for(email)
+    if wait:
+        minutes = (wait + 59) // 60
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong passwords for this email. Try again in {minutes} minute{'s' if minutes != 1 else ''}, or use Forgot password.",
+            headers={"Retry-After": str(wait)},
+        )
+    user = await get_user_by_email(db, email)
+    # Unknown email: still run one bcrypt check so the reply takes as long as for a real account
+    ok = await verify_password_async(data.password, user.hashed_password if user else _DUMMY_HASH)
+    if not user or not ok:
+        login_limit.record_failure(email)
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    login_limit.clear(email)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is deactivated")
 
@@ -246,6 +264,7 @@ async def forgot_password_reset_password(data: ResetPasswordRequest, db: AsyncSe
             db, user.id, target_role, data.reset_token, data.new_password
         )
         await db.commit()
+        login_limit.clear(clean_email)   # a fresh password starts with a clean count
         return GenericMessageResponse(
             message="Password changed successfully. You can now sign in with your new password."
         )

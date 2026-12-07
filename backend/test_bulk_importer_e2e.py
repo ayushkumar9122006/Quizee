@@ -11,7 +11,7 @@ from services.pdf_importer_service import analyze_pdf
 from crud.quiz import create_quiz, get_quiz, add_questions_to_quiz
 from schemas.quiz import QuizCreate, QuestionCreate, OptionCreate, BulkImportQuestionItem, BulkImportOptionItem
 
-PDF_PATH = "/Users/ayushkumar/Downloads/JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
+PDF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests_data", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf")
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
 async def test_bulk_importer():

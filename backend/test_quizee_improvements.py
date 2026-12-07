@@ -332,6 +332,7 @@ async def test_async_submission_e2e():
         # Expected: 0 + (-1) + (-1) + 0 (neg for q4 is 0.0) + (-1) = -3.0
         assert att_res3.score == -3.0, f"Expected -3.0, got {att_res3.score}"
 
+    await engine.dispose()   # close the database connection so the script exits
 
 if __name__ == "__main__":
     import asyncio

@@ -96,6 +96,14 @@ async def main():
     configure(brevo="xkeysib-test", sender="teacher@gmail.com")
     RESPONSES["api.brevo.com"] = (201, {"messageId": "m"})
     email = os.getenv("BREVO_TEST_STUDENT", "diya@example.com")
+    # Make the test student if this database does not have one yet (fresh CI database)
+    from database.config import AsyncSessionLocal
+    from crud.user import get_user_by_email, create_user
+    from schemas.user import UserCreate
+    async with AsyncSessionLocal() as db:
+        if not await get_user_by_email(db, email):
+            await create_user(db, UserCreate(email=email, name="Diya Test", password="Kota#Phy42", role="student"))
+            await db.commit()
     async with _RealClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         r = await c.post("/auth/forgot-password/send-otp", json={"email": email, "role": "student"})
     brevo_calls = [x for x in CALLS if x.url.host == "api.brevo.com"]

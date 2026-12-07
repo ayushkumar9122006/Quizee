@@ -1,12 +1,31 @@
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import LoginScreen  from './pages/LoginScreen.jsx'
-import AdminPage    from './pages/AdminPage.jsx'
-import StudentPage  from './pages/StudentPage.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
 import { toggleDiag } from './services/diag.js'
 import PolicyLinks from './components/Common/PolicyLinks.jsx'
 import { Bell, Users } from 'lucide-react'
+
+// Admin and student screens load as separate files, so students never download the admin tools
+// (OCR, PDF import, analytics). If a file from an older deploy is gone, reload once to get the new one.
+function lazyPage(load) {
+  return lazy(() => load().then(m => {
+    try { sessionStorage.removeItem('quizee_chunk_reload') } catch {}
+    return m
+  }, err => {
+    try {
+      if (!sessionStorage.getItem('quizee_chunk_reload')) {
+        sessionStorage.setItem('quizee_chunk_reload', '1')
+        window.location.reload()
+        return new Promise(() => {})
+      }
+    } catch {}
+    throw err
+  }))
+}
+const AdminPage = lazyPage(() => import('./pages/AdminPage.jsx'))
+const StudentPage = lazyPage(() => import('./pages/StudentPage.jsx'))
+const pageLoading = <div style={{ padding: 48, textAlign: 'center', color: '#64748b' }}>Loading…</div>
 
 export default function App() {
   const { user, loading, logout } = useAuth()
@@ -188,6 +207,7 @@ export default function App() {
       {/* Screens */}
       {!user && <LoginScreen />}
 
+      <Suspense fallback={pageLoading}>
       {user?.role === 'admin' && (
         <AdminPage onLogout={handleLogout} />
       )}
@@ -213,6 +233,7 @@ export default function App() {
           onLogout={handleLogout}
         />
       )}
+      </Suspense>
 
       {user && !inTest && <PolicyLinks />}
     </div>

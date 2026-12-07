@@ -1,0 +1,57 @@
+name: Backend tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: quizee
+          POSTGRES_PASSWORD: quizee
+          POSTGRES_DB: quizee_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U quizee"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Throw-away values for this test run only; no production secrets are used in CI
+      DATABASE_URL: postgresql+asyncpg://quizee:quizee@localhost:5432/quizee_ci
+      SECRET_KEY: ci-only-not-a-real-secret-0123456789abcdef
+      ENVIRONMENT: test
+      FRONTEND_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Migrations on an empty database
+        run: alembic upgrade head
+      - name: Demo users
+        run: python seed.py
+      - name: Start the API (for the two live-server tests)
+        run: |
+          nohup uvicorn main:app --port 8000 > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 1; done
+      - name: Run all test scripts
+        run: python run_tests.py
+      - name: API log (on failure)
+        if: failure()
+        run: tail -n 200 /tmp/api.log

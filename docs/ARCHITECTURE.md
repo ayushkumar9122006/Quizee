@@ -1,136 +1,81 @@
-# QuizForge — Architecture
+# QuiZee: architecture
 
-## System Overview
+This describes the code as it is in this repository. The database tables are defined in
+`backend/models/all_models.py`, and the HTTP routes are listed in `docs/API.md` and on the backend's `/docs` page.
 
+## System overview
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser or installed PWA (phone / laptop)"]
+    UI["React 18 + Vite<br/>student and admin screens"]
+    LS[("localStorage<br/>login tokens, answers on device")]
+    SW["Service worker<br/>app shell cache"]
+  end
+
+  subgraph Vercel["Vercel"]
+    Static["Static build (index.html + /assets)"]
+  end
+
+  subgraph Render["Render web service (Singapore)"]
+    API["FastAPI (uvicorn, 1 process)<br/>13 routers, ~96 routes"]
+    Worker["Worker threads<br/>PDF parsing, PDF compression, bcrypt"]
+    BG["Background tasks<br/>stats backfill, image upload"]
+  end
+
+  DB[("Neon PostgreSQL<br/>22 tables, Alembic 0001-0020")]
+  CDN["Cloudinary<br/>question images"]
+  Mail["Brevo<br/>OTP, reminders, receipts"]
+  Google["Google Identity<br/>sign-in ID tokens"]
+  AI["OpenRouter (optional)<br/>chapter tags, explanations"]
+  Pay["Razorpay (off until keys are set)<br/>orders, webhook"]
+
+  UI -- "HTTPS REST + JSON (axios, JWT)" --> API
+  Static --> UI
+  UI --- LS
+  UI --- SW
+  API --> DB
+  API --- Worker
+  API --- BG
+  BG --> CDN
+  API --> Mail
+  API --> Google
+  API --> AI
+  API --> Pay
+  Pay -- "webhook (signed)" --> API
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│              BROWSER / INSTALLED PWA (Student · Admin)           │
-│                                                                   │
-│   React 18 + Vite + Recharts + Tesseract.js (OCR)                │
-│   Admin: tests, PDF import, answer keys & chapters, batch view   │
-│   Student: fullscreen test, report, My Progress, notebook,       │
-│            weak-chapter practice, streaks & badges               │
-│                                                                   │
-│   services/api.js (Axios + JWT refresh)                          │
-│   attemptStorage.js (local copy) + autosave every 30 s           │
-│   sw.js (service worker: app shell only)                         │
-└──────────────────────────────┬──────────────────────────────────┘
-                               │ HTTPS / REST (JSON)
-                               ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                     FastAPI Backend (Python)                      │
-│                                                                   │
-│  routers/            services/                                   │
-│  ├ auth.py           ├ pdf_importer_service + pdf_layout_parser  │
-│  ├ quiz.py           ├ progress_service (rank, percentile, trend)│
-│  ├ session.py        ├ notebook_service (spaced re-attempts)     │
-│  ├ progress.py       ├ motivation_service (streaks, badges)      │
-│  ├ notebook.py       ├ chapter_tagger + jee_syllabus             │
-│  ├ motivation.py     ├ response_sheet_service (PDF)              │
-│  ├ notice.py         ├ media_service (Cloudinary, optional)      │
-│  └ llm.py            └ llm_service (OpenRouter, optional)        │
-│                                                                   │
-│  SQLAlchemy 2.0 (async) + Alembic migrations                     │
-└──────────────┬──────────────────────────────┬───────────────────┘
-               ▼                              ▼
-┌──────────────────────────┐   ┌─────────────────────────────────┐
-│ PostgreSQL 16 (Neon)     │   │ OpenRouter (AI chapter tags,     │
-│ 17 tables (see below)    │   │ explanations) · Cloudinary       │
-└──────────────────────────┘   │ (images) · Resend (email OTP)    │
-                               └─────────────────────────────────┘
-```
 
----
+- **No WebSockets.** Live parts (leaderboard, notice count) use polling, e.g. the unread-notice count every 30 s.
+- **One backend process.** The login limit (`utils/login_limit.py`) and some short caches live in memory. With several processes each one would keep its own copy.
+- **Long jobs leave the request thread**:
+  - PDF parsing and compression run in worker threads, so `/health` keeps answering;
+  - images move to Cloudinary in a background task after import;
+  - saved progress stats are rebuilt by a startup backfill.
+- **The frontend is split into three files**: the login screen, the student pages and the admin pages (lazy-loaded), so students never download the admin tools.
 
-## Database ER Diagram
+## Backend layout
 
-```
-users
-├── id (PK)
-├── email (UNIQUE)
-├── name
-├── hashed_password
-├── role  [admin | student]
-├── is_active
-└── created_at
+| Layer | Folder | What lives there |
+|---|---|---|
+| HTTP | `routers/` | auth, quiz, session, progress, notebook, motivation, notice, billing, feedback, test_plans, solutions, admin_users, llm |
+| Rules | `services/` | PDF import (`pdf_layout_parser`, `pdf_importer_service`), chapter tagging, progress + saved stats, analytics, billing, response sheet / receipt PDFs, email, error reasons |
+| Data access | `crud/` | users, quizzes, sessions; **scoring is in `crud/session.py` (`evaluate_answer`, `submit_attempt`)** |
+| Models | `models/all_models.py` | SQLAlchemy tables |
+| Schemas | `schemas/` | Pydantic request / response models (keys stripped for students) |
+| Utils | `utils/` | JWT + bcrypt, dependencies (`get_current_user`, `require_admin`), password rules, login limit |
+| Migrations | `alembic/versions/` | 0001-0020, run on every deploy (`alembic upgrade head`) |
 
-refresh_tokens
-├── id (PK)
-├── token (UNIQUE)
-├── user_id (FK → users)
-├── expires_at
-└── revoked
+## Database tables (22)
 
-quizzes
-├── id (PK)
-├── title
-├── creator_id (FK → users)
-├── status  [draft | published | archived]
-├── time_per_q_sec
-├── total_marks
-├── tags (JSON)
-└── created_at
-
-questions
-├── id (PK)
-├── quiz_id (FK → quizzes)
-├── order_index
-├── section
-├── text
-├── question_image  (file path)
-├── correct_answer  (0-based index, nullable)
-├── marks
-└── diagram  (file path)
-
-options
-├── id (PK)
-├── question_id (FK → questions)
-├── order_index
-├── text
-├── image  (file path)
-└── content_type  [text | image | both]
-
-quiz_sessions          (internal container for one quiz's attempts)
-├── id (PK)
-├── quiz_id (FK → quizzes)
-├── status  [active | completed]
-├── started_at
-└── ended_at
-
-attempts
-├── id (PK)
-├── session_id (FK → quiz_sessions)
-├── student_id (FK → users)
-├── score
-├── total_marks
-├── status  [in_progress | submitted | auto_submitted]
-└── UNIQUE(session_id, student_id)
-
-answers
-├── id (PK)
-├── attempt_id (FK → attempts)
-├── question_id (FK → questions)
-├── selected_option  (nullable = skipped)
-├── is_correct
-├── marks_awarded
-└── UNIQUE(attempt_id, question_id)
-
-leaderboard
-├── id (PK)
-├── session_id (FK → quiz_sessions)
-├── student_id (FK → users)
-├── student_name
-├── score
-├── accuracy
-├── rank
-└── UNIQUE(session_id, student_id)
-
-explanations
-├── id (PK)
-├── question_id (FK → questions, UNIQUE)
-├── text
-└── is_ai
-```
+| Area | Tables |
+|---|---|
+| Accounts | users, refresh_tokens, password_reset_otps |
+| Tests | quizzes, questions, options, explanations |
+| Attempts | quiz_sessions, attempts, answers, leaderboard |
+| Saved stats | attempt_stats, quiz_stats |
+| Practice | mistake_items, mistake_reviews, practice_sets, practice_answers |
+| Communication | notices, notice_reads, feedback, test_plans |
+| Billing | payments |
 
 ---
 
@@ -182,7 +127,7 @@ Student opens it from Home (POST /quizzes/{id}/start-attempt)
         ▼
 Fullscreen test page
         │ answers kept locally and autosaved (PUT /sessions/{id}/autosave, ~30 s)
-        │ exiting fullscreen = strike; resume works on any device
+        │ leaving the test for 2 s or more = tab switch (count kept on the server); resume works on any device
         ▼
 Submit (POST /sessions/{id}/submit) — or auto-submit at the deadline
         │ server-side deadline (+90 s grace, else last autosave is scored)
@@ -195,14 +140,16 @@ My Progress / Students & Progress update across tests
 
 ---
 
-## Tech Stack
+## Tech stack
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | React 18, Vite, Recharts, Tesseract.js, Axios |
-| Backend | FastAPI, SQLAlchemy (async), Alembic, Pydantic v2 |
-| Database | PostgreSQL 16 |
-| Auth | JWT (python-jose), bcrypt (passlib) |
-| Offline / mobile | Installable PWA, service worker, fullscreen test mode |
-| LLM | OpenRouter (meta-llama/llama-3.1-8b-instruct:free) |
-| Deployment | Docker, Render / Railway / Vercel |
+| Frontend | React 18, Vite 5, axios, Recharts, lucide-react, Tesseract.js (admin OCR) |
+| Backend | Python 3.11, FastAPI 0.111, SQLAlchemy 2.0 async + asyncpg, Alembic, Pydantic v2 |
+| Database | PostgreSQL (Neon, Postgres 17 in production; 16 locally and in CI) |
+| Auth | JWT (python-jose), bcrypt (passlib), Google ID tokens |
+| PDF | PyMuPDF (import, crops, compression, response sheets, receipts) |
+| Offline / mobile | Installable PWA, service worker, fullscreen test mode, screen wake lock |
+| External | Cloudinary, Brevo, Google Identity, OpenRouter (optional), Razorpay |
+| Hosting | Render (backend), Vercel (frontend), Neon (database) |
+| CI | GitHub Actions: backend tests on Postgres 16, frontend build, dependency audit |

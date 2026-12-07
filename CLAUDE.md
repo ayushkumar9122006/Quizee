@@ -191,6 +191,17 @@ characters with a letter and a number, not a common password / common word + dig
 message "You cannot use this password: …", live check + Good / Strong bar (components/Common/PasswordCheck.jsx). Old
 passwords still log in. No "another user has this password" check on purpose (would reveal passwords; hashes are salted).
 test_password_policy.py.
+Repo quality pass (7 Dec 2026, from the owner's "GitHub Repository Improvement Brief"): Phase A audit done.
+Tests: `python run_tests.py` in backend/ runs every script (exit 0 pass, 77 skip; DB scripts only with a local DATABASE_URL);
+42/42 pass on an empty DB + seed.py + API on :8000 (same as CI). CI in .github/workflows (backend-ci, frontend-ci,
+dependency-checks; dummy SECRET_KEY, Postgres 16 service). requirements-dev.txt adds aiosqlite.
+Login limit (utils/login_limit.py, in memory): 10 wrong passwords per email / 10 min → 429; cleared by a correct login or reset.
+Production refuses to start without a real SECRET_KEY (database/config.py). vercel.json security headers.
+Frontend: AdminPage / StudentPage lazy-loaded (App.jsx lazyPage, reloads once if a chunk is gone after a deploy).
+Docs: docs/ARCHITECTURE.md (mermaid), docs/testing.md, docs/security.md, SECURITY.md, docs/screenshots/ (demo data:
+seed_jee_demo.py, students diya@example.com / Demo#Rank27). No LICENSE on purpose (owner: all rights reserved).
+Next (owner OK needed): FastAPI/Starlette upgrade + python-jose → PyJWT as a separate tested step; CSP header;
+print → logging; enable GitHub private vulnerability reporting; CI badges once the workflows pass on GitHub.
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and

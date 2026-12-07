@@ -282,5 +282,16 @@ async def run_e2e_cascade_tests():
     print("\n🎉 ALL E2E & HTTP API TESTS PASSED FLAWLESSLY WITH REAL POSTGRESQL DATABASE!")
 
 
+
+def _need_live_server(url):
+    """These tests talk to a running backend; skip (exit 77) when none is running."""
+    import httpx
+    try:
+        httpx.get(url + "/health", timeout=3)
+    except Exception:
+        print(f"SKIPPED: needs a running backend at {url} (uvicorn main:app --port 8000)")
+        raise SystemExit(77)
+
 if __name__ == "__main__":
+    _need_live_server("http://127.0.0.1:8000")
     asyncio.run(run_e2e_cascade_tests())

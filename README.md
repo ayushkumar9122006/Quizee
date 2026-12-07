@@ -45,6 +45,20 @@ QuiZee is a full-stack test platform for JEE preparation.
 
 It runs in the browser on phones and laptops. It can also be installed as an app (PWA).
 
+### Screenshots
+
+These were taken from a local copy filled with demo data (`seed.py` + `seed_jee_demo.py`); no real students appear.
+
+| Student home | Exam screen (JEE Main CBT style) |
+|---|---|
+| ![Student home](docs/screenshots/02-student-home.png) | ![Exam screen](docs/screenshots/03-exam-screen.png) |
+| **Result and analysis** | **My Progress** |
+| ![Result page](docs/screenshots/04-result.png) | ![My Progress](docs/screenshots/05-my-progress.png) |
+| **Admin dashboard** | **Exam screen on a phone** |
+| ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | <img src="docs/screenshots/06-exam-phone.png" alt="Exam screen on a phone" width="260"> |
+
+Architecture diagram: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 ---
 
 ## 2. Features for students
@@ -242,6 +256,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
   - keys, explanations and solutions unlock only after submit;
   - scoring happens on the server, and a repeated submit changes nothing.
 - **Password-reset codes** expire, and requests are throttled (60 s between codes).
+- **Login limit**: after 10 wrong passwords for one email in 10 minutes, login waits until the 10 minutes have passed (429).
 - **Students see only their own data** in progress and analytics.
 - **Secrets** live only in the hosting dashboards (Render / Vercel), never in the repository.
 
@@ -383,23 +398,20 @@ More: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## 12. Tests
 
-Tests are plain scripts, not pytest. Run them from `backend/`:
+Tests are plain scripts, not pytest. Run all of them from `backend/` (each runs in its own process, with a table at the end):
 
 ```bash
-python test_password_policy.py
+pip install -r requirements-dev.txt
+```
+```bash
+python run_tests.py
 ```
 
-- Most tests use SQLite in memory. A few need `DATABASE_URL` pointing to a seeded Postgres.
-- Some scripts keep running after they print "PASSED". Judge each one by its output.
-- Main scripts:
-  - **Scoring**: `test_jee_advanced_marking`, `test_skipped_count`.
-  - **Progress**: `test_progress_stats`, `test_progress_categories`, `test_analytics`, `test_error_reasons`.
-  - **PDF import**: `test_pdf_formats`, `test_paragraph_questions`, `test_options_in_picture`, `test_pdf_chapter_line`, `test_control_chars`.
-  - **Solutions**: `test_solutions_pdf`, `test_solution_pdf_compress`.
-  - **Chapter tagging**: `test_chapter_tagging`, `test_image_chapter_tagging`.
-  - **Payments**: `test_billing`.
-  - **Admin and feedback**: `test_admin_features`, `test_feedback`.
-  - **Accounts**: `test_email_case`, `test_password_policy`.
+- Most tests use SQLite in memory.
+- 8 scripts need a **local** Postgres in `DATABASE_URL` (with `alembic upgrade head` and `python seed.py` run on it). The runner skips them for any other host.
+- 2 scripts also need the API running on `localhost:8000`; without it they print SKIPPED.
+- Result on 7 Dec 2026, on an empty database set up as in CI: **42 passed, 0 failed**.
+- **CI** (GitHub Actions) runs the backend tests on Postgres 16, the frontend build, and a weekly dependency audit. Details: [`docs/testing.md`](docs/testing.md).
 
 **End-to-end rehearsal** (Playwright, against a local copy) covers:
 
@@ -415,7 +427,7 @@ python test_password_policy.py
 node tools/e2e/phase7_rehearsal.js
 ```
 
-Use `PHONE=1` for phone size. Both sizes pass 15/15.
+Use `PHONE=1` for phone size. Both sizes pass 15/15, against the dev server and the production build.
 
 ---
 
@@ -434,7 +446,8 @@ Load tests are in [`docs/load-testing/`](docs/load-testing/).
 ## 14. Known limitations
 
 - **Scanned PDFs can't be imported.** Use a digital PDF, or OCR from photos.
-- **No rate limiter on `/auth/login`** yet (bcrypt slows guessing, but a limiter is still advised).
+- **The login limit is kept in memory** (one backend process). It resets when the server restarts.
+- **Open advisories in FastAPI 0.111 / Starlette and python-jose.** Upgrading them is planned as a separate, tested step; see [`docs/security.md`](docs/security.md).
 - **AI is optional.** Without an OpenRouter key, chapters come from keyword matching, and image-only questions need a manual chapter.
 - **Questions stored as pictures** (maths or figures) can't be edited as text.
 - **On the free Render plan** the server may sleep. The live service is kept awake by a cron job; Render Starter is planned once there are about 20 active students.
@@ -449,4 +462,12 @@ Load tests are in [`docs/load-testing/`](docs/load-testing/).
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deploy steps
 - [`docs/LAUNCH_PLAN.md`](docs/LAUNCH_PLAN.md): launch checklist (phases 1–8)
 - [`docs/pdf-format/PDF_FORMAT_GUIDE.md`](docs/pdf-format/PDF_FORMAT_GUIDE.md): how to prepare a paper PDF
+- [`docs/testing.md`](docs/testing.md): how to run the tests, what they cover, CI
+- [`docs/security.md`](docs/security.md): protections in place and known limitations ([`SECURITY.md`](SECURITY.md) for reporting)
 - [`CHANGELOG.md`](CHANGELOG.md): change history
+
+---
+
+## License
+
+No license: all rights reserved. Without a license, the code may not be copied, changed or reused without the owner's permission.

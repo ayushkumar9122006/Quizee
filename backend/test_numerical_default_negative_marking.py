@@ -140,7 +140,7 @@ async def run_numerical_marking_tests():
 
         # ── TEST 2: PDF Bulk Import defaults Numerical questions to +4 / -1 ──
         print("\n[TEST 2] Testing PDF Bulk Import defaults for Numerical questions...")
-        pdf_path = "/Users/ayushkumar/Downloads/JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
+        pdf_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests_data", "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf")
         if not os.path.exists(pdf_path):
             pdf_path = "JEE_Main_GOC_Kinetics_Questions_with_Answers.pdf"
 
@@ -251,6 +251,7 @@ async def run_numerical_marking_tests():
 
     print("\n=== ALL NUMERICAL DEFAULT NEGATIVE MARKING TESTS PASSED! ===")
 
+    await engine.dispose()   # close the database connection so the script exits
 
 if __name__ == "__main__":
     asyncio.run(run_numerical_marking_tests())
