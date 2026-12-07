@@ -14,7 +14,7 @@ Admin:
   POST /billing/grant                   give free days (toppers, refunds, problems)
 """
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response

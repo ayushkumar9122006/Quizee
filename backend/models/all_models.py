@@ -85,7 +85,7 @@ class RefreshToken(Base):
 
     id         : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
     token      : Mapped[str]      = mapped_column(String(512), unique=True, nullable=False, index=True)
-    user_id    : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id    : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     expires_at : Mapped[datetime] = mapped_column(DateTime, nullable=False)
     revoked    : Mapped[bool]     = mapped_column(Boolean, default=False, nullable=False)
     created_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
@@ -122,7 +122,7 @@ class Quiz(Base):
     id             : Mapped[str]        = mapped_column(String(36), primary_key=True, default=new_uuid)
     title          : Mapped[str]        = mapped_column(String(500), nullable=False)
     description    : Mapped[str|None]   = mapped_column(Text, nullable=True)
-    creator_id     : Mapped[str]        = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    creator_id     : Mapped[str]        = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     status         : Mapped[QuizStatus] = mapped_column( String(20), default=QuizStatus.draft.value, nullable=False)
     time_per_q_sec : Mapped[int]        = mapped_column(Integer, default=300, nullable=False)  # seconds
     total_duration_minutes: Mapped[float|None] = mapped_column(Float, nullable=True) # Authoritative total quiz duration in minutes (max 2 decimals)
@@ -310,7 +310,7 @@ class Answer(Base):
 
     id              : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
     attempt_id      : Mapped[str]      = mapped_column(String(36), ForeignKey("attempts.id", ondelete="CASCADE"), nullable=False, index=True)
-    question_id     : Mapped[str]      = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    question_id     : Mapped[str]      = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True)
     selected_option : Mapped[int|None] = mapped_column(Integer, nullable=True)    # None = skipped
     response_text   : Mapped[str|None] = mapped_column(String(500), nullable=True)
     marked_for_review: Mapped[bool]    = mapped_column(Boolean, default=False, nullable=False)
@@ -340,7 +340,7 @@ class LeaderboardEntry(Base):
 
     id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
     session_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("quiz_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
-    student_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    student_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     student_name: Mapped[str]      = mapped_column(String(255), nullable=False)
     score       : Mapped[float]    = mapped_column(Float, default=0.0, nullable=False)
     total_marks : Mapped[float]    = mapped_column(Float, default=0.0, nullable=False)
@@ -396,7 +396,7 @@ class Notice(Base):
     priority       : Mapped[str]           = mapped_column(String(20), default=NoticePriority.medium.value, nullable=False)
     is_active      : Mapped[bool]          = mapped_column(Boolean, default=True, nullable=False, index=True)
     pinned         : Mapped[bool]          = mapped_column(Boolean, default=False, nullable=False, index=True)
-    creator_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    creator_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     attachment_url : Mapped[str|None]      = mapped_column(String(1000), nullable=True)
     attachment_name: Mapped[str|None]      = mapped_column(String(255), nullable=True)
     expires_at     : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
@@ -440,8 +440,8 @@ class MistakeItem(Base):
 
     id              : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
     student_id      : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    question_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
-    quiz_id         : Mapped[str]           = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False)
+    question_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True)
+    quiz_id         : Mapped[str]           = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False, index=True)
     source_attempt_id: Mapped[str|None]     = mapped_column(String(36), nullable=True)
     origin          : Mapped[str]           = mapped_column(String(20), default="wrong", nullable=False)   # wrong | partial | skipped
     status          : Mapped[str]           = mapped_column(String(20), default="open", nullable=False)    # open | mastered
@@ -465,7 +465,7 @@ class MistakeReview(Base):
 
     id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
     student_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    item_id     : Mapped[str]      = mapped_column(String(36), ForeignKey("mistake_items.id", ondelete="CASCADE"), nullable=False)
+    item_id     : Mapped[str]      = mapped_column(String(36), ForeignKey("mistake_items.id", ondelete="CASCADE"), nullable=False, index=True)
     question_id : Mapped[str]      = mapped_column(String(36), nullable=False)
     result      : Mapped[str]      = mapped_column(String(20), nullable=False)      # correct | wrong
     reviewed_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
@@ -492,7 +492,7 @@ class PracticeAnswer(Base):
 
     id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
     set_id      : Mapped[str]      = mapped_column(String(36), ForeignKey("practice_sets.id", ondelete="CASCADE"), nullable=False, index=True)
-    question_id : Mapped[str]      = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False)
+    question_id : Mapped[str]      = mapped_column(String(36), ForeignKey("questions.id", ondelete="CASCADE"), nullable=False, index=True)
     kind        : Mapped[str]      = mapped_column(String(20), nullable=False)      # correct | partial | wrong | skipped
     answered_at : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
 
@@ -576,7 +576,7 @@ class TestPlan(Base):
     file_name   : Mapped[str|None] = mapped_column(String(255), nullable=True)
     file_type   : Mapped[str|None] = mapped_column(String(100), nullable=True)
     file_data   : Mapped[str|None] = mapped_column(Text, nullable=True)      # base64 data URL (like solution PDFs)
-    creator_id  : Mapped[str|None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    creator_id  : Mapped[str|None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
 
 
@@ -589,7 +589,7 @@ class Feedback(Base):
     id          : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
     user_id     : Mapped[str]           = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     kind        : Mapped[str]           = mapped_column(String(20), nullable=False, default="app_feedback")  # test_request | test_feedback | app_feedback | bug | other
-    quiz_id     : Mapped[str|None]      = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="SET NULL"), nullable=True)
+    quiz_id     : Mapped[str|None]      = mapped_column(String(36), ForeignKey("quizzes.id", ondelete="SET NULL"), nullable=True, index=True)
     quiz_title  : Mapped[str|None]      = mapped_column(String(255), nullable=True)   # kept if the test is deleted later
     rating      : Mapped[int|None]      = mapped_column(Integer, nullable=True)       # 1–5, optional
     message     : Mapped[str]           = mapped_column(Text, nullable=False)

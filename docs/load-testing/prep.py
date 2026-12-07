@@ -2,12 +2,13 @@
 Writes tokens.json: [{token, session_id, qids}] for k6."""
 import asyncio, json, os, sys, asyncpg, httpx
 from datetime import timedelta
-from jose import jwt
+import jwt
 from datetime import datetime
 
 P = os.path.dirname(os.path.abspath(__file__))
-SECRET = "load-test-secret-0123456789abcdef0123456789"
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
+SECRET = os.environ["LOAD_SECRET"]          # the SECRET_KEY the load-test API was started with
+BASE = sys.argv[1] if len(sys.argv) > 1 else os.getenv("LOAD_API", "http://127.0.0.1:8000")
+DSN = os.environ["LOAD_DSN"]                # local database only
 live = json.load(open(f"{P}/seed_out.json"))["live_quiz"]
 
 
@@ -17,14 +18,15 @@ def tok(uid, role):
 
 
 async def main():
-    db = await asyncpg.connect(host="localhost", port=5433, user="quizforge", password="qf", database="qf_load")
+    db = await asyncpg.connect(DSN)
     # wipe previous live-quiz attempts so every student can start fresh
     sids = [r["id"] for r in await db.fetch("select id from quiz_sessions where quiz_id=$1", live)]
     if sids:
         await db.execute("delete from leaderboard where session_id = any($1::varchar[])", sids)
         await db.execute("delete from answers where attempt_id in (select id from attempts where session_id = any($1::varchar[]))", sids)
         await db.execute("delete from attempts where session_id = any($1::varchar[])", sids)
-    users = await db.fetch("select id, email from users where email like 's%@loadtest.in' order by email")
+    limit = int(os.getenv("N", "0")) or None         # prepare only the first N students
+    users = await db.fetch("select id, email from users where email like 's%@loadtest.in' order by email limit $1", limit)
     admin = await db.fetchrow("select id from users where email='admin@loadtest.in'")
     await db.close()
     out = []

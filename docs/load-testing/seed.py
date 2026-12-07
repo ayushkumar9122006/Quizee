@@ -1,14 +1,21 @@
-"""Seed qf_load: admin, N students, 3 finished past tests with results, 1 live JEE test."""
+"""Seed a LOCAL load-test database: admin, N students, 3 finished past tests with results, 1 live JEE test.
+
+    LOAD_DSN=postgresql://user:pass@localhost:5432/qf_load N_STUDENTS=500 python seed.py
+
+Run `alembic upgrade head` on the empty database and start the API (LOAD_API) first.
+"""
 import asyncio, hashlib, json, os, random, sys, time, uuid
 from datetime import datetime, timedelta
-sys.path.insert(0, "/home/claude/quizforge/quizforge-deploy-ready/backend")
+P = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.getenv("BACKEND_DIR", os.path.join(P, "..", "..", "backend")))
 import asyncpg, httpx
 from passlib.context import CryptContext
 
 N = int(os.getenv("N_STUDENTS", "2000"))
-DSN = "postgresql://quizforge:qf@localhost:5433/qf_load"
-API = "http://127.0.0.1:8000"
-P = os.path.dirname(os.path.abspath(__file__))
+# Local database only (never production). Example: postgresql://user:pass@localhost:5432/qf_load
+DSN = os.environ["LOAD_DSN"]
+API = os.getenv("LOAD_API", "http://127.0.0.1:8000")
+PAPER = os.getenv("LOAD_PAPER", os.path.join(P, "..", "pdf-format", "sample_jee_main.pdf"))
 
 def fake_url(data_url):
     if not data_url or not str(data_url).startswith("data:"): return data_url
@@ -27,7 +34,7 @@ async def main():
 
     # build the JEE paper payload (images → Cloudinary-style URLs, as on the live site)
     from services.pdf_importer_service import analyze_pdf
-    res = await analyze_pdf(open(os.path.join(P, "..", "jee_pdf", "paper.pdf"), "rb").read(), "paper.pdf", default_section="General")
+    res = await analyze_pdf(open(PAPER, "rb").read(), os.path.basename(PAPER), default_section="General")
     qs = []
     for i, q in enumerate(res.questions):
         qs.append({"order_index": i, "section": q.section, "subject": q.subject, "chapter": None, "text": q.text or "",
@@ -35,6 +42,10 @@ async def main():
                    "correct_answer": q.correct_answer, "raw_answer": q.raw_answer, "positive_marks": 4, "negative_marks": 1,
                    "content_type": "image" if q.question_image and not q.text else "text",
                    "options": [{"order_index": j, "text": o.text or "", "image": fake_url(o.image), "content_type": "image" if o.image else "text"} for j, o in enumerate(q.options)]})
+    # A real JEE Main paper has 75 questions; repeat the sample's questions up to LOAD_QUESTIONS
+    want = int(os.getenv("LOAD_QUESTIONS", "75"))
+    if qs and len(qs) < want:
+        qs = [dict(qs[i % len(qs)], order_index=i) for i in range(want)]
     json.dump(qs, open(os.path.join(P, "paper_payload.json"), "w"))
     c = httpx.Client(base_url=API, timeout=120)
     A = {"Authorization": "Bearer " + c.post("/auth/login", json={"email": "admin@loadtest.in", "password": "Load@1234"}).json()["access_token"]}

@@ -2,7 +2,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from models.all_models import User, RefreshToken
 from schemas.user import UserCreate
-from utils.security import hash_password, hash_password_async, verify_password_async
+from utils.security import hash_password_async, verify_password_async
 from datetime import datetime
 from typing import Optional
 
@@ -83,7 +83,6 @@ async def get_latest_otp_request(db: AsyncSession, user_id: str, role: str):
 
 async def create_password_reset_otp(db: AsyncSession, user_id: str, role: str, raw_otp: str, expires_minutes: int = 5):
     from models.all_models import PasswordResetOTP
-    from utils.security import hash_password
     from datetime import timedelta
 
     # Invalidate previous unconsumed OTPs for this user and role
@@ -117,8 +116,6 @@ async def create_password_reset_otp(db: AsyncSession, user_id: str, role: str, r
 
 async def verify_otp_and_issue_token(db: AsyncSession, user_id: str, role: str, raw_otp: str) -> str:
     import secrets
-    from models.all_models import PasswordResetOTP
-    from utils.security import verify_password
 
     record = await get_latest_otp_request(db, user_id, role)
     if not record:
@@ -167,8 +164,6 @@ async def validate_reset_token(db: AsyncSession, user_id: str, role: str, reset_
 
 
 async def reset_password_with_token(db: AsyncSession, user_id: str, role: str, reset_token: str, new_password: str) -> User:
-    from models.all_models import User
-    from utils.security import hash_password
 
     record = await validate_reset_token(db, user_id, role, reset_token)
     if not record:

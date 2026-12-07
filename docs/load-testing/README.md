@@ -1,6 +1,6 @@
 # Load testing
 
-Results are in `../QuiZee-Load-Test-Report.pdf`. The plan of fixes is in `../LAUNCH_PLAN.md`.
+Results are in `../QuiZee-Load-Test-Report.pdf` (first tests) and `results/2026-12-07/` (lab ladder 50 / 100 / 250 / 500 with `run_ladder.sh`). The plan of fixes is in `../LAUNCH_PLAN.md`.
 
 ## Live site (safe, read-only)
 `quizee-live-loadtest.js`: one student account logs in once, then up to MAX virtual students load the dashboard and, optionally, a paper.

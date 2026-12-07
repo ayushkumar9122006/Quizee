@@ -4,7 +4,7 @@
 
 **JEE Main and JEE Advanced mock tests on a real exam screen, with ranks, detailed analysis and a plan for what to fix next.**
 
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.111-009688?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react)](https://react.dev)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat&logo=postgresql)](https://postgresql.org)
 [![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?style=flat)](https://web.dev/progressive-web-apps/)
@@ -250,7 +250,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
   The app shows "You cannot use this password: …" and a Good / Strong bar while typing, and the server checks the same rules. Existing passwords keep working.
 - **Emails ignore capital letters**, so `Riya@gmail.com` and `riya@gmail.com` are the same account. Signing up with an existing email is refused, with buttons to sign in or reset the password.
 - **Google sign-in** never creates admins. An existing account with the same email signs straight in.
-- **JWT** access and refresh tokens.
+- **JWT** access and refresh tokens (PyJWT, HS256).
 - **Answer keys never reach the student before they submit**:
   - students get a stripped copy of the test;
   - keys, explanations and solutions unlock only after submit;
@@ -258,6 +258,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
 - **Password-reset codes** expire, and requests are throttled (60 s between codes).
 - **Login limit**: after 10 wrong passwords for one email in 10 minutes, login waits until the 10 minutes have passed (429).
 - **Students see only their own data** in progress and analytics.
+- **Security headers** on the website: Content-Security-Policy (report-only for now), Permissions-Policy, no framing, no MIME sniffing.
 - **Secrets** live only in the hosting dashboards (Render / Vercel), never in the repository.
 
 ---
@@ -266,7 +267,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
 
 | Part | Technology |
 |---|---|
-| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0020), Pydantic v2, JWT + bcrypt |
+| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0021), Pydantic v2, JWT (PyJWT) + bcrypt |
 | PDF | PyMuPDF (layout parser, crops, compression, response sheets and receipts) |
 | Frontend | React 18 + Vite, axios, Recharts, lucide-react icons, PWA (service worker) |
 | Database | PostgreSQL (production: Neon, AWS Singapore) |
@@ -285,7 +286,7 @@ backend/
   models/all_models.py    tables
   schemas/                request / response models
   utils/                  security, password_policy
-  alembic/versions/       migrations 0001-0020
+  alembic/versions/       migrations 0001-0021
   test_*.py               test scripts (see Tests)
 frontend/
   src/pages/              LoginScreen, StudentPage, AdminPage
@@ -408,10 +409,18 @@ python run_tests.py
 ```
 
 - Most tests use SQLite in memory.
-- 8 scripts need a **local** Postgres in `DATABASE_URL` (with `alembic upgrade head` and `python seed.py` run on it). The runner skips them for any other host.
+- 9 scripts need a **local** Postgres in `DATABASE_URL` (with `alembic upgrade head` and `python seed.py` run on it). The runner skips them for any other host.
 - 2 scripts also need the API running on `localhost:8000`; without it they print SKIPPED.
-- Result on 7 Dec 2026, on an empty database set up as in CI: **42 passed, 0 failed**.
-- **CI** (GitHub Actions) runs the backend tests on Postgres 16, the frontend build, and a weekly dependency audit. Details: [`docs/testing.md`](docs/testing.md).
+- Result on 7 Dec 2026, on an empty database set up as in CI: **44 passed, 0 failed**.
+- `COVERAGE=1 python run_tests.py` also measures coverage.
+
+**Frontend** unit and component tests (Vitest + React Testing Library) cover the password rules, subject order, saved answers, demo grading and the exam-screen rules. In `frontend/`:
+
+```bash
+npm test
+```
+
+- **CI** (GitHub Actions) runs lint (ruff, ESLint), the backend tests with coverage on Postgres 16, a migration up / down / up check, the frontend tests and build, and a dependency audit that fails on serious advisories. Details: [`docs/testing.md`](docs/testing.md).
 
 **End-to-end rehearsal** (Playwright, against a local copy) covers:
 
@@ -427,7 +436,7 @@ python run_tests.py
 node tools/e2e/phase7_rehearsal.js
 ```
 
-Use `PHONE=1` for phone size. Both sizes pass 15/15, against the dev server and the production build.
+Use `PHONE=1` for phone size. Both sizes pass 15/15, against the dev server and the production build. `E2E_CSP=1` also enforces the Content-Security-Policy and fails if anything is blocked.
 
 ---
 
@@ -435,7 +444,12 @@ Use `PHONE=1` for phone size. Both sizes pass 15/15, against the dev server and 
 
 Load tests are in [`docs/load-testing/`](docs/load-testing/).
 
-- About **1 CPU core ≈ 50 requests/s ≈ 1,000 students** writing a test at the same time. The free Render plan handles about 100.
+- **Lab ladder, 7 Dec 2026** ([`results`](docs/load-testing/results/2026-12-07/README.md); API on one CPU core, 75-question paper):
+  - 250 students writing a test: p95 81 ms, submit p95 0.56 s, 0 errors;
+  - 500 students: 0 errors, but the core is full (p95 about 3 s);
+  - ranks were correct at every level;
+  - log-in is limited by bcrypt to about 4 per second per core, so students should log in a few minutes before a big test.
+  - Render Free has 0.1 CPU and Starter has 0.5, so the live numbers are lower.
 - Moving the server to Singapore cut the median response from 753 ms to 143 ms.
 - Moving pictures to Cloudinary cut a paper from 2.7 MB to about 90 KB.
 - Progress pages read saved stats: My Progress went from 18 s to 0.5 s for 2,000 students × 10 tests.
@@ -447,7 +461,7 @@ Load tests are in [`docs/load-testing/`](docs/load-testing/).
 
 - **Scanned PDFs can't be imported.** Use a digital PDF, or OCR from photos.
 - **The login limit is kept in memory** (one backend process). It resets when the server restarts.
-- **Open advisories in FastAPI 0.111 / Starlette and python-jose.** Upgrading them is planned as a separate, tested step; see [`docs/security.md`](docs/security.md).
+- **The Content-Security-Policy runs in report-only mode** until live reports have been checked; see [`docs/security.md`](docs/security.md).
 - **AI is optional.** Without an OpenRouter key, chapters come from keyword matching, and image-only questions need a manual chapter.
 - **Questions stored as pictures** (maths or figures) can't be edited as text.
 - **On the free Render plan** the server may sleep. The live service is kept awake by a cron job; Render Starter is planned once there are about 20 active students.
@@ -459,11 +473,13 @@ Load tests are in [`docs/load-testing/`](docs/load-testing/).
 
 - [`docs/API.md`](docs/API.md): API endpoints
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the parts fit together
+- [`docs/DATABASE.md`](docs/DATABASE.md): tables, rules the database enforces, indexes, migrations
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): deploy steps
 - [`docs/LAUNCH_PLAN.md`](docs/LAUNCH_PLAN.md): launch checklist (phases 1–8)
 - [`docs/pdf-format/PDF_FORMAT_GUIDE.md`](docs/pdf-format/PDF_FORMAT_GUIDE.md): how to prepare a paper PDF
 - [`docs/testing.md`](docs/testing.md): how to run the tests, what they cover, CI
 - [`docs/security.md`](docs/security.md): protections in place and known limitations ([`SECURITY.md`](SECURITY.md) for reporting)
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): how to work on the code safely
 - [`CHANGELOG.md`](CHANGELOG.md): change history
 
 ---

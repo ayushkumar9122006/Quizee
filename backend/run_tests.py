@@ -6,6 +6,7 @@ Exit code 0 = passed, 77 = skipped (e.g. needs a running server), anything else 
     python run_tests.py                 all scripts
     python run_tests.py billing email   only scripts whose name contains one of the words
     python run_tests.py --no-db         skip the scripts that need a Postgres database
+    COVERAGE=1 python run_tests.py      also measure coverage (then: coverage combine && coverage report)
 
 Most scripts use SQLite in memory. The ones that use DATABASE_URL write test users / tests to it,
 so this runner refuses to run them against anything but a local database (localhost / 127.0.0.1 /
@@ -27,7 +28,7 @@ SKIP = 77
 NEEDS_DB = {
     "test_brevo_email.py", "test_google_login.py", "test_multi_feature_update.py", "test_phase3_duration.py",
     "test_phase4_notice_board.py", "test_phase5_features.py", "test_quiz_cascade_delete_e2e.py",
-    "test_resend_email_flow.py",
+    "test_resend_email_flow.py", "test_concurrent_start.py",
 }
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "postgres", "db"}
 
@@ -56,7 +57,10 @@ def main() -> int:
             continue
         t0 = time.time()
         # -X faulthandler: on a time-out the script gets SIGABRT and prints where every thread was stuck
-        proc = subprocess.Popen([sys.executable, "-X", "faulthandler", "-u", name], cwd=HERE,
+        cmd = [sys.executable, "-X", "faulthandler", "-u"]
+        if os.getenv("COVERAGE"):
+            cmd += ["-m", "coverage", "run", "--rcfile", os.path.join(HERE, ".coveragerc")]
+        proc = subprocess.Popen(cmd + [name], cwd=HERE,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             out, _ = proc.communicate(timeout=TIMEOUT)

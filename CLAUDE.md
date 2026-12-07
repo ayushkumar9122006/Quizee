@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0020), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0021), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -202,6 +202,18 @@ Docs: docs/ARCHITECTURE.md (mermaid), docs/testing.md, docs/security.md, SECURIT
 seed_jee_demo.py, students diya@example.com / Demo#Rank27). No LICENSE on purpose (owner: all rights reserved).
 Next (owner OK needed): FastAPI/Starlette upgrade + python-jose → PyJWT as a separate tested step; CSP header;
 print → logging; enable GitHub private vulnerability reporting; CI badges once the workflows pass on GitHub.
+Production-readiness upgrade (7 Dec 2026, docs/ENGINEERING_REPORT.md): FastAPI 0.165 / Starlette 1.10 / Pydantic 2.14 /
+uvicorn 0.55, python-jose → PyJWT (same HS256 tokens), email-validator pinned (new FastAPI no longer brings it);
+migration 0021 = indexes only (13 FKs + lower(email); skips notices on a new DB, create_all adds it); CSP + Permissions-Policy
+in frontend/vercel.json, CSP is REPORT-ONLY (switch to enforcing after live `CSP report` lines in the Render log are checked;
+update connect-src / report-uri if the backend URL changes), reports go to POST /csp-report (routers/csp_report.py).
+Fixed: simultaneous first Start on a new test made duplicate sessions → 500 for everyone (now advisory lock per quiz +
+oldest active session; test_concurrent_start.py); login held a DB connection during bcrypt → pool exhausted at
+~500 logins/min (now commits first); "+ Add Q" crash (uid import); duplicate chapter keyword keys; exam remap of default
+position. Frontend tests: `npm test` (Vitest + RTL, 27 tests), `npm run lint`; backend `ruff check .`,
+`COVERAGE=1 python run_tests.py` (79 %). CI: lint, coverage, migration up/down/up, strict audit. Lab load test
+(docs/load-testing/results/2026-12-07, run_ladder.sh + check_ranks.py, API on 1 core): 250 students fine, 500 = core full
+but 0 errors, ranks right; logins ≈ 3.8/s per core (bcrypt). Rehearsal: E2E_CSP=1 enforces the CSP (use vite preview).
 Left for later on purpose: weak-topic retest + before/after, answer-change tracking, AI explainer (paid plans only).
 1. Before students: keep screen awake during tests (Wake Lock) and stop screen-off counting as a tab switch; fair tab-switch
    rule (ignore < 2 s, count stored server-side); verify resume after app close/crash; phone layout of the test screen and

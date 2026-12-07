@@ -8,7 +8,7 @@ from schemas.user import (
 )
 from models.all_models import UserRole, User
 from crud.user import get_user_by_email, create_user, save_refresh_token, get_refresh_token, revoke_refresh_token
-from utils.security import verify_password, verify_password_async, create_access_token, create_refresh_token, decode_token, hash_password
+from utils.security import verify_password_async, create_access_token, create_refresh_token, decode_token, hash_password
 
 from utils import login_limit
 
@@ -32,6 +32,7 @@ async def register(data: UserCreate, db: AsyncSession = Depends(get_db)):
     existing = await get_user_by_email(db, data.email.lower().strip())
     if existing:
         raise HTTPException(status_code=400, detail="This email is already registered. Sign in to that account, or use a different email to create a new one.")
+    await db.commit()   # release the connection while create_user runs bcrypt
     user = await create_user(db, data)
     return user
 
@@ -51,6 +52,9 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
             headers={"Retry-After": str(wait)},
         )
     user = await get_user_by_email(db, email)
+    # Give the database connection back before the slow bcrypt check (~250 ms of CPU, queued behind
+    # other logins at exam start). Holding it here used up the pool and logins failed with 500.
+    await db.commit()
     # Unknown email: still run one bcrypt check so the reply takes as long as for a real account
     ok = await verify_password_async(data.password, user.hashed_password if user else _DUMMY_HASH)
     if not user or not ok:

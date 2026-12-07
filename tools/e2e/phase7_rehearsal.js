@@ -49,10 +49,28 @@ const STUDENT = { name: 'Riya Test', email: `riya${Date.now() % 100000}@test.com
 module.exports = { step, sleep, login, signOut, STUDENT, WEB, API, results, setPage: p => (page = p), getPage: () => page };
 
 if (require.main === module) (async () => {
-  const b = await chromium.launch();
+  // E2E_CSP rewrites pages in the test, which Chrome then treats as "public" and stops them calling
+  // the API on localhost (Local Network Access). That is a test artefact, so it is switched off here.
+  const b = await chromium.launch(process.env.E2E_CSP ? { args: ['--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] } : {});
   const ctx = await b.newContext({ viewport: process.env.PHONE ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: !!process.env.PHONE, hasTouch: !!process.env.PHONE, acceptDownloads: true });
   page = await ctx.newPage();
   page.on('dialog', d => d.accept());
+  // E2E_CSP=1: serve every page with the Content-Security-Policy from frontend/vercel.json, ENFORCED
+  // (not report-only), pointed at the local API. Anything the policy would block fails the last step.
+  // Use with the production build (npx vite preview --port 5173): the dev server injects inline scripts.
+  const cspViolations = [];
+  if (process.env.E2E_CSP) {
+    const vercel = JSON.parse(fs.readFileSync(require('path').join(__dirname, '../../frontend/vercel.json'), 'utf8'));
+    const csp = vercel.headers[0].headers.find(h => h.key.startsWith('Content-Security-Policy')).value
+      .replace(/https:\/\/quizee-backend-sg\.onrender\.com/g, API).replace(/;\s*report-uri [^;]+/, '');
+    await ctx.route('**/*', async route => {
+      const req = route.request();
+      if (req.resourceType() !== 'document' || !req.url().startsWith(WEB)) return route.continue();
+      const resp = await route.fetch();
+      await route.fulfill({ response: resp, headers: { ...resp.headers(), 'content-security-policy': csp } });
+    });
+    ctx.on('console', m => { if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text().slice(0, 300)); });
+  }
 
   await step('Student signs up', async () => {
     await page.goto(WEB); await page.waitForTimeout(1200);
@@ -208,6 +226,10 @@ if (require.main === module) (async () => {
     if (list.some(q => q.id === quiz.id)) throw new Error('still visible to students');
     const hist = await api('GET', '/sessions/attempts/my', st);
     if (hist.some(a => a.quiz_id === quiz.id)) throw new Error('still in the student history');
+  });
+
+  if (process.env.E2E_CSP) await step('No Content-Security-Policy violations on any page', async () => {
+    if (cspViolations.length) throw new Error(cspViolations.length + ' blocked: ' + [...new Set(cspViolations)].join(' || '));
   });
 
   fs.writeFileSync('/tmp/e2e_state.json', JSON.stringify(STUDENT));

@@ -63,7 +63,6 @@ class Paper:
         """Q number in bold, statement, options (A)–(D) each on its own line, then 'Answer: …'."""
         self._room(LINE * (3 + len(options or [])))
         self.page.insert_text((LEFT, self.y), f"Q{num}.", fontsize=11, fontname="hebo")
-        first = True
         words, line = statement.split(), ""
         for w in words:
             if pymupdf.get_text_length(line + " " + w, fontname="helv", fontsize=11) > WIDTH - 36:

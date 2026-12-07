@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import Optional, List
-from sqlalchemy import select, func, and_, or_, delete
+from sqlalchemy import select, func, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from models.all_models import Notice, NoticeRead, User
@@ -69,7 +69,6 @@ def _active_filter():
 
 
 async def get_active_notices_for_student(db: AsyncSession, user_id: str) -> List[NoticeOut]:
-    now = datetime.utcnow()
     # Query active, non-expired notices
     query = (
         select(Notice, User.name.label("creator_name"))

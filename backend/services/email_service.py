@@ -200,7 +200,7 @@ def _send_smtp_sync(to_email: str, subject: str, text_body: str, html_body: str)
         err = f"SMTP Authentication failed (code {exc.smtp_code}). Verify SMTP_USERNAME and Google App Password."
         print(f"[EMAIL SERVICE ERROR] {err} for recipient {masked}")
         return False, err
-    except smtplib.SMTPConnectError as exc:
+    except smtplib.SMTPConnectError:
         err = f"SMTP Connection failed to {settings.smtp_host}:{settings.smtp_port}."
         print(f"[EMAIL SERVICE ERROR] {err} for recipient {masked}")
         return False, err
@@ -309,7 +309,7 @@ If you did not request this, you can safely ignore this email.
 
     # 4. Non-Production / Local Development Fallback Mock
     print(f"\n{'='*70}")
-    print(f"[QUIZEE EMAIL SERVICE - DEVELOPMENT MODE]")
+    print("[QUIZEE EMAIL SERVICE - DEVELOPMENT MODE]")
     print(f"To: {to_email} ({name or role_label})")
     print(f"Role: {role_label}")
     print(f"Subject: {subject}")

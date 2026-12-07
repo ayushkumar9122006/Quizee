@@ -4,14 +4,13 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from models.all_models import (
     QuizSession, Attempt, Answer, LeaderboardEntry,
-    SessionStatus, AttemptStatus, Question
+    AttemptStatus, Question
 )
 from schemas.session import AttemptSubmit
 from datetime import datetime
 from typing import Optional, List
 import asyncio
 import json
-import math
 import re
 
 
@@ -382,7 +381,7 @@ async def finalize_expired_attempts_for_student(db: AsyncSession, student_id: st
     and automatically finalizes them as auto_submitted.
     """
     from datetime import datetime, timezone, timedelta
-    from models.all_models import Quiz, QuizSession, Option, Question
+    from models.all_models import Quiz, QuizSession, Question
     from schemas.session import AttemptSubmit, AnswerSubmit
     now = datetime.now(timezone.utc)
 
@@ -457,7 +456,7 @@ async def get_student_attempts(db: AsyncSession, student_id: str) -> List[dict]:
     Returns only completed/submitted attempts belonging strictly to student_id.
     """
     await finalize_expired_attempts_for_student(db, student_id)
-    from models.all_models import Quiz, Question, Option, QuizSession
+    from models.all_models import Quiz, Question, QuizSession
     result = await db.execute(
         select(Attempt)
         .options(

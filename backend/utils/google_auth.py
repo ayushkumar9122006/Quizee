@@ -14,7 +14,8 @@ import time
 from typing import Any, Dict, Optional
 
 import httpx
-from jose import jwt, JWTError
+import jwt
+from jwt import InvalidTokenError
 
 from database.config import settings
 
@@ -50,7 +51,7 @@ async def verify_google_id_token(credential: str) -> Dict[str, Any]:
         raise GoogleTokenError("Google sign-in is not configured on the server (GOOGLE_CLIENT_ID).")
     try:
         kid = jwt.get_unverified_header(credential).get("kid")
-    except JWTError:
+    except InvalidTokenError:
         raise GoogleTokenError("Malformed Google token.")
     try:
         keys = await _google_keys()
@@ -59,15 +60,18 @@ async def verify_google_id_token(credential: str) -> Dict[str, Any]:
     except httpx.HTTPError:
         raise GoogleTokenError("Could not reach Google to check the sign-in. Try again.")
 
+    try:
+        jwk = next(k for k in keys.get("keys", []) if not kid or k.get("kid") == kid)
+        public_key = jwt.PyJWK(jwk, algorithm="RS256").key
+    except (StopIteration, jwt.PyJWKError, InvalidTokenError):
+        raise GoogleTokenError("Google sign-in could not be verified (unknown signing key).")
+
     last_error = None
     for aud in client_ids:
         try:
-            claims = jwt.decode(
-                credential, keys, algorithms=["RS256"], audience=aud,
-                options={"verify_at_hash": False},
-            )
+            claims = jwt.decode(credential, public_key, algorithms=["RS256"], audience=aud)
             break
-        except JWTError as exc:
+        except InvalidTokenError as exc:
             last_error = exc
     else:
         raise GoogleTokenError(f"Google sign-in could not be verified ({type(last_error).__name__}).")
