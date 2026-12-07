@@ -5,6 +5,10 @@ This describes the code as it is in this repository. The database tables are def
 
 ## System overview
 
+![QuiZee architecture](diagrams/architecture.png)
+
+![How a test flows](diagrams/test-workflow.png)
+
 ```mermaid
 flowchart LR
   subgraph Browser["Browser or installed PWA (phone / laptop)"]

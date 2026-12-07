@@ -1,0 +1,60 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#fff;font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif}</style></head><body>
+<svg id="d" xmlns="http://www.w3.org/2000/svg" width="1400" height="720" viewBox="0 0 1400 720">
+<defs>
+ <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+ <style>
+  .t{font-size:22px;font-weight:700;fill:#0f172a}
+  .h{font-size:16px;font-weight:700;fill:#0f172a}
+  .s{font-size:13px;fill:#475569}
+  .n{font-size:13px;font-weight:700;fill:#fff}
+  .lane{font-size:15px;font-weight:700}
+  .ln{stroke:#475569;stroke-width:2;fill:none;marker-end:url(#a)}
+ </style>
+</defs>
+<rect width="1400" height="720" fill="#fff"/>
+<text x="40" y="48" class="t">QuiZee — how a test flows</text>
+<text x="40" y="74" class="s">From the admin's PDF to the student's result and long-term progress</text>
+
+<!-- Admin lane -->
+<rect x="40" y="100" width="1320" height="170" rx="16" fill="#eef2ff" stroke="#6366f1" stroke-width="1.5"/>
+<text x="60" y="128" class="lane" fill="#4338ca">ADMIN</text>
+<g>
+ <rect x="60" y="145" width="230" height="105" rx="12" fill="#fff" stroke="#a5b4fc"/><circle cx="82" cy="167" r="13" fill="#6366f1"/><text x="77" y="172" class="n">1</text>
+ <text x="104" y="172" class="h">Import the PDF</text><text x="76" y="198" class="s">category preset: sections,</text><text x="76" y="216" class="s">marks, duration · keys and</text><text x="76" y="234" class="s">solutions read from the paper</text>
+ <rect x="330" y="145" width="230" height="105" rx="12" fill="#fff" stroke="#a5b4fc"/><circle cx="352" cy="167" r="13" fill="#6366f1"/><text x="347" y="172" class="n">2</text>
+ <text x="374" y="172" class="h">Review</text><text x="346" y="198" class="s">"Needs review" first · chapter</text><text x="346" y="216" class="s">tags (keywords / AI / PDF line)</text><text x="346" y="234" class="s">images moved to Cloudinary</text>
+ <rect x="600" y="145" width="230" height="105" rx="12" fill="#fff" stroke="#a5b4fc"/><circle cx="622" cy="167" r="13" fill="#6366f1"/><text x="617" y="172" class="n">3</text>
+ <text x="644" y="172" class="h">Publish</text><text x="616" y="198" class="s">time window, audience, free</text><text x="616" y="216" class="s">test or plan · notice to</text><text x="616" y="234" class="s">students (optional)</text>
+ <rect x="870" y="145" width="470" height="105" rx="12" fill="#fff" stroke="#a5b4fc"/><circle cx="892" cy="167" r="13" fill="#6366f1"/><text x="887" y="172" class="n">9</text>
+ <text x="914" y="172" class="h">Watch the batch</text><text x="886" y="198" class="s">analytics per test · students list and progress · weak chapters</text><text x="886" y="216" class="s">requests &amp; feedback · subscribers · solution PDF upload</text>
+</g>
+<path d="M290,197 L328,197" class="ln"/><path d="M560,197 L598,197" class="ln"/>
+
+<!-- Student lane -->
+<rect x="40" y="300" width="1320" height="200" rx="16" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+<text x="60" y="328" class="lane" fill="#047857">STUDENT</text>
+<g>
+ <rect x="60" y="345" width="230" height="135" rx="12" fill="#fff" stroke="#6ee7b7"/><circle cx="82" cy="367" r="13" fill="#059669"/><text x="77" y="372" class="n">4</text>
+ <text x="104" y="372" class="h">Start the test</text><text x="76" y="398" class="s">sign in (password / Google)</text><text x="76" y="416" class="s">access check: trial or plan</text><text x="76" y="434" class="s">one session per test, server</text><text x="76" y="452" class="s">sets the deadline</text>
+ <rect x="330" y="345" width="290" height="135" rx="12" fill="#fff" stroke="#6ee7b7"/><circle cx="352" cy="367" r="13" fill="#059669"/><text x="347" y="372" class="n">5</text>
+ <text x="374" y="372" class="h">Write it (CBT screen)</text><text x="346" y="398" class="s">Save &amp; Next / Mark for Review · palette</text><text x="346" y="416" class="s">answers kept on the device, autosaved</text><text x="346" y="434" class="s">to the server every 30 s · tab-switch</text><text x="346" y="452" class="s">strikes · resume after reload / crash</text>
+ <rect x="660" y="345" width="230" height="135" rx="12" fill="#fff" stroke="#6ee7b7"/><circle cx="682" cy="367" r="13" fill="#059669"/><text x="677" y="372" class="n">6</text>
+ <text x="704" y="372" class="h">Submit</text><text x="676" y="398" class="s">by the student or when time</text><text x="676" y="416" class="s">runs out (auto) · stored once,</text><text x="676" y="434" class="s">a repeated submit changes</text><text x="676" y="452" class="s">nothing</text>
+ <rect x="930" y="345" width="410" height="135" rx="12" fill="#fff" stroke="#6ee7b7"/><circle cx="952" cy="367" r="13" fill="#059669"/><text x="947" y="372" class="n">8</text>
+ <text x="974" y="372" class="h">Result and learning</text><text x="946" y="398" class="s">score, rank, percentile · question review with solutions</text><text x="946" y="416" class="s">"why did I get it wrong" tags · response sheet PDF</text><text x="946" y="434" class="s">Mistake Notebook · weak-chapter practice</text><text x="946" y="452" class="s">My Progress across tests (trend, chapters, top leaks)</text>
+</g>
+<path d="M290,412 L328,412" class="ln"/><path d="M620,412 L658,412" class="ln"/>
+<path d="M715,250 C715,300 175,290 175,343" class="ln"/>
+<text x="735" y="284" class="s">test appears on the student's home</text>
+
+<!-- Server lane -->
+<rect x="40" y="530" width="1320" height="150" rx="16" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+<text x="60" y="558" class="lane" fill="#c2410c">SERVER</text>
+<rect x="60" y="575" width="1280" height="88" rx="12" fill="#fff" stroke="#fdba74"/><circle cx="82" cy="597" r="13" fill="#ea580c"/><text x="77" y="602" class="n">7</text>
+<text x="104" y="602" class="h">Score, rank, save stats</text>
+<text x="76" y="628" class="s">marks each answer with the test's scheme (JEE Main +4/−1, numerical +4/0, JEE Advanced partial marking) · re-ranks the whole test in one SQL statement under a per-test</text>
+<text x="76" y="648" class="s">lock (simultaneous submits stay correct) · saves per-attempt and per-test stats so progress pages load in under a second · adds wrong / skipped questions to the notebook</text>
+<path d="M775,480 L775,573" class="ln"/>
+<path d="M1135,573 L1135,482" class="ln"/>
+<path d="M1105,343 L1105,252" class="ln"/>
+</svg></body></html>

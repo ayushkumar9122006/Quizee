@@ -1,0 +1,117 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif}
+</style></head><body>
+<svg id="d" xmlns="http://www.w3.org/2000/svg" width="1400" height="860" viewBox="0 0 1400 860">
+<defs>
+ <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+ <style>
+  .t{font-size:22px;font-weight:700;fill:#0f172a}
+  .h{font-size:17px;font-weight:700;fill:#0f172a}
+  .s{font-size:13.5px;fill:#475569}
+  .l{font-size:13px;fill:#334155;font-weight:600}
+  .ln{stroke:#475569;stroke-width:2;fill:none;marker-end:url(#a)}
+  .dash{stroke-dasharray:6 5}
+ </style>
+</defs>
+<rect width="1400" height="860" fill="#ffffff"/>
+<text x="40" y="48" class="t">QuiZee — system architecture</text>
+<text x="40" y="74" class="s">How a student's browser, the hosting services and the database fit together (production, Dec 2026)</text>
+
+<!-- Browser group -->
+<rect x="40" y="110" width="400" height="420" rx="16" fill="#eef2ff" stroke="#6366f1" stroke-width="2"/>
+<text x="62" y="142" class="h">Student / admin device</text>
+<text x="62" y="162" class="s">phone or laptop browser, or installed app (PWA)</text>
+<rect x="66" y="185" width="348" height="110" rx="12" fill="#fff" stroke="#a5b4fc"/>
+<text x="86" y="215" class="h">React 18 + Vite app</text>
+<text x="86" y="239" class="s">login · student pages · admin pages</text>
+<text x="86" y="259" class="s">(admin pages load separately)</text>
+<text x="86" y="279" class="s">exam screen in JEE Main CBT style</text>
+<rect x="66" y="312" width="166" height="96" rx="12" fill="#fff" stroke="#a5b4fc"/>
+<text x="82" y="342" class="h">localStorage</text>
+<text x="82" y="364" class="s">login tokens</text>
+<text x="82" y="383" class="s">answers on device</text>
+<rect x="248" y="312" width="166" height="96" rx="12" fill="#fff" stroke="#a5b4fc"/>
+<text x="264" y="342" class="h">Service worker</text>
+<text x="264" y="364" class="s">app shell cache</text>
+<text x="264" y="383" class="s">fast start, installable</text>
+<rect x="66" y="425" width="348" height="80" rx="12" fill="#fff" stroke="#a5b4fc"/>
+<text x="86" y="455" class="h">Exam rules on the device</text>
+<text x="86" y="478" class="s">timer, autosave every 30 s, tab-switch strikes,</text>
+<text x="86" y="496" class="s">resume after reload or crash</text>
+
+<!-- Vercel -->
+<rect x="40" y="580" width="400" height="130" rx="16" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+<text x="62" y="614" class="h">Vercel (frontend hosting)</text>
+<text x="62" y="640" class="s">static build: index.html + /assets</text>
+<text x="62" y="662" class="s">security headers: CSP, no framing, no sniffing</text>
+<text x="62" y="684" class="s">quizee-family.vercel.app</text>
+<path d="M240,580 L240,532" class="ln"/>
+<text x="250" y="562" class="l">loads the app</text>
+
+<!-- Render -->
+<rect x="540" y="110" width="420" height="420" rx="16" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+<text x="562" y="142" class="h">Render web service (Singapore)</text>
+<text x="562" y="162" class="s">alembic upgrade head, then uvicorn</text>
+<rect x="566" y="185" width="368" height="130" rx="12" fill="#fff" stroke="#6ee7b7"/>
+<text x="586" y="215" class="h">FastAPI (Python 3.11)</text>
+<text x="586" y="239" class="s">14 routers · ~96 routes · JWT (PyJWT) + bcrypt</text>
+<text x="586" y="259" class="s">auth · tests · sessions · progress · notebook ·</text>
+<text x="586" y="279" class="s">notices · billing · feedback · solutions · admin</text>
+<text x="586" y="299" class="s">scoring and ranks only on the server</text>
+<rect x="566" y="330" width="178" height="100" rx="12" fill="#fff" stroke="#6ee7b7"/>
+<text x="582" y="360" class="h">Worker threads</text>
+<text x="582" y="382" class="s">PDF import / parser</text>
+<text x="582" y="401" class="s">PDF compression</text>
+<text x="582" y="420" class="s">bcrypt checks</text>
+<rect x="756" y="330" width="178" height="100" rx="12" fill="#fff" stroke="#6ee7b7"/>
+<text x="772" y="360" class="h">Background tasks</text>
+<text x="772" y="382" class="s">images → Cloudinary</text>
+<text x="772" y="401" class="s">saved-stats backfill</text>
+<text x="772" y="420" class="s">reminder e-mails</text>
+<rect x="566" y="445" width="368" height="64" rx="12" fill="#fff" stroke="#6ee7b7"/>
+<text x="586" y="472" class="h">Safety</text>
+<text x="586" y="494" class="s">login limit · per-test locks · unique rules · CORS list</text>
+
+<path d="M414,240 L566,240" class="ln"/>
+<path d="M566,268 L414,268" class="ln"/>
+<text x="490" y="228" class="l" text-anchor="middle">HTTPS · JWT</text>
+<text x="452" y="290" class="l">results, ranks</text>
+
+<!-- DB -->
+<rect x="540" y="580" width="420" height="130" rx="16" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+<text x="562" y="614" class="h">Neon PostgreSQL (AWS Singapore)</text>
+<text x="562" y="640" class="s">22 tables · Alembic migrations 0001–0021</text>
+<text x="562" y="662" class="s">tests, attempts, answers, ranks, saved stats</text>
+<text x="562" y="684" class="s">every foreign key indexed</text>
+<path d="M750,530 L750,578" class="ln"/>
+<text x="760" y="560" class="l">SQLAlchemy async (asyncpg)</text>
+
+<!-- External services -->
+<text x="1050" y="142" class="h">Outside services</text>
+<g>
+ <rect x="1050" y="160" width="310" height="76" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+ <text x="1068" y="190" class="h">Cloudinary</text><text x="1068" y="214" class="s">question and option images</text>
+ <rect x="1050" y="250" width="310" height="76" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+ <text x="1068" y="280" class="h">Brevo</text><text x="1068" y="304" class="s">OTP codes, reminders, receipts</text>
+ <rect x="1050" y="340" width="310" height="76" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+ <text x="1068" y="370" class="h">Google Identity</text><text x="1068" y="394" class="s">"Continue with Google" sign-in</text>
+ <rect x="1050" y="430" width="310" height="76" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+ <text x="1068" y="460" class="h">OpenRouter (optional)</text><text x="1068" y="484" class="s">chapter tags, explanations</text>
+ <rect x="1050" y="520" width="310" height="76" rx="12" fill="#f8fafc" stroke="#94a3b8"/>
+ <text x="1068" y="550" class="h">Razorpay (when switched on)</text><text x="1068" y="574" class="s">orders, signed webhook</text>
+</g>
+<path d="M934,215 L1048,198" class="ln"/>
+<path d="M960,288 L1048,288" class="ln"/>
+<path d="M960,378 L1048,378" class="ln"/>
+<path d="M960,468 L1048,468" class="ln"/>
+<path d="M960,505 L1048,553" class="ln"/>
+<path d="M1050,580 C1000,620 990,540 962,520" class="ln dash"/>
+<text x="1012" y="618" class="l" style="paint-order:stroke;stroke:#fff;stroke-width:6px">webhook</text>
+<path d="M240,108 C240,80 1200,80 1205,158" class="ln dash"/>
+<text x="720" y="93" class="l" style="paint-order:stroke;stroke:#fff;stroke-width:8px">images load straight from Cloudinary</text>
+
+<!-- legend -->
+<rect x="40" y="750" width="1320" height="80" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
+<text x="62" y="782" class="s">• No WebSockets: notices and leaderboard use polling.   • One backend process; slow work runs in threads so /health keeps answering.</text>
+<text x="62" y="806" class="s">• Secrets live only in Render / Vercel settings.   • Detail: docs/ARCHITECTURE.md, docs/DATABASE.md, docs/API.md.</text>
+</svg></body></html>

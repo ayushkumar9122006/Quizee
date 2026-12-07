@@ -58,7 +58,15 @@ These were taken from a local copy filled with demo data (`seed.py` + `seed_jee_
 | **Admin dashboard** | **Exam screen on a phone** |
 | ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | <img src="docs/screenshots/06-exam-phone.png" alt="Exam screen on a phone" width="260"> |
 
-Architecture diagram: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+### Architecture
+
+![QuiZee architecture: the student's device, Vercel, the FastAPI backend on Render, Neon Postgres and the outside services](docs/diagrams/architecture.png)
+
+### How a test flows
+
+![QuiZee test workflow: admin imports and publishes a test, the student writes and submits it, the server scores and ranks it](docs/diagrams/test-workflow.png)
+
+More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ---
 
