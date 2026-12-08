@@ -11,15 +11,19 @@ import { useState } from 'react'
 import { Droplets, HelpCircle, Eye, UserCheck } from 'lucide-react'
 import { Panel } from './ui.jsx'
 
-// wrong: fits a wrong / partly right answer; skipped: fits a question left blank (server checks the same)
+// The same 9 reasons for a wrong / partly right answer and for a skipped question (server checks the same list).
+// "guess" is an old reason: no longer offered, but a question already tagged with it still shows it.
 export const REASONS = [
-  { key: 'concept', label: 'Concept not clear', short: 'Concept', wrong: true, skipped: true },
-  { key: 'formula', label: 'Formula slip', short: 'Formula', wrong: true, skipped: true },
-  { key: 'calculation', label: 'Calculation mistake', short: 'Calculation', wrong: true },
-  { key: 'misread', label: 'Misread the question', short: 'Misread', wrong: true },
-  { key: 'guess', label: 'Guessed', short: 'Guessed', wrong: true },
-  { key: 'time', label: 'Time pressure', short: 'Time', wrong: true, skipped: true },
-  { key: 'unsure', label: 'Not sure, left it', short: 'Not sure', skipped: true },
+  { key: 'not_studied', label: 'Chapter not studied yet', wrong: true, skipped: true },
+  { key: 'formula', label: 'Formula not remembered', wrong: true, skipped: true },
+  { key: 'time', label: 'Lack of time', wrong: true, skipped: true },
+  { key: 'unsure', label: 'Not confident to solve', wrong: true, skipped: true },
+  { key: 'fear', label: 'Fear of the question', wrong: true, skipped: true },
+  { key: 'concept', label: 'Could not recall the concept (lack of revision)', wrong: true, skipped: true },
+  { key: 'calculation', label: 'Calculation mistake', wrong: true, skipped: true },
+  { key: 'not_understood', label: 'Did not understand the question', wrong: true, skipped: true },
+  { key: 'misread', label: 'Misread the question', wrong: true, skipped: true },
+  { key: 'guess', label: 'Guessed', old: true },
 ]
 
 /** Question heading for the chips: wrong vs not attempted */
@@ -29,7 +33,8 @@ export function reasonPrompt(kind) {
 const LABEL = Object.fromEntries(REASONS.map(r => [r.key, r.label]))
 
 export function ReasonChips({ value = null, onPick, compact = false, kind = 'wrong' }) {
-  const list = REASONS.filter(r => (kind === 'skipped' ? r.skipped : r.wrong))
+  // an old reason already on this question stays visible so it can be cleared
+  const list = REASONS.filter(r => (kind === 'skipped' ? r.skipped : r.wrong) || r.key === value)
   const [saving, setSaving] = useState(null)
   const [err, setErr] = useState(null)
   const pick = async (key) => {
@@ -49,7 +54,6 @@ export function ReasonChips({ value = null, onPick, compact = false, kind = 'wro
               aria-pressed={on}
               disabled={saving !== null}
               onClick={() => pick(r.key)}
-              title={r.label}
               style={{
                 padding: compact ? '4px 10px' : '6px 12px', borderRadius: 20, fontSize: compact ? 11.5 : 12.5, fontWeight: 700,
                 cursor: saving !== null ? 'wait' : 'pointer', border: '1.5px solid', minHeight: 30,
@@ -57,7 +61,7 @@ export function ReasonChips({ value = null, onPick, compact = false, kind = 'wro
                 opacity: saving !== null && saving !== r.key ? 0.6 : 1,
               }}
             >
-              {on ? '✓ ' : ''}{r.short}
+              {on ? '✓ ' : ''}{r.label}
             </button>
           )
         })}

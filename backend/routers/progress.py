@@ -85,7 +85,7 @@ async def put_reason(attempt_id: str, payload: ReasonIn, db: AsyncSession = Depe
     if res == "not_wrong":
         raise HTTPException(status_code=400, detail="A correct answer needs no reason")
     if res == "bad_reason":
-        raise HTTPException(status_code=422, detail="That reason does not fit this question (wrong vs not attempted)")
+        raise HTTPException(status_code=422, detail="That reason can no longer be chosen. Please pick one of the reasons shown.")
     await db.commit()
     return {"question_id": payload.question_id, "reason": payload.reason}
 

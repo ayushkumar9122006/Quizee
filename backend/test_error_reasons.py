@@ -66,11 +66,18 @@ async def main():
         assert {i["number"]: i["kind"] for i in data["items"]} == {1: "wrong", 2: "wrong", 5: "skipped"}
         assert data["items"][0]["marks_lost"] == 5.0
 
-        # 2. Set / clear; right and skipped answers refuse a tag
+        # 2. Set / clear; a right answer refuses a tag
         assert await er.set_reason(db, aid, qs[0].id, "calculation") == "ok"
         assert await er.set_reason(db, aid, qs[2].id, "calculation") == "not_wrong"     # right answer
-        assert await er.set_reason(db, aid, qs[4].id, "calculation") == "bad_reason"    # skipped: no calculation slip
-        assert await er.set_reason(db, aid, qs[0].id, "unsure") == "bad_reason"         # wrong: "left it" does not fit
+        # the same 9 reasons fit wrong and skipped questions; the old "guess" is no longer offered
+        assert [r["key"] for r in er.labels()] == ["not_studied", "formula", "time", "unsure", "fear", "concept",
+                                                   "calculation", "not_understood", "misread"]
+        assert all(r["wrong"] and r["skipped"] for r in er.labels())
+        assert await er.set_reason(db, aid, qs[4].id, "guess") == "bad_reason"          # skipped
+        assert await er.set_reason(db, aid, qs[0].id, "guess") == "bad_reason"          # wrong
+        assert await er.set_reason(db, aid, qs[1].id, "not_understood") == "ok"         # new reason, wrong answer
+        assert await er.set_reason(db, aid, qs[1].id, None) == "ok"
+        assert await er.set_reason(db, aid, qs[4].id, "fear") == "ok"                   # new reason, skipped
         assert await er.set_reason(db, aid, "nope", "calculation") == "not_found"
         assert await er.set_reason(db, aid, attempts[0][1][0].id, "time") == "not_found" # question of another test
         # skipped question: with an answer row (Q5) and with none at all (Q5 row removed below)
@@ -149,7 +156,7 @@ async def main():
         assert skipped and all(d["can_tag"] for d in skipped) and all(d["reason"] == "unsure" for d in skipped)
         assert await er.set_reason_for_item(db, me.id, tagged[0]["item_id"], "misread") == "ok"
         assert await er.set_reason_for_item(db, others[0].id, tagged[0]["item_id"], "misread") == "not_found"
-        assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "misread") == "bad_reason"
+        assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "guess") == "bad_reason"
         assert await er.set_reason_for_item(db, me.id, skipped[0]["item_id"], "concept") == "ok"
         await db.commit()
         due = await nb.due_items(db, me.id, include_upcoming=True, limit=60)
@@ -169,7 +176,7 @@ async def main():
     app_main.app.dependency_overrides[get_current_user] = lambda: current["u"]
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_main.app), base_url="http://t") as c:
         r = await c.get(f"/progress/attempts/{aid}/reasons"); assert r.status_code == 200 and r.json()["total"] == 3, r.text
-        r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[4].id, "reason": "calculation"}); assert r.status_code == 422
+        r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[4].id, "reason": "guess"}); assert r.status_code == 422
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "time"}); assert r.status_code == 200, r.text
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "lazy"}); assert r.status_code == 422
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[2].id, "reason": "time"}); assert r.status_code == 400

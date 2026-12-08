@@ -26,7 +26,7 @@ export async function getAttemptReasons(attemptId) {
   return data
 }
 
-/** reason: 'concept' | 'formula' | 'calculation' | 'misread' | 'guess' | 'time' | null (clear) */
+/** reason: one of the keys in components/Progress/WhyWrong.jsx REASONS (not 'guess'), or null (clear) */
 export async function setAttemptReason(attemptId, questionId, reason) {
   const { data } = await api.put(`/progress/attempts/${attemptId}/reasons`, { question_id: questionId, reason })
   return data
