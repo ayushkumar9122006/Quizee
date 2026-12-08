@@ -74,7 +74,7 @@ async def mistakes_reason(item_id: str, data: ReasonIn, db: AsyncSession = Depen
     if res == "not_wrong":
         raise HTTPException(status_code=400, detail="This question has no test answer to tag")
     if res == "bad_reason":
-        raise HTTPException(status_code=422, detail="That reason does not fit this question (wrong vs not attempted)")
+        raise HTTPException(status_code=422, detail="That reason can no longer be chosen. Please pick one of the reasons shown.")
     await db.commit()
     return {"item_id": item_id, "reason": data.reason}
 

@@ -16,33 +16,42 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.all_models import Answer, Attempt, MistakeItem, Question, QuizSession
 
+# The 9 reasons a student can tap, for a wrong / partly right answer and for a skipped question alike
+# (owner's list, Dec 2026). Keys of the older list are kept where the meaning is the same, so earlier
+# tags still count; "guess" is no longer offered but old tags with it are still shown.
 REASONS: dict[str, str] = {
-    "concept": "Concept not clear",
-    "formula": "Formula slip",
+    "not_studied": "Chapter not studied yet",
+    "formula": "Formula not remembered",
+    "time": "Lack of time",
+    "unsure": "Not confident to solve",
+    "fear": "Fear of the question",
+    "concept": "Could not recall the concept (lack of revision)",
     "calculation": "Calculation mistake",
+    "not_understood": "Did not understand the question",
     "misread": "Misread the question",
-    "guess": "Guessed",
-    "time": "Time pressure",
-    "unsure": "Not sure, left it",
+    "guess": "Guessed",          # old, not offered any more
 }
 
-# Which reasons fit which outcome (a skipped question cannot be a calculation slip)
-WRONG_REASONS = ("concept", "formula", "calculation", "misread", "guess", "time")
-SKIP_REASONS = ("concept", "formula", "time", "unsure")
+OFFERED = ("not_studied", "formula", "time", "unsure", "fear", "concept", "calculation", "not_understood", "misread")
+WRONG_REASONS = OFFERED
+SKIP_REASONS = OFFERED
 
 REASON_ACTIONS: dict[str, str] = {
-    "concept": "Re-read the theory for these chapters, then solve 10 easy questions before harder ones.",
+    "not_studied": "Finish these chapters from the theory first, then try their questions in the next test.",
     "formula": "Make a one-page formula sheet for these chapters and revise it the day before each test.",
-    "calculation": "Write every step and re-check the arithmetic before marking; practise numericals without a calculator.",
-    "misread": "Underline what is asked (units, 'not', 'incorrect', 'one or more') before you start solving.",
-    "guess": "Attempt only when you can rule out at least two options; a blank costs nothing.",
     "time": "Leave a question after 3 minutes and come back to it; finish the easy ones first.",
     "unsure": "Practise these chapters until you can rule out two options; then attempting is worth the risk.",
+    "fear": "Read the question once calmly and write what is given; long questions are often easy steps. Practise a few such questions untimed.",
+    "concept": "Revise these chapters every week (short notes, then 10 easy questions) so the ideas stay fresh.",
+    "calculation": "Write every step and re-check the arithmetic before marking; practise numericals without a calculator.",
+    "not_understood": "Re-read the question slowly, then look at the solution to see what it was asking; practise similar questions.",
+    "misread": "Underline what is asked (units, 'not', 'incorrect', 'one or more') before you start solving.",
+    "guess": "Attempt only when you can rule out at least two options; a blank costs nothing.",
 }
 
 
 def labels() -> list[dict]:
-    return [{"key": k, "label": v, "wrong": k in WRONG_REASONS, "skipped": k in SKIP_REASONS} for k, v in REASONS.items()]
+    return [{"key": k, "label": REASONS[k], "wrong": k in WRONG_REASONS, "skipped": k in SKIP_REASONS} for k in OFFERED]
 
 
 def fits(kind: str, reason: Optional[str]) -> bool:
@@ -75,7 +84,7 @@ async def set_reason(db: AsyncSession, attempt_id: str, question_id: str, reason
     """
     Save (or clear, reason=None) the reason on one answer.
     Returns "ok", "not_found", "not_wrong" (a correct answer takes no reason)
-    or "bad_reason" (e.g. "calculation" on a question that was not attempted).
+    or "bad_reason" (a reason that is no longer offered, e.g. the old "guess").
     """
     from services.notebook_service import _kind_of
     ans = (await db.execute(

@@ -124,8 +124,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
   - target tracker and estimated JEE Main percentile (JEE Main tests only).
 - **Question-by-question review** with your answer and the correct answer. Where the admin added them, a **worked-solution picture** is shown under each question; otherwise the AI explanation, if one exists.
 - **"Why did I get it wrong?" tags** under each wrong or skipped question:
-  - wrong or partly correct answers can be tagged with one of 6 reasons;
-  - skipped questions can be tagged as concept, formula, time or unsure.
+  - wrong, partly correct and skipped questions all offer the same 9 reasons: chapter not studied yet, formula not remembered, lack of time, not confident to solve, fear of the question, could not recall the concept (lack of revision), calculation mistake, did not understand the question, misread the question.
 - **Response sheet PDF** with every question, your answer, the key and the solution picture.
 - **Detailed Solutions PDF** (if the admin uploaded one).
 - **Paper 1 + Paper 2 combined result** for linked JEE Advanced papers, with a rank among students who wrote both.
