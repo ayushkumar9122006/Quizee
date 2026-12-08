@@ -8,7 +8,7 @@
  * this only restores answers, position, review marks, per-question time and
  * tab-switch strikes.
  */
-const FIELDS = ['deadline', 'answers', 'cur', 'marked', 'qtimes', 'spent', 'tab_switches', 'visited', 'order']
+const FIELDS = ['deadline', 'answers', 'cur', 'marked', 'qtimes', 'spent', 'tab_switches', 'visited', 'order', 'autonext']
 
 export function attemptKey(userId, quizId, field) {
   return `quizee_attempt_${userId || 'anon'}_${quizId}_${field}`
@@ -36,6 +36,31 @@ export function clearAttempt(userId, quizId) {
       sessionStorage.removeItem(`quizee_attempt_${quizId}_${f}`)
     })
   } catch {}
+}
+
+/**
+ * "Auto next" choice (per-question clock moves to the next question when it runs out).
+ * Saved per attempt so a resume keeps it; the student's last choice is remembered to preselect it next time.
+ */
+const AUTO_NEXT_PREF = (userId) => `quizee_autonext_${userId || 'anon'}`
+
+export function readAutoNextPref(userId) {
+  try {
+    const v = localStorage.getItem(AUTO_NEXT_PREF(userId))
+    return v === 'yes' ? true : v === 'no' ? false : null
+  } catch { return null }
+}
+
+export function writeAutoNextPref(userId, on) {
+  try { localStorage.setItem(AUTO_NEXT_PREF(userId), on ? 'yes' : 'no') } catch {}
+}
+
+/** Choice for a test being resumed: this attempt's saved choice, else the last choice, else on (as before). */
+export function autoNextForResume(userId, quizId) {
+  const saved = readAttempt(userId, quizId, 'autonext', null)
+  if (typeof saved === 'boolean') return saved
+  const pref = readAutoNextPref(userId)
+  return pref === null ? true : pref
 }
 
 /** Remaining seconds of an unfinished attempt saved on this device, or 0. */

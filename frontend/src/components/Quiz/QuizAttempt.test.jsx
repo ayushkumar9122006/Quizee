@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react'
 import QuizAttempt from './QuizAttempt.jsx'
 import { writeAttempt } from '../../services/attemptStorage.js'
 
@@ -107,6 +107,34 @@ describe('exam screen (JEE Main CBT rules)', () => {
     await waitFor(() => expect(onSubmit2).toHaveBeenCalled())
     expect(onSubmit2.mock.calls[0][0]).toEqual({ 1: 3 })
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  // 1800 s ÷ 3 questions = 600 s per question; the clock moves one second per render
+  const tick = async (sec) => { for (let i = 0; i < sec; i++) await act(async () => { vi.advanceTimersByTime(1000) }) }
+  it('Auto next on (default): when the question time runs out, the choice on screen is saved and the next question opens', async () => {
+    vi.useFakeTimers()
+    try {
+      const onSubmit = setup()
+      expect(screen.getByText('This Question')).toBeInTheDocument()
+      fireEvent.click(option('m-D'))
+      await tick(601)
+      expect(screen.getByText('Physics question two')).toBeInTheDocument()
+      vi.useRealTimers()
+      await submitAll()
+      await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+      expect(onSubmit.mock.calls[0][0]).toEqual({ 0: 3 })
+    } finally { vi.useRealTimers() }
+  })
+
+  it('Auto next off: no question clock and the student stays on the question', async () => {
+    vi.useFakeTimers()
+    try {
+      setup({ autoNext: false })
+      expect(screen.queryByText('This Question')).not.toBeInTheDocument()
+      expect(screen.getByText('Time Left')).toBeInTheDocument()
+      await tick(700)
+      expect(screen.getByText('Maths question one')).toBeInTheDocument()
+    } finally { vi.useRealTimers() }
   })
 
   it('does not submit twice when the button is pressed twice', async () => {
