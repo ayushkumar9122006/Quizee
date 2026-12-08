@@ -146,8 +146,13 @@ if (require.main === module) (async () => {
     await login('student', STUDENT.email, STUDENT.pass);
     const card = page.locator('div', { has: page.locator(`text=${TITLE}`) }).filter({ has: page.getByRole('button', { name: /Start Test/ }) }).last();
     await card.getByRole('button', { name: /Start Test/ }).click();
+    // "Auto next" must be answered first; choose No: no per-question clock
+    await page.getByRole('button', { name: /Start Test Now/ }).click();
+    await page.getByText('Please choose Yes or No before starting.').waitFor({ timeout: 5000 });
+    await page.getByRole('radio', { name: /No, I will move myself/ }).click();
     await page.getByRole('button', { name: /Start Test Now/ }).click();
     await page.waitForSelector('.cbt-root', { timeout: 15000 });
+    if (await page.locator('.cbt-qtime').count()) throw new Error('Auto next is off but the question clock shows');
     // JEE Main CBT rules: a choice counts once it is saved with SAVE & NEXT
     const saveNext = () => page.getByRole('button', { name: 'SAVE & NEXT', exact: true }).click();
     await page.locator('.cbt-opt', { hasText: /second option/ }).click(); await saveNext();            // Q1 key B
@@ -157,6 +162,7 @@ if (require.main === module) (async () => {
     await page.reload(); await page.waitForTimeout(2500);
     await page.getByRole('button', { name: /Resume Test/ }).first().click();
     await page.waitForSelector('.cbt-root', { timeout: 15000 });
+    if (await page.locator('.cbt-qtime').count()) throw new Error('Auto next came back on after resume');
     await page.getByRole('button', { name: 'SUBMIT', exact: true }).click();
     const answered = await page.$$eval('.cbt-sum tbody tr', rows => rows.reduce((t, r) => t + Number(r.children[2].textContent), 0));
     if (answered !== 3) throw new Error(`exam summary shows ${answered} answered, expected 3 after resume`);

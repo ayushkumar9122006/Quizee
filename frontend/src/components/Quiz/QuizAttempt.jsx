@@ -24,6 +24,8 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   // Time per question = test duration ÷ number of questions (100 min, 100 questions → 1 min).
   // When it runs out the student is moved on to the next question (not on the last one).
   const qLimit    = Math.max(10, Math.floor(totalTime / Math.max(1, questions.length)))
+  // The student chooses this before the test ("Auto next"); off = no per-question clock and no auto-move
+  const autoNext  = quiz.autoNext !== false
 
   // Saved per student + quiz so an accidental navigation / refresh resumes exactly here
   const storageDeadlineKey    = attemptKey(userId, quiz.id, 'deadline')
@@ -588,7 +590,7 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
   // Per-question clock: count down; at 0 keep the choice on screen (if it is a valid answer) and move on
   const autoMoveRef = useRef(null)
   autoMoveRef.current = () => {
-    if (confirm || cur >= questions.length - 1) return
+    if (!autoNext || confirm || cur >= questions.length - 1) return
     if (qLeft > 1) { setQLeft(qLeft - 1); return }
     if (isQuestionAnswered(q, draft) && !(isNumerical && numErrors[cur])) {
       setAnswers(prev => ({ ...prev, [cur]: draft }))
@@ -748,11 +750,11 @@ export default function QuizAttempt({ quiz, userName, userId = null, onSubmit, o
           {screenMode === 'none' && (
             <span className="cbt-save cbt-save-offline" title="This phone did not allow keeping the screen on (Battery Saver?). Tap the screen now and then.">⚠ Screen may sleep</span>
           )}
-          <div className={`cbt-time cbt-qtime${!isLastQ && qLeft <= 10 ? ' low' : ''}`}
+          {autoNext && <div className={`cbt-time cbt-qtime${!isLastQ && qLeft <= 10 ? ' low' : ''}`}
             title={isLastQ ? 'Last question: no time limit for this question' : `Time for this question (${formatTime(qLimit)} each). At 0 you move to the next question; a choice on screen is saved.`}>
             <span className="cbt-time-l">This Question</span><span className="cbt-time-s" aria-hidden>Q</span>
             <span className="cbt-time-v timer-display">{isLastQ ? '—' : formatTime(qLeft)}</span>
-          </div>
+          </div>}
           <div className={`cbt-time${lowTime ? ' low' : ''}`} title="Time left for the whole test">
             <span className="cbt-time-l">Time Left</span>
             <span className="cbt-time-v timer-display">{formatTime(totLeft)}</span>

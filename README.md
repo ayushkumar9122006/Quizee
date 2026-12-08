@@ -101,7 +101,9 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Question statuses**: Not Visited, Not Answered, Answered, Marked for Review, and Answered & Marked (which is graded).
 - **Subject order**: JEE Main style tests open Mathematics → Physics → Chemistry, like the real exam. JEE Advanced keeps the paper's order.
 - **Last question**: the buttons become SAVE / MARK FOR REVIEW. There is no NEXT and no jump back to question 1, and a hint says to submit.
-- **Per-question auto-move**:
+- **Per-question auto-move ("Auto next", the student's choice)**:
+  - before each test the instructions screen asks "Do you want Auto next?" (Yes / No; the last answer is preselected,
+    a resumed test keeps its choice); with No there is no per-question clock and nothing moves by itself;
   - each question gets *test duration ÷ number of questions* (at least 10 s);
   - when that runs out, a valid choice on screen is saved and the next question opens;
   - the clock restarts when a question is opened again.

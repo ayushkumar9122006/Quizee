@@ -22,7 +22,7 @@ import MistakeNotebook from '../components/Practice/MistakeNotebook.jsx'
 import WeakChapterPractice from '../components/Practice/WeakChapterPractice.jsx'
 import Subscription from '../components/Billing/Subscription.jsx'
 import FeedbackScreen from '../components/Feedback/FeedbackScreen.jsx'
-import { resumableSeconds, clearAttempt } from '../services/attemptStorage.js'
+import { resumableSeconds, clearAttempt, writeAttempt, readAutoNextPref, writeAutoNextPref, autoNextForResume } from '../services/attemptStorage.js'
 import { enterFullscreen, exitFullscreen } from '../services/fullscreen.js'
 import { login as apiLogin } from '../services/authService.js'
 import { formatMinutes } from '../services/utils.js'
@@ -93,6 +93,9 @@ export default function StudentPage({
   const [startingAttempt, setStartingAttempt] = useState(false)
   const [startError, setStartError] = useState(null)
   const [needsPass, setNeedsPass] = useState(false)   // 402: trial / pass ended
+  // "Auto next" (student feedback, Dec 2026): asked on the instructions screen; null = not chosen yet
+  const [autoNext, setAutoNext] = useState(null)
+  const [autoNextHint, setAutoNextHint] = useState(false)
   // Chrome on Android / desktop can tell a locked screen apart from switching apps (one-time permission)
   const [lockPerm, setLockPerm] = useState('unsupported')
   useEffect(() => {
@@ -220,6 +223,8 @@ export default function StudentPage({
       handleStartAttemptNow(quiz)
       return
     }
+    setAutoNext(readAutoNextPref(user?.id))   // preselect the student's last choice (none the first time)
+    setAutoNextHint(false)
     setInstructionTarget(quiz)
   }
 
@@ -227,6 +232,10 @@ export default function StudentPage({
   const handleStartAttemptNow = async (quizArg) => {
     const target = (quizArg && quizArg.id) ? quizArg : instructionTarget
     if (!target || startingAttempt) return
+    // From the instructions screen the student must answer the "Auto next" question first
+    const fromInstructions = !(quizArg && quizArg.id)
+    if (fromInstructions && autoNext === null) { setAutoNextHint(true); return }
+    const useAutoNext = fromInstructions ? autoNext : autoNextForResume(user?.id, target.id)
     // Must run inside the click (user gesture) — before any await
     enterFullscreen()
     setStartingAttempt(true)
@@ -254,7 +263,10 @@ export default function StudentPage({
         effectiveDurationSec: resp.duration_sec,
         effectiveDeadline: resp.effective_deadline,
         timePerQ: Math.max(1, Math.round(resp.duration_sec / (full.questions?.length || 1))),
+        autoNext: useAutoNext,
       }
+      writeAttempt(user?.id, target.id, 'autonext', useAutoNext)
+      if (fromInstructions) writeAutoNextPref(user?.id, useAutoNext)
 
       onTake(configuredQuiz)
       setInstructionTarget(null)
@@ -497,6 +509,27 @@ export default function StudentPage({
             </div>
           )}
         </div>
+
+        <fieldset style={{ border: `1.5px solid ${autoNextHint ? '#f87171' : '#c7d2fe'}`, background: '#eef2ff', borderRadius: 14, padding: '12px 14px', margin: '0 0 16px' }}>
+          <legend style={{ fontWeight: 800, color: '#1e1b4b', fontSize: 14, padding: '0 4px' }}>Do you want "Auto next"?</legend>
+          <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#3730a3', lineHeight: 1.5 }}>
+            Each question gets the test time ÷ the number of questions. With Auto next, when that time runs out your choice on screen is saved and the next question opens. It helps you manage time faster.
+          </p>
+          <div role="radiogroup" aria-label="Auto next" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {[{ v: true, t: 'Yes, move me on' }, { v: false, t: 'No, I will move myself' }].map(o => {
+              const on = autoNext === o.v
+              return (
+                <button key={String(o.v)} type="button" role="radio" aria-checked={on}
+                  onClick={() => { setAutoNext(o.v); setAutoNextHint(false) }}
+                  style={{ flex: 1, minWidth: 150, minHeight: 42, padding: '8px 12px', borderRadius: 10, fontSize: 13.5, fontWeight: 800, cursor: 'pointer',
+                    border: '1.5px solid', borderColor: on ? '#4f46e5' : '#c7d2fe', background: on ? '#4f46e5' : '#fff', color: on ? '#fff' : '#3730a3' }}>
+                  {on ? '✓ ' : ''}{o.t}
+                </button>
+              )
+            })}
+          </div>
+          {autoNextHint && <div role="alert" style={{ marginTop: 8, fontSize: 12.5, color: '#b91c1c', fontWeight: 700 }}>Please choose Yes or No before starting.</div>}
+        </fieldset>
 
         {lockPerm === 'prompt' && (
           <div style={{ padding: '10px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 10, fontSize: 12.5, color: '#166534', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
