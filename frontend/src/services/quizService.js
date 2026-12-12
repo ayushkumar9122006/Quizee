@@ -274,18 +274,42 @@ export function fromApiFormat(apiQuiz) {
 
 // ── Bulk Import API ──────────────────────────────────────────────────────────
 
-export async function analyzePdfForImport(file, { defaultPosMarks = 4, defaultNegMarks = 1, defaultSection = 'General' } = {}) {
+const IMPORT_POLL_MS = 3000
+const IMPORT_MAX_WAIT_MS = 30 * 60 * 1000
+
+/**
+ * Read a PDF for Bulk Import. The server reads it in the background (a big paper can take several
+ * minutes on the small plan, longer than one request may wait): upload → job id, then ask every 3 s.
+ * onWait(elapsedSec) is called while the server is still reading.
+ */
+export async function analyzePdfForImport(file, { defaultPosMarks = 4, defaultNegMarks = 1, defaultSection = 'General', onWait = null, pollMs = IMPORT_POLL_MS } = {}) {
   const formData = new FormData()
   formData.append('file', file)
   formData.append('default_pos_marks', defaultPosMarks)
   formData.append('default_neg_marks', defaultNegMarks)
   formData.append('default_section', defaultSection)
+  const multipart = { headers: { 'Content-Type': 'multipart/form-data' } }
 
-  const { data } = await api.post('/quizzes/import/analyze-pdf', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 300000, // 5 minutes: big image-heavy PDFs on the small server
-  })
-  return data
+  let job
+  try {
+    ({ data: job } = await api.post('/quizzes/import/analyze-pdf/start', formData, { ...multipart, timeout: 180000 }))
+  } catch (err) {
+    // server not updated yet (deploys finish at different times): old one-request way
+    if (![404, 405].includes(err?.response?.status)) throw err
+    const { data } = await api.post('/quizzes/import/analyze-pdf', formData, { ...multipart, timeout: 300000 })
+    return data
+  }
+
+  const started = Date.now()
+  for (;;) {
+    await new Promise(r => setTimeout(r, pollMs))
+    if (Date.now() - started > IMPORT_MAX_WAIT_MS) {
+      throw new Error('The server is still reading this PDF after 30 minutes. Try a smaller PDF, or try again later.')
+    }
+    const { data } = await api.get(`/quizzes/import/jobs/${job.job_id}`, { timeout: 60000 })
+    if (data.status === 'done') return data.result
+    onWait?.(data.elapsed_sec ?? Math.round((Date.now() - started) / 1000))
+  }
 }
 
 export async function confirmBulkImport(quizId, questions) {

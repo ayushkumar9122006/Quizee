@@ -25,6 +25,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
   const [pdfUploading, setPdfUploading] = useState(false)
   const [analyzing, setAnalyzing] = useState(false)
   const [progressStep, setProgressStep] = useState('')
+  const [waitSec, setWaitSec] = useState(0)   // how long the server has been reading the PDF
   const [error, setError] = useState('')
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef(null)
@@ -192,6 +193,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
 
     setError('')
     setAnalyzing(true)
+    setWaitSec(0)
 
     // Friendly progress simulation
     const steps = [
@@ -213,6 +215,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
         defaultPosMarks: Number(posMarks) || 0,
         defaultNegMarks: Number(negMarks) || 0,
         defaultSection: sections[0] || 'Section A',
+        onWait: setWaitSec,
       })
       clearInterval(interval)
       setAnalyzing(false)
@@ -248,7 +251,7 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
       setAnalyzing(false)
       const timedOut = err?.code === 'ECONNABORTED' || /timeout/i.test(err?.message || '')
       setError(timedOut
-        ? 'The server took too long (it may have been restarting after an update). Wait a minute and press Extract again.'
+        ? 'The server did not answer in time (it may have been restarting after an update). Wait a minute and press Extract again.'
         : (err?.response?.data?.detail || err.message || 'Failed to extract questions from PDF.'))
     }
   }
@@ -611,6 +614,11 @@ export default function PdfUploadModal({ open, onClose, onAnalysisComplete, quiz
             <p style={{ fontSize: 11, color: '#6b7280', margin: 0 }}>
               Hybrid PyMuPDF engine is extracting vectors, structures, and answer keys without guessing.
             </p>
+            {waitSec >= 20 && (
+              <p role="status" style={{ fontSize: 12, color: '#4338ca', margin: '8px 0 0', fontWeight: 600 }}>
+                Still reading: {Math.floor(waitSec / 60) ? `${Math.floor(waitSec / 60)} min ` : ''}{waitSec % 60} s. A big paper can take a few minutes on the server. Keep this page open.
+              </p>
+            )}
           </div>
         )}
 
