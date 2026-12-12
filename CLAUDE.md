@@ -22,7 +22,9 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
   job id, page polls GET /quizzes/import/jobs/{id} every 3 s (up to 30 min, shows "Still reading: x min"); in memory, one
   running PDF per admin, max 2 on the server, finished kept 15 min; old /import/analyze-pdf kept (page falls back to it on
   404/405). Before: one request with a 5-min browser limit → "server took too long" on the free plan. A 1.15 MB / 75-question
-  solutions paper: ~7 s CPU; at 0.1 CPU 90–110 s; test_import_jobs.py;
+  solutions paper: ~7 s CPU; at 0.1 CPU 90–110 s; test_import_jobs.py; crops reuse the page drawing list
+  (pdf_layout_parser._page_drawing, last page only): ~18 % faster, output byte-identical (owner's B_Tech_4th_Apr_2026_Shift1
+  paper: 75/75, 0 review, 75 solutions + chapters; 91 s at 0.1 CPU);
   MuPDF image cache trimmed as it goes (21 MB image-heavy paper: peak ~190 MB, reply ~8 MB).
 - Images: Cloudinary (moved in a background task after import). `backend/migrate_images_to_cloudinary.py` moves any base64 images left in the DB.
 - Email OTP: Brevo. Google sign-in: `GOOGLE_CLIENT_ID` on the backend only (`/auth/google`, `/auth/google/config`).
