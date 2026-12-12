@@ -298,6 +298,8 @@ and `/csp-report` (browser security reports).
 | GET | `/progress/syllabus` | Login | syllabus |
 | POST | `/quizzes/` | Admin | create |
 | POST | `/quizzes/import/analyze-pdf` | Admin | Accepts an uploaded PDF, performs hybrid layout analysis, |
+| POST | `/quizzes/import/analyze-pdf/start` | Admin | Same as /import/analyze-pdf, but returns {"job_id"} at once and reads the PDF in the background (used by the admin page). |
+| GET | `/quizzes/import/jobs/{job_id}` | Admin | running → {"status": "running", "elapsed_sec"}; done → {"status": "done", "result": <analyze-pdf reply>}; errors as before. |
 | GET | `/quizzes/my` | Admin | Admin's quizzes as lightweight cards (no questions / images / PDFs) |
 | GET | `/quizzes/published` | Login | Published quizzes as lightweight cards. Full questions come from GET /quizzes/{id} once a test starts |
 | DELETE | `/quizzes/{quiz_id}` | Admin | delete |

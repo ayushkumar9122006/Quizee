@@ -18,6 +18,11 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
   Runs in a worker thread (keeps /health answering on the small Render plan); crops use JPEG when much smaller;
+  "Extract Questions" is a background job (12 Dec 2026, services/import_jobs.py): POST /quizzes/import/analyze-pdf/start →
+  job id, page polls GET /quizzes/import/jobs/{id} every 3 s (up to 30 min, shows "Still reading: x min"); in memory, one
+  running PDF per admin, max 2 on the server, finished kept 15 min; old /import/analyze-pdf kept (page falls back to it on
+  404/405). Before: one request with a 5-min browser limit → "server took too long" on the free plan. A 1.15 MB / 75-question
+  solutions paper: ~7 s CPU; at 0.1 CPU 90–110 s; test_import_jobs.py;
   MuPDF image cache trimmed as it goes (21 MB image-heavy paper: peak ~190 MB, reply ~8 MB).
 - Images: Cloudinary (moved in a background task after import). `backend/migrate_images_to_cloudinary.py` moves any base64 images left in the DB.
 - Email OTP: Brevo. Google sign-in: `GOOGLE_CLIENT_ID` on the backend only (`/auth/google`, `/auth/google/config`).

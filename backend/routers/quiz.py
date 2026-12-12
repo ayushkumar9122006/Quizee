@@ -1,6 +1,7 @@
 from pydantic import BaseModel
 from typing import Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, UploadFile, File, Form
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
@@ -572,6 +573,34 @@ async def delete_solution_pdf(
 
 # ── Bulk Import Endpoints ──────────────────────────────────────────────────────
 
+NO_QUESTIONS_MESSAGE = (
+    "No questions were found in this PDF. Questions should be numbered like \"Q1.\" or \"1.\". "
+    "If this is a scanned copy, please upload the original digital PDF."
+)
+
+
+async def _read_import_pdf(file: UploadFile) -> bytes:
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be a PDF document.")
+    file_bytes = await file.read()   # limit to 50 MB
+    if len(file_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PDF size exceeds 50MB limit.")
+    return file_bytes
+
+
+def _analyze_blocking(file_bytes: bytes, filename: str, pos: float, neg: float, section: str, subject: str):
+    """The parser is pure CPU work: always called in a worker thread so the server keeps answering
+    (Render restarts the service when /health stops replying)."""
+    import gc
+    try:
+        return asyncio.run(analyze_pdf(
+            file_bytes=file_bytes, filename=filename, default_pos_marks=pos, default_neg_marks=neg,
+            default_section=section, default_subject=subject or None,
+        ))
+    finally:
+        gc.collect()
+
+
 @router.post("/import/analyze-pdf", response_model=BulkImportAnalyzeResponse)
 async def import_analyze_pdf(
     file: UploadFile = File(...),
@@ -586,59 +615,79 @@ async def import_analyze_pdf(
     extracts all questions, images/diagrams, options, and printed answers,
     and returns a structured intermediate representation for admin review.
     Does NOT save anything directly to the database.
+    (Kept for older pages; the admin page now uses /import/analyze-pdf/start + /import/jobs/{id}.)
     """
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File must be a PDF document."
-        )
-
-    # Read file contents (limit to 50MB)
-    file_bytes = await file.read()
-    if len(file_bytes) > 50 * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="PDF size exceeds 50MB limit."
-        )
+    file_bytes = await _read_import_pdf(file)
 
     from services.pdf_importer_service import pdf_text_check
     problem = pdf_text_check(file_bytes)
     if problem:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
 
-    # The parser is pure CPU work. Run it in a worker thread so the server keeps
-    # answering (Render restarts the service when /health stops replying, which
-    # broke big imports on the small plan with a 502).
-    import asyncio
-    import gc
-
-    def _run():
-        try:
-            return asyncio.run(analyze_pdf(
-                file_bytes=file_bytes,
-                filename=file.filename,
-                default_pos_marks=default_pos_marks,
-                default_neg_marks=default_neg_marks,
-                default_section=default_section,
-                default_subject=default_subject or None,
-            ))
-        finally:
-            gc.collect()
-
     try:
-        response = await asyncio.to_thread(_run)
+        response = await asyncio.to_thread(
+            _analyze_blocking, file_bytes, file.filename, default_pos_marks, default_neg_marks, default_section, default_subject)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to analyze PDF: {str(e)}"
         )
     if response.total_questions == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="No questions were found in this PDF. Questions should be numbered like \"Q1.\" or \"1.\". "
-                   "If this is a scanned copy, please upload the original digital PDF.",
-        )
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=NO_QUESTIONS_MESSAGE)
     return response
+
+
+@router.post("/import/analyze-pdf/start")
+async def import_analyze_pdf_start(
+    file: UploadFile = File(...),
+    default_pos_marks: float = Form(4.0),
+    default_neg_marks: float = Form(1.0),
+    default_section: str = Form("General"),
+    default_subject: str = Form(""),
+    admin: User = Depends(require_admin),
+):
+    """
+    Same as /import/analyze-pdf, but returns {"job_id"} at once and reads the PDF in the background,
+    so a big paper on the small server is never cut off by the browser's time limit.
+    Poll GET /quizzes/import/jobs/{job_id}.
+    """
+    from services import import_jobs
+    file_bytes = await _read_import_pdf(file)
+    if import_jobs.running_for(admin.id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="A PDF you sent is still being read. Wait for it to finish, then try again.")
+    if import_jobs.running_count() >= import_jobs.MAX_RUNNING:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail="The server is reading other PDFs right now. Try again in a minute.")
+    filename = file.filename
+
+    def work():
+        from services.pdf_importer_service import pdf_text_check
+        problem = pdf_text_check(file_bytes)
+        if problem:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
+        response = _analyze_blocking(file_bytes, filename, default_pos_marks, default_neg_marks, default_section, default_subject)
+        if response.total_questions == 0:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=NO_QUESTIONS_MESSAGE)
+        return jsonable_encoder(response)
+
+    return {"job_id": import_jobs.start(admin.id, work)}
+
+
+@router.get("/import/jobs/{job_id}")
+async def import_job_status(job_id: str, admin: User = Depends(require_admin)):
+    """running → {"status": "running", "elapsed_sec"}; done → {"status": "done", "result": <analyze-pdf reply>};
+    a failed read answers with the same error the old endpoint gave."""
+    from services import import_jobs
+    job = import_jobs.get(job_id, admin.id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="This PDF is no longer being read (the server may have restarted). Press Extract again.")
+    if job["status"] == "running":
+        return {"status": "running", "elapsed_sec": import_jobs.elapsed(job)}
+    if job["status"] == "error":
+        raise HTTPException(status_code=job["code"] or 500, detail=job["error"])
+    return {"status": "done", "elapsed_sec": import_jobs.elapsed(job), "result": job["result"]}
 
 
 @router.post("/{quiz_id}/import/confirm", response_model=QuizOut)
