@@ -153,6 +153,10 @@ old "guess" no longer offered, old tags still shown) (a blank answer row is made
 "All · Last 5 / 10 / 20" (GET /progress/me?last=, also /progress/students/{id}?last=), "Your top leaks" card and
 "Why marks were lost" panel (progress_service._top_leaks / _reason_summary: rules + counts, no AI; facts vs "you marked";
 tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong.jsx. test_error_reasons.py.
+"Chapters not studied yet" panel on My Progress (12 Dec 2026, owner): progress_service._not_studied walks the tests oldest
+first; a chapter tagged not_studied goes on the list, a later right / partly right answer from it (or another reason
+tagged on it) moves it to "Studied now"; untagged wrong / skipped change nothing; same test range + category as the page;
+response key not_studied {chapters, studied_now}; WhyWrong.jsx NotStudiedPanel (under the leaks card); test_not_studied.py.
 Reason chips live under each question in Question-by-Question Review (filter "Wrong & skipped"); the Rank & Mistakes tab
 only shows "x of y tagged" + a button that opens the review. Submit now counts questions with no answer row as skipped
 (old attempts corrected when read, crud/session._skipped_of); test_skipped_count.py.

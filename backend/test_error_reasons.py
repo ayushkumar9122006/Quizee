@@ -182,6 +182,12 @@ async def main():
         r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[2].id, "reason": "time"}); assert r.status_code == 400
         r = await c.get("/progress/me?last=5"); assert r.status_code == 200 and r.json()["tests_taken"] == 5, r.text
         assert (await c.get("/progress/me?last=7")).status_code == 422
+        # "Chapter not studied yet" shows up on My Progress (API response is JSON-safe)
+        r = await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "not_studied"}); assert r.status_code == 200, r.text
+        r = await c.get("/progress/me"); assert r.status_code == 200, r.text
+        ns = r.json()["not_studied"]
+        assert "chapters" in ns and "studied_now" in ns, ns
+        assert any(ch["chapter"] == qs[1].chapter for ch in ns["chapters"] + ns["studied_now"]), ns
         current["u"] = others[0]
         assert (await c.put(f"/progress/attempts/{aid}/reasons", json={"question_id": qs[1].id, "reason": "time"})).status_code == 403
         assert (await c.get(f"/progress/attempts/{aid}/reasons")).status_code == 403
