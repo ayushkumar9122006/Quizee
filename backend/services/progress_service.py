@@ -688,6 +688,51 @@ def _reason_summary(mine: list[dict]) -> dict:
     return {"reasons": labels(), "rows": out, "tagged": tagged, "untagged": untagged}
 
 
+def _not_studied(cohorts, mine: list[dict]) -> dict:
+    """
+    Chapters the student marked "Chapter not studied yet", kept up to date test by test (oldest first):
+    a test where any question of the chapter is tagged not_studied puts it on the list; a later test where
+    the student got a question of that chapter right or partly right, or tagged it with another reason,
+    takes it off ("studied now"). Wrong / skipped questions with no tag change nothing.
+    """
+    state: dict[tuple[str, str], dict] = {}
+    for s in mine:
+        title = cohorts.quiz_title(s["quiz_id"])
+        per_ch: dict[tuple[str, str], list[dict]] = defaultdict(list)
+        for pq in s["per_question"]:
+            if pq["chapter"] and pq["chapter"] != UNTAGGED:
+                per_ch[(pq["subject"], pq["chapter"])].append(pq)
+        for key, pqs in per_ch.items():
+            marked = [pq for pq in pqs if pq.get("reason") == "not_studied"]
+            if marked:
+                prev = state.get(key)
+                times = (prev["times_marked"] if prev and prev["status"] == "not_studied" else 0) + 1
+                state[key] = {
+                    "status": "not_studied", "subject": key[0], "chapter": key[1],
+                    "questions": len(marked), "marks_lost": _r(sum(pq["max"] - pq["marks"] for pq in marked), 1),
+                    "times_marked": times, "quiz_title": title, "attempt_id": s["attempt_id"], "date": s["date"],
+                    "first_date": prev["first_date"] if prev and prev["status"] == "not_studied" else s["date"],
+                }
+                continue
+            prev = state.get(key)
+            if not prev or prev["status"] != "not_studied":
+                continue
+            good = [pq for pq in pqs if pq["kind"] in ("correct", "partial")]
+            other_tag = any(pq.get("reason") and pq["reason"] != "not_studied" for pq in pqs)
+            if good or other_tag:
+                state[key] = {
+                    "status": "studied", "subject": key[0], "chapter": key[1],
+                    "since": prev["first_date"], "date": s["date"], "quiz_title": title, "attempt_id": s["attempt_id"],
+                    "correct": len(good),
+                }
+    order = {n: i for i, n in enumerate(_subject_order({k[0] for k in state}))}
+    open_ = sorted((v for v in state.values() if v["status"] == "not_studied"),
+                   key=lambda v: (order.get(v["subject"], 99), -v["marks_lost"], v["chapter"]))
+    done = sorted((v for v in state.values() if v["status"] == "studied"),
+                  key=lambda v: v["date"] or datetime.min, reverse=True)
+    return {"chapters": open_, "studied_now": done[:8]}
+
+
 def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> list[dict]:
     """
     The places that cost the most marks in these tests, each backed by counts.
@@ -967,6 +1012,7 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
     return {
         "leaks": _top_leaks(cohorts, mine, weak),
         "error_reasons": _reason_summary(mine),
+        "not_studied": _not_studied(cohorts, mine),
         "time_strategy": time_strategy,
         "difficulty": difficulty,
         "target": target_block,

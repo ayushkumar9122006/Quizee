@@ -20,7 +20,7 @@ import {
 } from './ui.jsx'
 import { TargetPanel, TimeStrategySummary, DifficultySummary } from './StrategyPanels.jsx'
 import MotivationSection from './Motivation.jsx'
-import { LeaksCard, ReasonSummary, RangePicker } from './WhyWrong.jsx'
+import { LeaksCard, ReasonSummary, RangePicker, NotStudiedPanel } from './WhyWrong.jsx'
 
 const DIAG_LABEL = {
   avoiding: { text: 'Avoiding', color: '#92400e', bg: '#fef3c7' },
@@ -284,6 +284,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
           </div>
 
           <LeaksCard leaks={data.leaks} adminView={adminView} tests={data.tests_taken} />
+          <NotStudiedPanel data={data.not_studied} adminView={adminView} />
 
           {insights.length > 0 && (
             <div style={{ display: 'grid', gap: 8, marginBottom: 18 }}>

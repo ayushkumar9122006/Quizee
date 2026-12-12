@@ -5,11 +5,12 @@
  *   WhyWrongPanel  result page card: "x of y tagged" + button to Question Review (chips are under each question)
  *   LeaksCard      "Your top 3 leaks" on My Progress
  *   ReasonSummary  tagged reasons across the chosen tests
+ *   NotStudiedPanel chapters marked "Chapter not studied yet", updated after every test
  *   RangePicker    All · Last 5 · Last 10 · Last 20
  */
 import { useState } from 'react'
-import { Droplets, HelpCircle, Eye, UserCheck } from 'lucide-react'
-import { Panel } from './ui.jsx'
+import { Droplets, HelpCircle, Eye, UserCheck, BookX, CircleCheck } from 'lucide-react'
+import { Panel, SubjectDot, fmtDate, shortTitle } from './ui.jsx'
 
 // The same 9 reasons for a wrong / partly right answer and for a skipped question (server checks the same list).
 // "guess" is an old reason: no longer offered, but a question already tagged with it still shows it.
@@ -200,6 +201,69 @@ export function ReasonSummary({ data, adminView = false }) {
           )}
         </>
       )}
+    </Panel>
+  )
+}
+
+/** Chapters the student marked "Chapter not studied yet"; one leaves the list when a later test
+ *  has a right answer from it (or another reason is tagged on it). */
+export function NotStudiedPanel({ data, adminView = false }) {
+  const open = data?.chapters || []
+  const done = data?.studied_now || []
+  if (!open.length && !done.length) return null
+  const bySubject = {}
+  open.forEach(c => { (bySubject[c.subject] = bySubject[c.subject] || []).push(c) })
+  return (
+    <Panel
+      title="Chapters not studied yet"
+      icon={<BookX size={18} color="#dc2626" aria-hidden />}
+      right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{open.length} chapter{open.length !== 1 ? 's' : ''} · updated after every test</span>}
+    >
+      {open.length === 0 ? (
+        <p style={{ fontSize: 13, color: '#065f46', margin: 0 }}>
+          {adminView ? 'No chapter is marked as not studied any more.' : 'Nice: every chapter you marked as not studied has been covered in a later test.'}
+        </p>
+      ) : (
+        <div style={{ display: 'grid', gap: 12 }}>
+          {Object.entries(bySubject).map(([subject, list]) => (
+            <div key={subject}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 6 }}>
+                <SubjectDot subject={subject} /> {subject} · {list.length}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {list.map(c => (
+                  <span key={c.chapter} data-testid="not-studied-chip"
+                    title={`Marked in ${c.quiz_title} (${fmtDate(c.date)})${c.times_marked > 1 ? `, ${c.times_marked} tests in a row` : ''}`}
+                    style={{ display: 'inline-flex', flexDirection: 'column', gap: 2, padding: '7px 12px', borderRadius: 12, background: '#fef2f2', border: '1px solid #fecaca' }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: '#991b1b' }}>{c.chapter}</span>
+                    <span style={{ fontSize: 11.5, color: '#7f1d1d' }}>
+                      {c.questions} Q · −{c.marks_lost} marks · {shortTitle(c.quiz_title)}{c.times_marked > 1 ? ` · ${c.times_marked} tests` : ''}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {done.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 800, color: '#047857', marginBottom: 6 }}>Studied now</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {done.map(c => (
+              <span key={c.subject + c.chapter} title={`Right answer in ${c.quiz_title} (${fmtDate(c.date)})`}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 999, background: '#ecfdf5', border: '1px solid #a7f3d0', fontSize: 12.5, fontWeight: 700, color: '#065f46' }}>
+                <CircleCheck size={13} aria-hidden /> {c.chapter}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <p style={{ fontSize: 11.5, color: '#94a3b8', margin: '10px 0 0', lineHeight: 1.45 }}>
+        {adminView
+          ? 'From the reason "Chapter not studied yet" the student tags on wrong or skipped questions. A chapter moves to "Studied now" when a later test has a right answer from it.'
+          : 'From the reason "Chapter not studied yet" you tag on wrong or skipped questions. A chapter moves to "Studied now" when you get a question from it right in a later test.'}
+      </p>
     </Panel>
   )
 }
