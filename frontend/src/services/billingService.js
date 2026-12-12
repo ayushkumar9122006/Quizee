@@ -29,6 +29,12 @@ export async function getSubscribers({ page = 1, q = '', status = '' } = {}) {
   return data
 }
 
+/** Admin: put a student on a tag for N days. plan: 'free' | 'main' | 'advanced' */
+export async function setPlan(userId, plan, days, note = '') {
+  const { data } = await api.post('/billing/set-plan', { user_id: userId, plan, days, note })
+  return data
+}
+
 export async function grantDays(userId, days, note = '', plan = 'advanced') {
   const { data } = await api.post('/billing/grant', { user_id: userId, days, note, plan })
   return data

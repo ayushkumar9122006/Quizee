@@ -69,6 +69,7 @@ class User(Base):
     daily_goal  : Mapped[int]   = mapped_column(Integer, default=10, server_default="10", nullable=False)  # questions to revise per day (streak)
     access_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main plan access ends (UTC); set on first check
     advanced_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main + Advanced plan access ends (covers Main too)
+    trial_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # Free tag (free tests only) ends; first check starts a 7-day one
     reminder_sent_for: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # access_until the "2 days left" email was sent for
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

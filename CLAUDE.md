@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0021), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0022), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -84,6 +84,12 @@ Student "Subscription" screen (home button → components/Billing/Subscription.j
 ("Available soon" while payments are off), how it works, own payments (GET /billing/payments) with "Download bill" PDF for paid passes (GET /billing/payments/{id}/receipt,
 services/billing_receipt.py: receipt no. QZ-date-id, no GST (owner not GST-registered), no address). Goes live when Render has
 PAYMENTS_ENABLED=true + RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + RAZORPAY_WEBHOOK_SECRET.
+Plan tags (12 Dec 2026, owner): a new student is "Free" (own date users.trial_until, migration 0022; plan dates stay empty, so
+the trial no longer looks like Main + Advanced); buying sets the JEE Main / JEE Main + Advanced tag; admin "Change plan" on
+Subscribers (POST /billing/set-plan {user_id, plan free|main|advanced, days}) sets any tag: same tag adds days after the end,
+another tag ends the old plan now. Admin days are "Given by admin", not "Paid" (paid = a real Razorpay payment).
+billing_service.current_plan / set_plan; /billing/grant kept (wraps set_plan). 0022 moves old trial dates (no paid/granted
+payment) into trial_until.
 Two plans: "main" (₹99: categories jee_main, part_syllabus, formula) and "advanced" (₹199: all, incl. jee_advanced).
 Separate end dates users.access_until (Main) / users.advanced_until (Main + Advanced); trial sets both.
 Free trial (Dec 2026, owner's rule): 7 days from the first check; an unpaid student can start ONLY tests marked

@@ -1,4 +1,5 @@
-"""Phase 5: trial (free tests only), Razorpay order / verify / webhook, lock after expiry, grants, reminders. SQLite, Razorpay mocked."""
+"""Phase 5: trial (free tests only), Razorpay order / verify / webhook, lock after expiry, grants, reminders,
+tags (Free / JEE Main / JEE Main + Advanced) and the admin's "Change plan". SQLite, Razorpay mocked."""
 import asyncio, hashlib, hmac, json, os, sys
 from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +74,8 @@ async def main():
         settings.razorpay_webhook_secret = HOOK_SECRET
         s = await bs.status_for(db, st)
         assert s["status"] == "trial" and s["days_left"] == 7 and s["free_tests"] == ["JEE Main Test 1", "JEE Main Test 2"], s
+        # the trial is the Free tag: it does not touch the plan dates (it used to show as "Main + Advanced")
+        assert s["plan"] is None and st.access_until is None and st.advanced_until is None and st.trial_until is not None
         # trial: only the free tests (same two for every free account), everything else locked
         assert await bs.has_access(db, st, "jee_main", is_free=True)
         assert not await bs.has_access(db, st, "jee_main") and not await bs.has_access(db, st, "jee_advanced")
@@ -103,9 +106,10 @@ async def main():
         # 3. Expired: a NEW test is refused (402), a started one still opens
         sess = QuizSession(quiz_id=q1_id, status="active"); db.add(sess); await db.flush()
         db.add(Attempt(session_id=sess.id, student_id=st.id, status="in_progress")); await db.commit()
-        st.access_until = st.advanced_until = datetime.utcnow() - timedelta(hours=1); await db.commit()
+        st.trial_until = datetime.utcnow() - timedelta(hours=1); await db.commit()
         assert not await bs.has_access(db, st)
         assert not await bs.has_access(db, st, "jee_main", is_free=True)   # after 7 days the free tests lock too
+        assert (await bs.status_for(db, st))["status"] == "expired"
         resp = await start_quiz_attempt(q1_id, db, st)          # resume: allowed
         assert resp.resumed
         try:
@@ -190,7 +194,10 @@ async def main():
 
         # 9. Admin list
         lst = await br.subscribers(1, 50, "", "", db, admin)
-        assert lst["total"] == 1 and lst["students"][0]["status"] == "active" and lst["month"]["amount_paise"] == 9900 + 19900, lst
+        row = lst["students"][0]
+        assert lst["total"] == 1 and row["status"] == "paid" and row["plan"] == "advanced" and lst["month"]["amount_paise"] == 9900 + 19900, lst
+        assert row["payments"] == 2 and row["paid_total_paise"] == 9900 + 19900, row   # admin days are not counted as payments
+        assert lst["counts"]["paid"] == 1 and lst["counts"]["given"] == 0, lst["counts"]
         assert (await br.subscribers(1, 50, "ravi", "active", db, admin))["total"] == 1
         assert (await br.subscribers(1, 50, "", "expired", db, admin))["total"] == 0
 
@@ -219,6 +226,55 @@ async def main():
                 assert e.status_code == code, e
         import tempfile   # sample bill to look at by hand; works on any machine
         open(os.path.join(tempfile.gettempdir(), "sample_bill.pdf"), "wb").write(r.body)
+
+        # 12. Tags + "Change plan" (admin): a new student is Free; the admin can put anyone on any tag
+        new = User(name="Neha", email="n@t", hashed_password="x", role="student"); db.add(new); await db.commit()
+        await bs.status_for(db, new); await db.commit()                         # first visit: Free trial starts
+        sub = lambda st_=None: br.subscribers(1, 50, "neha", st_ or "", db, admin)
+        r0 = (await sub())["students"][0]
+        assert r0["status"] == "trial" and r0["plan"] == "free" and r0["until"] == new.trial_until, r0
+        assert (await sub("trial"))["total"] == 1 and (await sub("advanced"))["total"] == 0
+        # → JEE Main for 10 days: Main tests open, Advanced locked, free tests still open; shown as "given", not paid
+        await br.set_plan(br.SetPlanIn(user_id=new.id, plan="main", days=10), db, admin); await db.commit()
+        await db.refresh(new)
+        acc = await bs.access_for(db, new)
+        assert acc.can_start("jee_main") and acc.can_start("part_syllabus") and acc.can_start("jee_main", True)
+        assert not acc.can_start("jee_advanced") and acc.lock_reason("jee_advanced") == "advanced"
+        r1 = (await sub())["students"][0]
+        assert r1["status"] == "given" and r1["plan"] == "main" and r1["payments"] == 0 and r1["paid_total_paise"] == 0, r1
+        assert (await sub("given"))["total"] == 1 and (await sub("main"))["total"] == 1 and (await sub("paid"))["total"] == 0
+        s = await bs.status_for(db, new)
+        assert s["status"] == "active" and s["plan"] == "main" and s["days_left"] == 10, s
+        # same tag again: days are added after the current end
+        end1 = new.access_until
+        await br.set_plan(br.SetPlanIn(user_id=new.id, plan="main", days=5), db, admin); await db.commit(); await db.refresh(new)
+        assert abs((new.access_until - end1).total_seconds() - 5 * 86400) < 5
+        # → JEE Main + Advanced for 7 days: Main ends now, Advanced runs 7 days from today
+        await br.set_plan(br.SetPlanIn(user_id=new.id, plan="advanced", days=7), db, admin); await db.commit(); await db.refresh(new)
+        assert new.access_until <= datetime.utcnow() and abs((new.advanced_until - datetime.utcnow()).total_seconds() - 7 * 86400) < 10
+        assert (await bs.access_for(db, new)).can_start("jee_advanced") and (await sub())["students"][0]["plan"] == "advanced"
+        # → Free for 3 days: every plan ends, only the free tests open
+        await br.set_plan(br.SetPlanIn(user_id=new.id, plan="free", days=3), db, admin); await db.commit(); await db.refresh(new)
+        acc = await bs.access_for(db, new)
+        assert not acc.can_start("jee_main") and not acc.can_start("jee_advanced") and acc.can_start("jee_main", True)
+        assert acc.lock_reason("jee_main") == "trial" and bs.current_plan(new) is None
+        r3 = (await sub())["students"][0]
+        assert r3["status"] == "trial" and r3["plan"] == "free" and abs((r3["until"] - datetime.utcnow()).total_seconds() - 3 * 86400) < 10, r3
+        s = await bs.status_for(db, new)
+        assert s["status"] == "trial" and s["days_left"] == 3 and s["plan"] is None, s
+        # Free ends → expired (had a plan before: "expired", not "trial_over")
+        new.trial_until = datetime.utcnow() - timedelta(minutes=1); await db.commit()
+        acc = await bs.access_for(db, new)
+        assert not acc.can_start("jee_main", True) and acc.lock_reason("jee_main") == "expired"
+        assert (await sub())["students"][0]["status"] == "expired" and (await sub("expired"))["total"] == 1
+        # the student's own list shows the admin's changes with readable names
+        names = [p["plan_name"] for p in await br.my_payments(db, new)]
+        assert names == ["Free", "JEE Main + Advanced", "JEE Main", "JEE Main"], names
+        for bad, code in ((br.SetPlanIn(user_id=new.id, plan="gold", days=3), 400), (br.SetPlanIn(user_id=admin.id, plan="main", days=3), 404)):
+            try:
+                await br.set_plan(bad, db, admin); raise SystemExit("bad set-plan accepted")
+            except HTTPException as e:
+                assert e.status_code == code, e
     await engine.dispose()
     print("test_billing PASSED")
 

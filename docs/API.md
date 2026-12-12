@@ -250,6 +250,7 @@ and `/csp-report` (browser security reports).
 | POST | `/auth/refresh` | None | refresh |
 | POST | `/auth/register` | None | register |
 | POST | `/billing/grant` | Admin | grant |
+| POST | `/billing/set-plan` | Admin | set a student's tag: free / main / advanced + days (same tag adds days, another tag ends the old plan now) |
 | POST | `/billing/order` | Login | order |
 | GET | `/billing/payments` | Login | The student's own paid passes and free days (newest first) for the Subscription page |
 | GET | `/billing/payments/{payment_id}/receipt` | Login | PDF bill for one paid pass: the student's own, or any for the admin |

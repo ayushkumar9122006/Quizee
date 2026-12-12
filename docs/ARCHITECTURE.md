@@ -27,7 +27,7 @@ flowchart LR
     BG["Background tasks<br/>stats backfill, image upload"]
   end
 
-  DB[("Neon PostgreSQL<br/>22 tables, Alembic 0001-0021")]
+  DB[("Neon PostgreSQL<br/>22 tables, Alembic 0001-0022")]
   CDN["Cloudinary<br/>question images"]
   Mail["Brevo<br/>OTP, reminders, receipts"]
   Google["Google Identity<br/>sign-in ID tokens"]
@@ -67,7 +67,7 @@ flowchart LR
 | Models | `models/all_models.py` | SQLAlchemy tables |
 | Schemas | `schemas/` | Pydantic request / response models (keys stripped for students) |
 | Utils | `utils/` | JWT + bcrypt, dependencies (`get_current_user`, `require_admin`), password rules, login limit |
-| Migrations | `alembic/versions/` | 0001-0021, run on every deploy (`alembic upgrade head`) |
+| Migrations | `alembic/versions/` | 0001-0022, run on every deploy (`alembic upgrade head`) |
 
 ## Database tables (22)
 

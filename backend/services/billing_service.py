@@ -7,10 +7,11 @@
 Each plan has its own end date (users.access_until = Main, users.advanced_until = Main + Advanced),
 so buying one never shortens the other.
 
-Free trial: for 7 days from the first check a student who has never paid can write only the tests
-the admin marked "free" (quizzes.is_free, e.g. JEE Main Test 1 and Test 2). Every other test is
-locked until they buy a plan; after the 7 days the free tests are locked too. The first payment
-(or free days from the admin) ends the trial, so paid days always count from that day.
+Free (users.trial_until, separate from the plans since 12 Dec 2026): for 7 days from the first check
+a new student can write only the tests the admin marked "free" (quizzes.is_free, e.g. JEE Main Test 1
+and Test 2). Every other test is locked until they buy a plan; after the 7 days the free tests lock too.
+A student's tag is worked out from the dates: JEE Main + Advanced (advanced_until running), JEE Main
+(access_until running) or Free. The admin can put any student on any tag for N days (set_plan).
 
 Flow:  POST /billing/order {plan} → Razorpay order (server-side amount)
        Razorpay Checkout in the browser
@@ -63,15 +64,27 @@ def _is_admin(user: User) -> bool:
 # ── access ────────────────────────────────────────────────────────────────────
 
 async def ensure_access_until(db: AsyncSession, user: User) -> Optional[datetime]:
-    """Start the free trial (both plans) the first time a student is checked (payments on)."""
+    """Start the free trial (Free tag: free tests only) the first time a student is checked (payments on).
+    A student who has had a plan before gets no new trial."""
     if _is_admin(user):
         return None
-    if user.access_until is None and user.advanced_until is None:
-        end = max(user.created_at or _now(), _now()) + timedelta(days=settings.trial_days)
-        user.access_until = end
-        user.advanced_until = end
+    if user.trial_until is None and user.access_until is None and user.advanced_until is None:
+        user.trial_until = max(user.created_at or _now(), _now()) + timedelta(days=settings.trial_days)
         await db.flush()
-    return user.access_until
+    return user.trial_until
+
+
+def _active(d: Optional[datetime]) -> bool:
+    return d is not None and d > _now()
+
+
+def current_plan(user: User) -> Optional[str]:
+    """"advanced" (JEE Main + Advanced), "main" (JEE Main) or None (Free tag / nothing running)."""
+    if _active(user.advanced_until):
+        return "advanced"
+    if _active(user.access_until):
+        return "main"
+    return None
 
 
 def _until(user: User, plan: str) -> Optional[datetime]:
@@ -82,50 +95,37 @@ def _until(user: User, plan: str) -> Optional[datetime]:
     return max(vals) if vals else None
 
 
-async def _has_paid(db: AsyncSession, user_id: str, exclude_id: Optional[str] = None) -> bool:
-    q = select(Payment.id).where(Payment.user_id == user_id, Payment.status.in_(["paid", "granted"]))
-    if exclude_id:
-        q = q.where(Payment.id != exclude_id)
-    return (await db.execute(q.limit(1))).first() is not None
-
-
 class Access:
     """What one student may start right now (worked out once per request)."""
 
-    def __init__(self, everything: bool = False, paid: bool = False, user: Optional[User] = None):
-        self.everything, self.paid, self.user = everything, paid, user
+    def __init__(self, everything: bool = False, user: Optional[User] = None):
+        self.everything, self.user = everything, user
 
     def can_start(self, category: Optional[str] = None, is_free: bool = False) -> bool:
         if self.everything:
             return True
-        now = _now()
-        if not self.paid:   # free trial: only the free tests, only while the trial lasts
-            until = _until(self.user, "main")
-            return bool(is_free) and until is not None and until > now
-        until = _until(self.user, plan_for_category(category))
-        if until is not None and until > now:
+        if _active(_until(self.user, plan_for_category(category))):
             return True
-        # a free test is open to anyone with an active plan, whatever its category
-        return bool(is_free) and (_until(self.user, "main") or now) > now
+        # a free test: open on the Free tag while it runs, and with any running plan
+        return bool(is_free) and (_active(self.user.trial_until) or current_plan(self.user) is not None)
 
     def lock_reason(self, category: Optional[str] = None, is_free: bool = False) -> Optional[str]:
         if self.can_start(category, is_free):
             return None
-        if not self.paid:
-            until = _until(self.user, "main")
-            if until is not None and until > _now():
-                return "trial"          # trial running, but this test is not a free one
-            return "trial_over"
-        if plan_for_category(category) == "advanced" and _until(self.user, "main") and _until(self.user, "main") > _now():
+        if current_plan(self.user) == "main" and plan_for_category(category) == "advanced":
             return "advanced"
-        return "expired"
+        if _active(self.user.trial_until):
+            return "trial"              # Free tag running, but this test is not a free one
+        if self.user.access_until or self.user.advanced_until:
+            return "expired"            # had a plan, it ended
+        return "trial_over"
 
 
 async def access_for(db: AsyncSession, user: User) -> Access:
     if not settings.payments_enabled or _is_admin(user):
         return Access(everything=True)
     await ensure_access_until(db, user)
-    return Access(paid=await _has_paid(db, user.id), user=user)
+    return Access(user=user)
 
 
 async def has_access(db: AsyncSession, user: User, category: Optional[str] = None, is_free: bool = False) -> bool:
@@ -159,30 +159,16 @@ async def status_for(db: AsyncSession, user: User) -> dict:
     if not settings.payments_enabled or _is_admin(user):
         return {**out, "status": "free", "plan": None, "access_until": None, "advanced_until": None, "days_left": None, "advanced_days_left": None}
     await ensure_access_until(db, user)
-    paid = await _has_paid(db, user.id)
-    main_left, adv_left = _left(_until(user, "main")), _left(user.advanced_until)
-    if main_left <= 0:
-        status, plan = "expired", None
-    else:
-        status = "active" if paid else "trial"
-        plan = "advanced" if adv_left > 0 else "main"
-    return {
-        **out, "status": status, "plan": plan,
-        "access_until": _until(user, "main"), "advanced_until": user.advanced_until,
-        "days_left": main_left, "advanced_days_left": adv_left,
-    }
-
-
-async def _end_trial_if_first(db: AsyncSession, user_id: str, exclude_id: Optional[str] = None) -> None:
-    """First payment / grant: the trial (free tests only) ends, paid days count from today."""
-    if await _has_paid(db, user_id, exclude_id=exclude_id):
-        return
-    user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one()
-    if user.access_until and user.access_until > _now():
-        user.access_until = None
-    if user.advanced_until and user.advanced_until > _now():
-        user.advanced_until = None
-    await db.flush()
+    plan = current_plan(user)
+    if plan:
+        return {**out, "status": "active", "plan": plan,
+                "access_until": _until(user, "main"), "advanced_until": user.advanced_until,
+                "days_left": _left(_until(user, "main")), "advanced_days_left": _left(user.advanced_until)}
+    if _active(user.trial_until):
+        return {**out, "status": "trial", "plan": None, "access_until": user.trial_until, "advanced_until": None,
+                "days_left": _left(user.trial_until), "advanced_days_left": 0}
+    return {**out, "status": "expired", "plan": None, "access_until": _until(user, "main") or user.trial_until,
+            "advanced_until": user.advanced_until, "days_left": 0, "advanced_days_left": 0}
 
 
 async def _extend(db: AsyncSession, user_id: str, days: int, plan: str) -> datetime:
@@ -259,21 +245,56 @@ async def mark_paid(db: AsyncSession, order_id: str, payment_id: str) -> Optiona
     if not pid:
         return None
     payment = (await db.execute(select(Payment).where(Payment.id == pid))).scalar_one()
-    await _end_trial_if_first(db, payment.user_id, exclude_id=payment.id)
     payment.access_until = await _extend(db, payment.user_id, payment.days, payment.plan or "main")
     await db.flush()
     return payment
 
 
-async def grant_days(db: AsyncSession, user_id: str, days: int, note: str = "", plan: str = "advanced") -> Payment:
-    plan = plan if plan in ("main", "advanced") else "advanced"
-    await _end_trial_if_first(db, user_id)
-    until = await _extend(db, user_id, days, plan)
-    p = Payment(user_id=user_id, amount_paise=0, days=days, plan=plan, status="granted", note=(note or "Free days from admin")[:255],
-                access_until=until, paid_at=_now())
+TAGS = ("free", "main", "advanced")
+
+
+async def set_plan(db: AsyncSession, user_id: str, plan: str, days: int, note: str = "") -> Payment:
+    """
+    Admin puts a student on a tag for `days`: "free" (free tests only), "main" (JEE Main) or
+    "advanced" (JEE Main + Advanced). Same tag as now → the days are added after the current end;
+    another tag → the current one ends now and the new one runs from today. Saved as a ₹0 "granted" row.
+    """
+    if plan not in TAGS:
+        raise ValueError("unknown plan")
+    user = (await db.execute(select(User).where(User.id == user_id).with_for_update())).scalar_one()
+    now = _now()
+
+    def end(attr: str) -> None:
+        if _active(getattr(user, attr)):
+            setattr(user, attr, now)
+
+    cur = current_plan(user)
+    if plan == "free":
+        end("access_until")
+        end("advanced_until")
+        start = user.trial_until if (cur is None and _active(user.trial_until)) else now
+        user.trial_until = start + timedelta(days=days)
+        until = user.trial_until
+    elif plan == "main":
+        if cur == "advanced":
+            end("advanced_until")
+        user.access_until = max(user.access_until or now, now) + timedelta(days=days)
+        until = user.access_until
+    else:
+        if cur == "main":
+            end("access_until")
+        user.advanced_until = max(user.advanced_until or now, now) + timedelta(days=days)
+        until = user.advanced_until
+    p = Payment(user_id=user_id, amount_paise=0, days=days, plan=plan, status="granted",
+                note=(note or "Set by admin")[:255], access_until=until, paid_at=now)
     db.add(p)
     await db.flush()
     return p
+
+
+async def grant_days(db: AsyncSession, user_id: str, days: int, note: str = "", plan: str = "advanced") -> Payment:
+    """Older name: add days on a plan (see set_plan)."""
+    return await set_plan(db, user_id, plan if plan in TAGS else "advanced", days, note or "Free days from admin")
 
 
 # ── emails ────────────────────────────────────────────────────────────────────
@@ -301,7 +322,8 @@ async def maybe_send_reminder(db: AsyncSession, user: User) -> None:
     """Once per access period: an email when 2 days or less are left."""
     if not settings.payments_enabled or _is_admin(user):
         return
-    end = _until(user, "main")   # the later of the two plans: when the student loses all access
+    # when the student loses access: the later of the two plans, or the Free tag's end
+    end = _until(user, "main") if current_plan(user) else (user.trial_until if _active(user.trial_until) else None)
     if not end:
         return
     left = end - _now()
@@ -328,17 +350,14 @@ async def maybe_send_reminder(db: AsyncSession, user: User) -> None:
 async def viewer_plans(db: AsyncSession, user: User) -> Optional[set]:
     """
     Plans whose tests / test plans this user sees (None = everything).
-    Everything: admins, payments switched off, students still on the free trial.
-    Paid students: their current plan (the one that ends later).
+    Everything: admins, payments switched off. Free tag / ended: both plans' tests (shown locked).
+    Students on a plan: that plan's tests.
     """
     if not settings.payments_enabled or _is_admin(user):
         return None
     await ensure_access_until(db, user)
-    paid = await _has_paid(db, user.id)
-    if not paid:
-        return {"main", "advanced"}
-    a, m = user.advanced_until, user.access_until
-    return {"advanced"} if a and (not m or a >= m) else {"main"}
+    plan = current_plan(user)
+    return {plan} if plan else {"main", "advanced"}
 
 
 def visible_to(audience: Optional[str], plans: Optional[set]) -> bool:

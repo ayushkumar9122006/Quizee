@@ -11,7 +11,8 @@ Razorpay:
   POST /billing/webhook                 payment.captured / order.paid (signed with the webhook secret)
 Admin:
   GET  /billing/subscribers             students with status, access end and payments; totals this month
-  POST /billing/grant                   give free days (toppers, refunds, problems)
+  POST /billing/set-plan                put a student on Free / JEE Main / JEE Main + Advanced for N days
+  POST /billing/grant                   older: add days on a plan
 """
 import json
 from datetime import datetime
@@ -19,7 +20,7 @@ from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.config import get_db, settings
@@ -43,6 +44,13 @@ class GrantIn(BaseModel):
     plan: str = "advanced"
 
 
+class SetPlanIn(BaseModel):
+    user_id: str
+    plan: str            # free | main | advanced
+    days: int = Field(ge=1, le=365)
+    note: str = ""
+
+
 class OrderIn(BaseModel):
     plan: str = "main"
 
@@ -61,7 +69,7 @@ async def my_payments(db: AsyncSession = Depends(get_db), user: User = Depends(g
         select(Payment).where(Payment.user_id == user.id, Payment.status.in_(["paid", "granted"]))
         .order_by(Payment.created_at.desc()).limit(50)
     )).scalars().all()
-    names = {k: v["name"] for k, v in bs.plans().items()}
+    names = {"free": "Free", **{k: v["name"] for k, v in bs.plans().items()}}
     return [{
         "id": r.id, "plan": r.plan, "plan_name": names.get(r.plan, r.plan), "status": r.status,
         "amount_paise": r.amount_paise, "days": r.days, "payment_id": r.razorpay_payment_id,
@@ -143,67 +151,101 @@ async def webhook(request: Request, background: BackgroundTasks, db: AsyncSessio
 @router.get("/subscribers")
 async def subscribers(page: int = 1, per_page: int = 50, q: str = "", status: str = "",
                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    """
+    Students with their tag (plan: free | main | advanced) and where it came from
+    (status: trial = Free tag running, paid = a real payment, given = set by the admin, expired = nothing running).
+    Filter (status=): trial, main, advanced, paid, given, expired.
+    """
     now = datetime.utcnow()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    paid = select(Payment.user_id).where(Payment.status.in_(["paid", "granted"])).distinct().subquery()
-    base = select(User).where(User.role == UserRole.student.value)
+    # NULL-safe: "NOT (date > now)" must be true when the date is empty
+    def running(col):
+        return and_(col.is_not(None), col > now)
+    adv_on, main_on, free_on = running(User.advanced_until), running(User.access_until), running(User.trial_until)
+    live = or_(adv_on, main_on)
+    trial_on = and_(free_on, not_(live))
+    # a real payment whose days are still running
+    paid_live = select(Payment.user_id).where(Payment.status == "paid", Payment.access_until > now).distinct()
+    ended = and_(not_(or_(live, free_on)),
+                 or_(User.trial_until.is_not(None), User.access_until.is_not(None), User.advanced_until.is_not(None)))
+    student = User.role == UserRole.student.value
+    base = select(User).where(student)
     if q.strip():
         like = f"%{q.strip().lower()}%"
         base = base.where(or_(func.lower(User.name).like(like), func.lower(User.email).like(like)))
-    live = or_(User.access_until > now, User.advanced_until > now)
-    ended = (or_(User.access_until.is_not(None), User.advanced_until.is_not(None))
-             & or_(User.access_until.is_(None), User.access_until <= now)
-             & or_(User.advanced_until.is_(None), User.advanced_until <= now))
-    if status == "expired":
-        base = base.where(ended)
-    elif status == "active":
-        base = base.where(live, User.id.in_(select(paid.c.user_id)))
-    elif status == "trial":
-        base = base.where(or_(live, (User.access_until.is_(None) & User.advanced_until.is_(None))), User.id.not_in(select(paid.c.user_id)))
+    filters = {
+        "trial": or_(trial_on, and_(User.trial_until.is_(None), User.access_until.is_(None), User.advanced_until.is_(None))),
+        "main": and_(main_on, not_(adv_on)),
+        "advanced": adv_on,
+        "paid": and_(live, User.id.in_(paid_live)),
+        "active": live,
+        "given": and_(live, User.id.not_in(paid_live)),
+        "expired": ended,
+    }
+    if status in filters:
+        base = base.where(filters[status])
     total = (await db.execute(select(func.count()).select_from(base.subquery()))).scalar()
     per_page = max(1, min(per_page, 200))
     pages = max(1, -(-total // per_page))
     page = max(1, min(page, pages))
     users = (await db.execute(base.order_by(User.created_at.desc()).offset((page - 1) * per_page).limit(per_page))).scalars().all()
-    ids = [u.id for u in users]
+    ids = [u.id for u in users] or ["-"]
     pay_rows = (await db.execute(
         select(Payment.user_id, func.count(), func.coalesce(func.sum(Payment.amount_paise), 0), func.max(Payment.paid_at))
-        .where(Payment.user_id.in_(ids or ["-"]), Payment.status.in_(["paid", "granted"])).group_by(Payment.user_id)
+        .where(Payment.user_id.in_(ids), Payment.status == "paid").group_by(Payment.user_id)
     )).all()
     pays = {r[0]: r[1:] for r in pay_rows}
+    paid_now = set((await db.execute(paid_live.where(Payment.user_id.in_(ids)))).scalars().all())
     rows = []
     for u in users:
         n, amount, last = pays.get(u.id, (0, 0, None))
-        paid_any = (amount or 0) > 0 or n > 0
-        main_end = bs._until(u, "main")
-        if not settings.payments_enabled and main_end is None:
-            st = "free"
-        elif main_end is None or main_end > now:
-            st = "active" if paid_any else "trial"
+        plan = bs.current_plan(u)
+        if plan:
+            st, until = ("paid" if u.id in paid_now else "given"), (u.advanced_until if plan == "advanced" else u.access_until)
+        elif u.trial_until and u.trial_until > now:
+            st, until = "trial", u.trial_until
+        elif u.trial_until is None and u.access_until is None and u.advanced_until is None:
+            st, until = ("trial" if settings.payments_enabled else "off"), None   # trial starts on their next visit
         else:
-            st = "expired"
-        plan = "advanced" if (u.advanced_until and u.advanced_until > now) else ("main" if main_end and main_end > now else None)
+            st, until = "expired", max([d for d in (u.trial_until, u.access_until, u.advanced_until) if d])
         rows.append({
-            "id": u.id, "name": u.name, "email": u.email, "status": st, "plan": plan,
-            "access_until": main_end, "advanced_until": u.advanced_until,
+            "id": u.id, "name": u.name, "email": u.email, "status": st, "plan": plan or "free",
+            "until": until, "access_until": bs._until(u, "main"), "advanced_until": u.advanced_until, "trial_until": u.trial_until,
             "payments": n, "paid_total_paise": int(amount or 0), "last_payment_at": last, "joined": u.created_at,
         })
     month = (await db.execute(
         select(func.count(), func.coalesce(func.sum(Payment.amount_paise), 0))
         .where(Payment.status == "paid", Payment.paid_at >= month_start)
     )).one()
+
+    async def count(cond):
+        return (await db.execute(select(func.count()).select_from(User).where(student, cond))).scalar()
+
     counts = {
-        "active": (await db.execute(select(func.count()).select_from(User).where(
-            User.role == UserRole.student.value, live, User.id.in_(select(paid.c.user_id))))).scalar(),
-        "expired": (await db.execute(select(func.count()).select_from(User).where(
-            User.role == UserRole.student.value, ended))).scalar(),
+        "paid": await count(and_(live, User.id.in_(paid_live))),
+        "given": await count(and_(live, User.id.not_in(paid_live))),
+        "trial": await count(trial_on),
+        "expired": await count(ended),
     }
+    counts["active"] = counts["paid"]   # older name
     return {
         "enabled": settings.payments_enabled,
         "students": rows, "page": page, "pages": pages, "total": total,
         "month": {"payments": month[0], "amount_paise": int(month[1])},
         "counts": counts,
     }
+
+
+@router.post("/set-plan")
+async def set_plan(data: SetPlanIn, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    """Put a student on Free (free tests only), JEE Main or JEE Main + Advanced for N days."""
+    if data.plan not in bs.TAGS:
+        raise HTTPException(status_code=400, detail="Plan must be free, main or advanced")
+    u = (await db.execute(select(User).where(User.id == data.user_id))).scalar_one_or_none()
+    if not u or u.role in (UserRole.admin, "admin"):
+        raise HTTPException(status_code=404, detail="Student not found")
+    p = await bs.set_plan(db, u.id, data.plan, data.days, data.note)
+    return {"ok": True, "plan": p.plan, "until": p.access_until}
 
 
 @router.post("/grant")
