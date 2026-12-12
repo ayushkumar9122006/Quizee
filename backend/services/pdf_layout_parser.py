@@ -217,6 +217,17 @@ def _text_of(spans: List[_Item]) -> str:
     return re.sub(r"[ \t]+", " ", txt).strip()
 
 
+def _page_drawing(doc, p_idx: int):
+    """The page's drawing list, reused while crops stay on the same page (crops go page by page).
+    page.get_pixmap() rebuilt it for every crop: ~20 % of import time on a 75-question paper.
+    Only the last page is kept, so memory stays as before."""
+    cached = getattr(doc, "_qz_drawing", None)
+    if cached is None or cached[0] != p_idx:
+        cached = (p_idx, doc[p_idx].get_displaylist())
+        doc._qz_drawing = cached
+    return cached[1]
+
+
 def _crop(doc, items: List[_Item], g0: float, g1: float, x0: Optional[float] = None, pad: float = 3.0,
           zoom: float = ZOOM) -> Optional[str]:
     """Render the content inside [g0, g1] (global y) as one PNG, stitched across pages."""
@@ -240,7 +251,7 @@ def _crop_parts(doc, items: List[_Item], g0: float, g1: float, x0: Optional[floa
         )
         if rect.is_empty or rect.width < 2 or rect.height < 2:
             continue
-        parts.append(page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False))
+        parts.append(_page_drawing(doc, p_idx).get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=rect, alpha=False))
         # drop decoded pictures from MuPDF's cache (up to 256 MB) as we go
         pymupdf.TOOLS.store_shrink(100)
     return parts
