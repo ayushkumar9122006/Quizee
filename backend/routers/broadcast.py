@@ -13,7 +13,7 @@ Anyone with the link:
 """
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -80,17 +80,19 @@ async def people(q: str = "", db: AsyncSession = Depends(get_db), _: User = Depe
 
 
 @router.post("/admin/email/preview")
-async def preview(data: SendIn, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+async def preview(data: SendIn, request: Request, db: AsyncSession = Depends(get_db),
+                  admin: User = Depends(require_admin)):
     subject, message = await _filled(db, data)
     people = await bs.recipients(db, data.audience, data.user_ids)
     sample = next((u for u in people if not u.email_opt_out), None) or admin
-    text, html_ = bs.render(sample.name, subject, message, sample.id)
+    text, html_ = bs.render(sample.name, subject, message, sample.id,
+                             base=bs.app_url(request.headers.get("origin")))
     return {"subject": subject, "html": html_, "text": text, "sample_name": sample.name,
             "recipients": len(people), "opted_out": sum(1 for u in people if u.email_opt_out)}
 
 
 @router.post("/admin/email/send")
-async def send(data: SendIn, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
+async def send(data: SendIn, request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db),
                admin: User = Depends(require_admin)):
     subject, message = await _filled(db, data)
     b, ids = await bs.create(db, admin, subject, message, data.audience, data.user_ids, data.notice_id)
@@ -98,7 +100,7 @@ async def send(data: SendIn, background: BackgroundTasks, db: AsyncSession = Dep
         raise HTTPException(400, "Nobody matches this audience yet.")
     await db.commit()
     if ids:
-        background.add_task(bs.run, b.id, ids)
+        background.add_task(bs.run, b.id, ids, origin=request.headers.get("origin"))
     return bs.out(b)
 
 

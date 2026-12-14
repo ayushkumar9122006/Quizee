@@ -7,7 +7,6 @@ from typing import Optional
 
 import pymupdf
 
-from database.config import settings
 
 SELLER = "QuiZee (run by Ayush Kumar)"
 
@@ -25,8 +24,9 @@ def receipt_number(payment) -> str:
 
 
 def _site() -> str:
-    url = (settings.frontend_url or "").split(",")[0].strip().rstrip("/")
-    return url or "https://quizee-family.vercel.app"
+    from services.broadcast_service import app_url
+    url = app_url()
+    return url if "localhost" not in url else "https://quizee-family.cv"
 
 
 def build_receipt_pdf(payment, student_name: str, student_email: str, plan_name: str) -> bytes:

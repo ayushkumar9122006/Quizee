@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import html as _html
 import os
+import re
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -120,32 +121,49 @@ def user_of_token(token: str) -> Optional[str]:
     return data.get("sub") if data.get("p") == "unsub" else None
 
 
-def app_url() -> str:
-    """The site students open. FRONTEND_URL can list several origins (comma-separated, for CORS);
-    links in emails use one of them: an own domain first, then *.vercel.app, never localhost if another exists."""
-    urls = [u.strip().rstrip("/") for u in (settings.frontend_url or "").split(",") if u.strip()]
-    if not urls:
-        return "http://localhost:5173"
+def _clean_url(u: Optional[str]) -> Optional[str]:
+    """A usable site address (http(s)://host...), or None. Drops "*", "null" and other CORS-only entries."""
+    u = (u or "").strip().rstrip("/")
+    if not re.match(r"^https?://[A-Za-z0-9.-]+(:\d+)?(/.*)?$", u) or "*" in u:
+        return None
+    return u
+
+
+def app_url(origin: Optional[str] = None) -> str:
+    """The site students open, used for links in emails and receipts.
+    1. PUBLIC_APP_URL if set; 2. a valid entry of FRONTEND_URL (comma-separated for CORS; may hold "*"):
+    an own https domain first, then *.vercel.app, then plain http, localhost last;
+    3. the address the admin used (browser Origin); 4. localhost."""
+    fixed = _clean_url(os.getenv("PUBLIC_APP_URL"))
+    if fixed:
+        return fixed
+    urls = [c for c in (_clean_url(u) for u in (settings.frontend_url or "").split(",")) if c]
+    origin = _clean_url(origin)
     def rank(u: str) -> int:
         if "localhost" in u or "127.0.0.1" in u:
             return 3
         if not u.startswith("https://"):
             return 2
         return 1 if u.endswith(".vercel.app") else 0
+    if origin:
+        urls.append(origin)
+    if not urls:
+        return "http://localhost:5173"
     return sorted(urls, key=rank)[0]
 
 
-def unsubscribe_url(user_id: str) -> str:
-    return f"{app_url()}/?unsubscribe={unsubscribe_token(user_id)}"
+def unsubscribe_url(user_id: str, base: Optional[str] = None) -> str:
+    return f"{base or app_url()}/?unsubscribe={unsubscribe_token(user_id)}"
 
 
 # ── the email ────────────────────────────────────────────────────────────────
 
 def render(name: str, subject: str, message: str, user_id: str, link: Optional[str] = None,
-           link_label: str = "Open QuiZee") -> tuple[str, str]:
+           link_label: str = "Open QuiZee", base: Optional[str] = None) -> tuple[str, str]:
     """(text, html) for one student. The message is plain text; blank lines start a new paragraph."""
-    link = link or app_url()
-    unsub = unsubscribe_url(user_id)
+    base = base or app_url()
+    link = link or base
+    unsub = unsubscribe_url(user_id, base)
     first = (name or "").strip().split(" ")[0] or "there"
     paras = [p.strip() for p in message.replace("\r\n", "\n").split("\n\n") if p.strip()]
     text = f"Hi {first},\n\n" + "\n\n".join(paras) + f"\n\n{link_label}: {link}\n\n— QuiZee\n\nDon't want these emails? {unsub}\n"
@@ -196,8 +214,10 @@ async def create(db: AsyncSession, admin: User, subject: str, message: str, audi
     return b, [u.id for u in to[:room]]
 
 
-async def run(broadcast_id: str, user_ids: list[str], session_factory=None) -> None:
-    """Background task: send to each user, saving counts as it goes."""
+async def run(broadcast_id: str, user_ids: list[str], session_factory=None, origin: Optional[str] = None) -> None:
+    """Background task: send to each user, saving counts as it goes.
+    origin = the admin's site address (browser Origin), used for links when FRONTEND_URL has none."""
+    base = app_url(origin)
     from services.email_service import send_email
     session_factory = session_factory or SESSION_FACTORY
     if session_factory is None:
@@ -222,11 +242,11 @@ async def run(broadcast_id: str, user_ids: list[str], session_factory=None) -> N
             async with lock:
                 failed += 1
             return
-        text, html_ = render(u.name, subject, message, u.id, notice_link)
+        text, html_ = render(u.name, subject, message, u.id, notice_link, base=base)
         async with sem:
             try:
                 ok = await send_email(u.email, u.name, subject, text, html_, tag="broadcast",
-                                      headers={"List-Unsubscribe": f"<{unsubscribe_url(u.id)}>"})
+                                      headers={"List-Unsubscribe": f"<{unsubscribe_url(u.id, base)}>"})
             except Exception:
                 ok = False
         async with lock:
