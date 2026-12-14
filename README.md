@@ -92,6 +92,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Daily streak and goal**, motivation messages and badges.
 - **Subscription** screen: current plan, days left, Buy buttons, payment history and receipt PDFs.
 - **Requests & Feedback**: ask for a test, rate a test (1–5 stars), report a problem, give app feedback, and see the admin's reply.
+- **Back gesture** (swipe-back / Android back) goes to the previous screen instead of closing the installed app. It never leaves a running test.
 
 ### The exam screen (JEE Main CBT style)
 - **Header** with the test name, **Time Left**, and a **This Question** clock.
@@ -136,7 +137,9 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **My Progress** is shown **per test type** (JEE Main / Part syllabus / Formula / JEE Advanced), with tabs when the student has more than one type.
 - Filters: **All · Last 5 / 10 / 20 tests**.
 - Score trend, rank and percentile history, and chapter strength / weakness.
-- **"Your top leaks"** card and a **"Why marks were lost"** panel, built from real counts and the student's own reason tags.
+- **"Your top leaks"** card, built from real counts and the student's own reason tags.
+- **"Chapters not studied yet"**: chapters the student tagged as not studied, by subject. A chapter moves to "Studied now" once a later test has a right answer from it.
+- **"Why marks were lost"**: the 9 reasons grouped into **Knowledge gaps**, **Exam pressure** and **Silly mistakes**, with each group's share, marks lost per test and whether it is getting better or worse (last 3 tagged tests against the ones before). Also a chart of marks lost per test, short findings (for example "Silly mistakes: down from 38 to 11 marks per test"), and for each reason its subjects, top chapters and a tip.
 - **Target tracker** (out of 300) with a JEE Main percentile estimate (JEE Main tests only).
 - **Mistake Notebook**: every wrong or skipped question comes back for re-attempts after 3, 7 and 21 days, and is "mastered" after two correct answers in a row. Reason tags are shown here too.
 - **Practice my weak chapters**: one click gives 15–20 questions from the weakest chapters, with instant feedback.
@@ -173,13 +176,14 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **Batch insights**: chapters the whole batch struggles with.
 - **Analytics** per test: score distribution, question difficulty, subject and chapter breakdown.
 - **Users** screen: list users and delete students. Their attempts are removed and the test is re-ranked. You can't delete yourself, or an admin who owns tests or notices.
-- **Subscribers** screen: paid students, end dates, and **give free days**.
+- **Subscribers** screen: each student's tag (**Free**, **JEE Main**, **JEE Main + Advanced**), whether it was paid or given by the admin, and the end date. **Change plan** sets any tag for any number of days (same tag adds days; another tag ends the old plan now).
 - **Requests & Feedback** inbox with a red count for new items. Filter, reply, set status, delete.
 
 ### Communication
 - **Notice board**: text, attachment, priority (normal / high / **urgent**), expiry, on / off.
 - **Test planner**: upload the schedule (PDF or image, up to 10 MB) for students.
-- Emails (through Brevo): password-reset codes, a "2 days left" reminder, and a payment receipt.
+- **Email students** (notice board tab): send to all students, one plan tag (Free / JEE Main / Main + Advanced / plan ended) or chosen people. Preview first; emails go out in the background with live counts and a history. Any notice can be emailed, or ticked to email when it is created. Every email has an unsubscribe link. Daily limit `EMAIL_DAILY_LIMIT` (280; Brevo's free plan allows 300).
+- Other emails (through Brevo): password-reset codes, a "2 days left" reminder, and a payment receipt.
 
 ---
 
@@ -234,11 +238,11 @@ Format guide for paper makers: [`docs/pdf-format/PDF_FORMAT_GUIDE.md`](docs/pdf-
 
 Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set. While they are off, every test is open.
 
-- **Free trial**: 7 days from the first check. During the trial, students can open only tests marked **Free test**. Every other test shows "Subscribe to unlock", and after 7 days the free tests lock too.
+- **Free trial**: a new student gets the **Free** tag for 7 days from the first check. During the trial, students can open only tests marked **Free test**. Every other test shows "Subscribe to unlock", and after 7 days the free tests lock too.
 - **Plans** (30 days, one-time payment through Razorpay):
   - **JEE Main** ₹99: JEE Main, Part syllabus and Formula tests;
   - **JEE Main + Advanced** ₹199: everything, including JEE Advanced.
-- The first payment, or free days given by the admin, ends the trial.
+- Buying a plan gives the **JEE Main** or **JEE Main + Advanced** tag. The admin can set any tag on the Subscribers screen; those days show as "Given by admin", not "Paid".
 - A paid student who has started a test can always resume it. Only *new* tests are locked.
 - **Safety**:
   - the checkout signature is checked (HMAC);
@@ -288,10 +292,10 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
 backend/
   main.py                 app, CORS, routers, startup tasks (/health)
   routers/                auth, quiz, session, progress, notebook, notice, billing,
-                          solutions, feedback, test_plans, admin_users, motivation, llm
+                          solutions, feedback, test_plans, admin_users, motivation, llm, broadcast
   services/               pdf_layout_parser, pdf_importer_service, chapter_tagger, jee_syllabus,
                           progress_service, stats_store, analytics_service, billing_service,
-                          response_sheet_service, pdf_compress, email_service, error_reasons ...
+                          response_sheet_service, pdf_compress, email_service, broadcast_service, error_reasons ...
   crud/                   database reads / writes (scoring in crud/session.py)
   models/all_models.py    tables
   schemas/                request / response models
@@ -369,7 +373,8 @@ Set these in the Render / Vercel dashboards (or `backend/.env` locally). **Never
 | `ENVIRONMENT` | `production` on the live server |
 | `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS` | JWT settings (defaults in `render.yaml`) |
 | `GOOGLE_CLIENT_ID` | Google sign-in (Web client ID). Unset = button hidden |
-| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | Email (codes, reminders, receipts) |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | Email (codes, reminders, receipts, emails to students) |
+| `EMAIL_DAILY_LIMIT` | Optional: most emails to students per day (default 280) |
 | `RESEND_API_KEY`, `SMTP_*`, `EMAIL_FROM`, `OTP_EXPIRE_MINUTES` | Optional email fallbacks and code lifetime |
 | `CLOUDINARY_URL` | Image storage; without it, images stay in the database |
 | `OPENROUTER_API_KEY` | Optional AI (chapter tagging, explanations) |
@@ -421,7 +426,7 @@ python run_tests.py
 - Most tests use SQLite in memory.
 - 9 scripts need a **local** Postgres in `DATABASE_URL` (with `alembic upgrade head` and `python seed.py` run on it). The runner skips them for any other host.
 - 2 scripts also need the API running on `localhost:8000`; without it they print SKIPPED.
-- Result on 7 Dec 2026, on an empty database set up as in CI: **44 passed, 0 failed**.
+- Result on 14 Dec 2026, on a local database set up as in CI: **48 passed, 0 failed**. Frontend: 41 Vitest tests.
 - `COVERAGE=1 python run_tests.py` also measures coverage.
 
 **Frontend** unit and component tests (Vitest + React Testing Library) cover the password rules, subject order, saved answers, demo grading and the exam-screen rules. In `frontend/`:
