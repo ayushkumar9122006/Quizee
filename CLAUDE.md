@@ -168,6 +168,11 @@ Main + Advanced / plan ended / chosen people, subject + message, preview, sent i
 counts and history; "✉ Email to students" on each notice and "Also email this notice" when creating one. Daily limit
 EMAIL_DAILY_LIMIT (280); over it = skipped. Every email has an unsubscribe link (FRONTEND_URL/?unsubscribe=<signed token>,
 App.jsx shows components/Common/Unsubscribe.jsx, no login); unsubscribed students are left out. test_email_broadcast.py.
+Email links use broadcast_service.app_url(): FRONTEND_URL is comma-separated on Render (CORS), so one clean address is picked
+(own domain first, then *.vercel.app); each email also gets a List-Unsubscribe header. Live (14 Dec 2026): own domain
+https://quizee-family.cv, API https://api.quizee-family.cv (added to CSP connect-src). Brevo "Delivered … via Brevo API" in the
+Render log = Brevo accepted it; real delivery is in Brevo → Transactional → Logs. A Gmail address as sender fails Gmail's
+checks for bulk mail: use an address on an authenticated own domain (Brevo → Senders, Domains: SPF / DKIM / DMARC).
 "Chapters not studied yet" panel on My Progress (12 Dec 2026, owner): progress_service._not_studied walks the tests oldest
 first; a chapter tagged not_studied goes on the list, a later right / partly right answer from it (or another reason
 tagged on it) moves it to "Studied now"; untagged wrong / skipped change nothing; same test range + category as the page;

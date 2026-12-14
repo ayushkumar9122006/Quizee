@@ -72,7 +72,10 @@ export default function EmailStudents({ notice = null, onClearNotice }) {
     poll.current = setInterval(async () => {
       const fresh = await Promise.all(running.map(h => getEmailRun(h.id).catch(() => h)))
       setHistory(hs => hs.map(h => fresh.find(f => f.id === h.id) || h))
-      if (fresh.every(f => f.status !== 'sending')) getEmailSummary().then(setSummary).catch(() => {})
+      if (fresh.every(f => f.status !== 'sending')) {
+        getEmailSummary().then(setSummary).catch(() => {})
+        setOkMsg(null)   // the run's line below now shows the result
+      }
     }, 2000)
     return () => clearInterval(poll.current)
   }, [history])
@@ -98,7 +101,8 @@ export default function EmailStudents({ notice = null, onClearNotice }) {
     try {
       const run = await sendEmail(payload())
       setHistory(hs => [run, ...hs])
-      setOkMsg(run.status === 'sending' ? `Sending to ${run.recipients - run.opted_out - run.skipped} people…` : (run.error || 'Done'))
+      const n = run.recipients - run.opted_out - run.skipped
+      setOkMsg(run.status === 'sending' ? `Sending to ${n} ${n === 1 ? 'person' : 'people'}… see "Sent emails" below.` : (run.error || 'Done'))
       setSubject(''); setMessage(''); setPreview(null); setChosen([])
       onClearNotice?.()
       getEmailSummary().then(setSummary).catch(() => {})
