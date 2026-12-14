@@ -37,10 +37,19 @@ async def main():
     bs.SESSION_FACTORY = sf
     outbox = []
 
-    async def fake_send(to_email, name, subject, text, html, tag="app"):
-        outbox.append({"to": to_email, "name": name, "subject": subject, "text": text, "html": html, "tag": tag})
+    async def fake_send(to_email, name, subject, text, html, tag="app", headers=None):
+        outbox.append({"to": to_email, "name": name, "subject": subject, "text": text, "html": html, "tag": tag, "headers": headers})
         return to_email != "fail@t.in"
     es.send_email = fake_send
+
+    # FRONTEND_URL may list several origins for CORS; email links use one clean address (own domain first)
+    from database.config import settings
+    old_front = settings.frontend_url
+    settings.frontend_url = "http://localhost:5173, https://quizee-family.vercel.app,https://quizee-family.cv/"
+    assert bs.app_url() == "https://quizee-family.cv"
+    settings.frontend_url = "https://quizee-family.vercel.app,http://localhost:5173"
+    assert bs.app_url() == "https://quizee-family.vercel.app"
+    settings.frontend_url = "https://quizee-family.vercel.app,https://quizee-family.cv"
 
     import main as app_main
     from database.config import get_db
@@ -90,6 +99,8 @@ async def main():
         assert sorted(m["to"] for m in outbox) == ["diya@t.in", "kabir@t.in", "neel@t.in", "om@t.in", "riya@t.in"]
         riya = next(m for m in outbox if m["to"] == "riya@t.in")
         assert riya["tag"] == "broadcast" and "Hi Riya," in riya["text"] and "Mock 5 timetable.pdf" in riya["text"]
+        assert 'href="https://quizee-family.cv"' in riya["html"] and "," not in riya["html"].split("unsubscribe=")[0].rsplit('href="', 1)[1]
+        assert riya["headers"]["List-Unsubscribe"].startswith("<https://quizee-family.cv/?unsubscribe=")
         assert "gone@t.in" not in [m["to"] for m in outbox]       # inactive account left out
 
         # plan tag audience
@@ -137,6 +148,7 @@ async def main():
 
     async with sf() as db:
         assert (await db.get(EmailBroadcast, h[0]["id"])) is not None
+    settings.frontend_url = old_front
     await engine.dispose()
     print("test_email_broadcast PASSED")
 

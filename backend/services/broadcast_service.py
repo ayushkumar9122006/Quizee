@@ -120,8 +120,23 @@ def user_of_token(token: str) -> Optional[str]:
     return data.get("sub") if data.get("p") == "unsub" else None
 
 
+def app_url() -> str:
+    """The site students open. FRONTEND_URL can list several origins (comma-separated, for CORS);
+    links in emails use one of them: an own domain first, then *.vercel.app, never localhost if another exists."""
+    urls = [u.strip().rstrip("/") for u in (settings.frontend_url or "").split(",") if u.strip()]
+    if not urls:
+        return "http://localhost:5173"
+    def rank(u: str) -> int:
+        if "localhost" in u or "127.0.0.1" in u:
+            return 3
+        if not u.startswith("https://"):
+            return 2
+        return 1 if u.endswith(".vercel.app") else 0
+    return sorted(urls, key=rank)[0]
+
+
 def unsubscribe_url(user_id: str) -> str:
-    return f"{settings.frontend_url.rstrip('/')}/?unsubscribe={unsubscribe_token(user_id)}"
+    return f"{app_url()}/?unsubscribe={unsubscribe_token(user_id)}"
 
 
 # ── the email ────────────────────────────────────────────────────────────────
@@ -129,7 +144,7 @@ def unsubscribe_url(user_id: str) -> str:
 def render(name: str, subject: str, message: str, user_id: str, link: Optional[str] = None,
            link_label: str = "Open QuiZee") -> tuple[str, str]:
     """(text, html) for one student. The message is plain text; blank lines start a new paragraph."""
-    link = link or settings.frontend_url.rstrip("/")
+    link = link or app_url()
     unsub = unsubscribe_url(user_id)
     first = (name or "").strip().split(" ")[0] or "there"
     paras = [p.strip() for p in message.replace("\r\n", "\n").split("\n\n") if p.strip()]
@@ -210,7 +225,8 @@ async def run(broadcast_id: str, user_ids: list[str], session_factory=None) -> N
         text, html_ = render(u.name, subject, message, u.id, notice_link)
         async with sem:
             try:
-                ok = await send_email(u.email, u.name, subject, text, html_, tag="broadcast")
+                ok = await send_email(u.email, u.name, subject, text, html_, tag="broadcast",
+                                      headers={"List-Unsubscribe": f"<{unsubscribe_url(u.id)}>"})
             except Exception:
                 ok = False
         async with lock:
