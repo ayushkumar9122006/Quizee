@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0022), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0023), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -44,7 +44,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Backend env var names (values only in Render): DATABASE_URL, SECRET_KEY, FRONTEND_URL, ENVIRONMENT, GOOGLE_CLIENT_ID,
   BREVO_API_KEY, BREVO_SENDER_EMAIL, BREVO_SENDER_NAME, CLOUDINARY_URL, OPENROUTER_API_KEY (optional), OPENROUTER_TAG_MODEL
   (optional, model for chapter tagging), OPENROUTER_VISION_MODEL (optional, model that reads image-only questions),
-  plus the defaults in render.yaml.
+  EMAIL_DAILY_LIMIT (optional, default 280: Brevo free plan = 300 emails a day), plus the defaults in render.yaml.
 - Payments (Phase 5, off until set): PAYMENTS_ENABLED=true, RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET;
   optional PASS_MAIN_PAISE (9900), PASS_ADVANCED_PAISE (19900), PASS_DAYS (30), TRIAL_DAYS (7). Razorpay webhook URL: <backend>/billing/webhook
   (events payment.captured, order.paid, payment.failed).
@@ -153,6 +153,21 @@ old "guess" no longer offered, old tags still shown) (a blank answer row is made
 "All · Last 5 / 10 / 20" (GET /progress/me?last=, also /progress/students/{id}?last=), "Your top leaks" card and
 "Why marks were lost" panel (progress_service._top_leaks / _reason_summary: rules + counts, no AI; facts vs "you marked";
 tips already shown as a leak are hidden). Frontend: components/Progress/WhyWrong.jsx. test_error_reasons.py.
+Reason analysis (14 Dec 2026, owner): "Why marks were lost" groups the 9 reasons into Knowledge gaps (not_studied, formula,
+concept) / Exam pressure (time, unsure, fear, old guess) / Silly mistakes (calculation, misread, not_understood)
+(error_reasons.GROUPS): share, marks per test, change = last 3 tagged tests vs the ones before (better / worse / same,
+needs 4+ tagged tests; untagged tests are left out of averages), stacked bar per test, rule-based insights, per reason:
+subjects, top chapters, change, tip. progress_service._reason_summary; test_reason_analysis.py. Tags live in
+answers.error_reason and are only removed when the test or the student is deleted.
+Back gesture (14 Dec 2026): services/backNav.js useBackNav: every screen change adds a history entry, so swipe-back /
+Android back returns to the previous screen instead of closing the installed app; Home button jumps back to the first
+entry; back never leaves a running test (stay: quiz; results replace the test entry); admin editor / import review ask first.
+Email students (14 Dec 2026): notice board tab "Email students" (components/Admin/EmailStudents.jsx, routers/broadcast.py,
+services/broadcast_service.py, migration 0023: email_broadcasts + users.email_opt_out): audience all / Free / JEE Main /
+Main + Advanced / plan ended / chosen people, subject + message, preview, sent in the background (4 at a time) with live
+counts and history; "✉ Email to students" on each notice and "Also email this notice" when creating one. Daily limit
+EMAIL_DAILY_LIMIT (280); over it = skipped. Every email has an unsubscribe link (FRONTEND_URL/?unsubscribe=<signed token>,
+App.jsx shows components/Common/Unsubscribe.jsx, no login); unsubscribed students are left out. test_email_broadcast.py.
 "Chapters not studied yet" panel on My Progress (12 Dec 2026, owner): progress_service._not_studied walks the tests oldest
 first; a chapter tagged not_studied goes on the list, a later right / partly right answer from it (or another reason
 tagged on it) moves it to "Studied now"; untagged wrong / skipped change nothing; same test range + category as the page;

@@ -1,3 +1,4 @@
+import { useBackNav } from '../../services/backNav.js'
 import { useState, useRef, useEffect } from 'react'
 import { useQuizzes } from '../../hooks/useQuizzes.js'
 import {
@@ -69,6 +70,12 @@ function parseToISTIso(val) {
 export default function AdminDashboard({ onLogout }) {
   const { quizzes, loading, error, reload, remove, togglePublish } = useQuizzes()
   const [screen, setScreen] = useState('dash')
+  // phone / tablet back gesture: previous screen instead of closing the app
+  useBackNav(screen, setScreen, {
+    home: 'dash', scope: 'admin',
+    confirm: { editor: 'Leave the question editor? Changes you have not saved may be lost.',
+               bulk_review: 'Leave the import review? The questions are not saved yet.' },
+  })
   const [draftQ, setDraftQ] = useState(null)
   const [draftMeta, setDraftMeta] = useState(null)
   const [saving, setSaving] = useState(false)

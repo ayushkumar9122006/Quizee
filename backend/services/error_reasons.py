@@ -50,6 +50,18 @@ REASON_ACTIONS: dict[str, str] = {
 }
 
 
+# The 9 reasons fall into three kinds of problem, each with a different fix (used by My Progress)
+GROUPS: list[dict] = [
+    {"key": "knowledge", "label": "Knowledge gaps", "reasons": ("not_studied", "formula", "concept"),
+     "fix": "Study: finish the chapter, make a formula sheet, revise weekly."},
+    {"key": "pressure", "label": "Exam pressure", "reasons": ("time", "unsure", "fear", "guess"),
+     "fix": "Exam practice: timed sections, leave hard ones early, attempt only when you can rule out options."},
+    {"key": "careless", "label": "Silly mistakes", "reasons": ("calculation", "misread", "not_understood"),
+     "fix": "Care: underline what is asked, write every step, re-check before you mark."},
+]
+GROUP_OF: dict[str, str] = {r: g["key"] for g in GROUPS for r in g["reasons"]}
+
+
 def labels() -> list[dict]:
     return [{"key": k, "label": REASONS[k], "wrong": k in WRONG_REASONS, "skipped": k in SKIP_REASONS} for k in OFFERED]
 

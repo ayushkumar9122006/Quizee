@@ -71,6 +71,7 @@ class User(Base):
     advanced_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # JEE Main + Advanced plan access ends (covers Main too)
     trial_until: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # Free tag (free tests only) ends; first check starts a 7-day one
     reminder_sent_for: Mapped[datetime|None] = mapped_column(DateTime, nullable=True)  # access_until the "2 days left" email was sent for
+    email_opt_out: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)  # no announcement emails (unsubscribe link)
     created_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -406,6 +407,27 @@ class Notice(Base):
 
     creator : Mapped["User"] = relationship("User")
     reads   : Mapped[list["NoticeRead"]] = relationship("NoticeRead", back_populates="notice", cascade="all, delete-orphan")
+
+
+class EmailBroadcast(Base):
+    """An email the admin sent to many students (notice board → Email students); services/broadcast_service.py."""
+    __tablename__ = "email_broadcasts"
+
+    id          : Mapped[str]           = mapped_column(String(36), primary_key=True, default=new_uuid)
+    admin_id    : Mapped[str|None]      = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    notice_id   : Mapped[str|None]      = mapped_column(String(36), ForeignKey("notices.id", ondelete="SET NULL"), nullable=True, index=True)
+    subject     : Mapped[str]           = mapped_column(String(200), nullable=False)
+    message     : Mapped[str]           = mapped_column(Text, nullable=False)
+    audience    : Mapped[str]           = mapped_column(String(20), nullable=False)       # all | free | main | advanced | expired | selected
+    recipients  : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)  # addresses it was meant for
+    sent        : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)
+    failed      : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)
+    skipped     : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)  # over today's limit
+    opted_out   : Mapped[int]           = mapped_column(Integer, default=0, nullable=False)
+    status      : Mapped[str]           = mapped_column(String(20), default="sending", nullable=False)  # sending | done | failed
+    error       : Mapped[str|None]      = mapped_column(String(500), nullable=True)
+    created_at  : Mapped[datetime]      = mapped_column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    finished_at : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
 
 
 class NoticeRead(Base):
