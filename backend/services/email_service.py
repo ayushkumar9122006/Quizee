@@ -37,7 +37,8 @@ def _brevo_sender() -> Tuple[str, str]:
     return name, email
 
 
-async def _send_brevo_async(to_email: str, to_name: str, subject: str, text_body: str, html_body: str) -> Tuple[bool, str]:
+async def _send_brevo_async(to_email: str, to_name: str, subject: str, text_body: str, html_body: str,
+                            tag: str = "password-reset-otp") -> Tuple[bool, str]:
     """
     Sends email via Brevo's transactional HTTPS API (POST https://api.brevo.com/v3/smtp/email).
     Works on hosts that block SMTP ports. Never logs the API key or the OTP.
@@ -58,7 +59,7 @@ async def _send_brevo_async(to_email: str, to_name: str, subject: str, text_body
         "subject": subject,
         "htmlContent": html_body,
         "textContent": text_body,
-        "tags": ["password-reset-otp"],
+        "tags": [tag],
     }
     headers = {"api-key": key, "accept": "application/json", "content-type": "application/json"}
     masked = _mask_email(to_email)
@@ -70,7 +71,7 @@ async def _send_brevo_async(to_email: str, to_name: str, subject: str, text_body
                 msg_id = resp.json().get("messageId", "ok")
             except Exception:
                 msg_id = "ok"
-            print(f"[EMAIL SERVICE] Delivered OTP email to {masked} via Brevo API (id: {msg_id})")
+            print(f"[EMAIL SERVICE] Delivered {tag} email to {masked} via Brevo API (id: {msg_id})")
             return True, ""
         try:
             body = resp.json()
@@ -319,12 +320,12 @@ If you did not request this, you can safely ignore this email.
     return True
 
 
-async def send_email(to_email: str, name: str, subject: str, text_body: str, html_body: str) -> bool:
+async def send_email(to_email: str, name: str, subject: str, text_body: str, html_body: str, tag: str = "app") -> bool:
     """Any other email (payment receipts, reminders): Brevo → Resend → SMTP; console print when none is set up locally."""
     masked = _mask_email(to_email)
     providers = []
     if settings.brevo_api_key:
-        providers.append(lambda: _send_brevo_async(to_email, name, subject, text_body, html_body))
+        providers.append(lambda: _send_brevo_async(to_email, name, subject, text_body, html_body, tag))
     if settings.resend_api_key:
         providers.append(lambda: _send_resend_async(to_email, subject, text_body, html_body))
     if settings.smtp_host:

@@ -5,6 +5,8 @@ import {
   updateNotice,
   deleteNotice
 } from '../../services/noticeService.js'
+import { sendEmail } from '../../services/emailService.js'
+import EmailStudents from './EmailStudents.jsx'
 
 function formatIST(dateStr) {
   if (!dateStr) return ''
@@ -42,6 +44,10 @@ export default function AdminNoticeManager({ onBack }) {
   const [formExpiresAt, setFormExpiresAt] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState(null)
+  const [formEmail, setFormEmail] = useState(false)          // new notice: also email it to every student
+  const [tab, setTab] = useState('notices')                   // notices | email
+  const [emailNotice, setEmailNotice] = useState(null)        // a notice opened in "Email students"
+  const [savedMsg, setSavedMsg] = useState(null)
 
   const loadNotices = async () => {
     try {
@@ -71,6 +77,7 @@ export default function AdminNoticeManager({ onBack }) {
     setFormAttachmentName('')
     setFormExpiresAt('')
     setFormError(null)
+    setFormEmail(false)
     setShowModal(true)
   }
 
@@ -117,7 +124,17 @@ export default function AdminNoticeManager({ onBack }) {
       if (editingNotice) {
         await updateNotice(editingNotice.id, payload)
       } else {
-        await createNotice(payload)
+        const created = await createNotice(payload)
+        if (formEmail && created?.id) {
+          try {
+            const run = await sendEmail({ notice_id: created.id, audience: 'all' })
+            setSavedMsg(run.status === 'sending'
+              ? `Notice published. Emailing ${run.recipients - run.opted_out - run.skipped} students; see "Email students" for progress.`
+              : `Notice published. Email: ${run.error || 'nothing to send'}`)
+          } catch (e) {
+            setSavedMsg(`Notice published, but the email was not sent: ${e?.response?.data?.detail || 'error'}`)
+          }
+        }
       }
 
       setShowModal(false)
@@ -186,6 +203,26 @@ export default function AdminNoticeManager({ onBack }) {
         </div>
       </div>
 
+      <div role="tablist" aria-label="Notice board" style={{ display: 'flex', gap: 6, marginBottom: 18, borderBottom: '1px solid #e5e7eb' }}>
+        {[['notices', 'Notices'], ['email', 'Email students']].map(([k, label]) => (
+          <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
+            style={{ padding: '9px 14px', background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 800,
+              color: tab === k ? '#4338ca' : '#64748b', borderBottom: tab === k ? '2.5px solid #6366f1' : '2.5px solid transparent', marginBottom: -1 }}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {savedMsg && (
+        <div role="status" style={{ marginBottom: 14, padding: '10px 14px', background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 12, fontSize: 13.5, color: '#047857', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+          <span>{savedMsg}</span>
+          <button type="button" onClick={() => setSavedMsg(null)} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#047857', fontWeight: 800 }}>×</button>
+        </div>
+      )}
+
+      {tab === 'email' && <EmailStudents notice={emailNotice} onClearNotice={() => setEmailNotice(null)} />}
+
+      {tab === 'notices' && <>
       {loading && (
         <div style={{ textAlign: 'center', color: '#9ca3af', padding: '3rem' }}>
           Loading notices…
@@ -303,11 +340,20 @@ export default function AdminNoticeManager({ onBack }) {
                 >
                   Delete
                 </button>
+
+                <button
+                  className="btn-sec"
+                  style={{ fontSize: 12, padding: '4px 10px' }}
+                  onClick={() => { setEmailNotice(notice); setTab('email'); window.scrollTo(0, 0) }}
+                >
+                  ✉ Email to students
+                </button>
               </div>
             </div>
           ))}
         </div>
       )}
+      </>}
 
       {/* Notice Modal */}
       {showModal && (
@@ -430,6 +476,13 @@ export default function AdminNoticeManager({ onBack }) {
                   Publish Immediately
                 </label>
               </div>
+
+              {!editingNotice && (
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', marginBottom: 20, padding: '10px 14px', background: '#eef2ff', borderRadius: 10, color: '#3730a3' }}>
+                  <input type="checkbox" checked={formEmail} onChange={e => setFormEmail(e.target.checked)} style={{ marginTop: 2 }} />
+                  <span>✉ Also email this notice to all students<span style={{ display: 'block', fontWeight: 500, fontSize: 12, color: '#4f46e5' }}>To pick who gets it, use "Email to students" on the notice after saving.</span></span>
+                </label>
+              )}
 
               <div style={{ display: 'flex', gap: 10 }}>
                 <button

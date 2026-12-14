@@ -251,6 +251,13 @@ and `/csp-report` (browser security reports).
 | POST | `/auth/register` | None | register |
 | POST | `/billing/grant` | Admin | grant |
 | POST | `/billing/set-plan` | Admin | set a student's tag: free / main / advanced + days (same tag adds days, another tag ends the old plan now) |
+| GET | `/admin/email/summary` | Admin | students per audience (all, free, main, advanced, expired), unsubscribed, sent today / daily limit |
+| GET | `/admin/email/people?q=` | Admin | search users to choose (30 at most) |
+| POST | `/admin/email/preview` | Admin | the email as one student sees it (HTML) |
+| POST | `/admin/email/send` | Admin | `{subject, message, audience, user_ids?, notice_id?}`; sends in the background |
+| GET | `/admin/email/history` | Admin | last 20 sends with counts |
+| GET | `/admin/email/{id}` | Admin | one send (polled while sending) |
+| POST | `/email/unsubscribe` | Link in the email | `{token, subscribe?}` stop / restart announcement emails |
 | POST | `/billing/order` | Login | order |
 | GET | `/billing/payments` | Login | The student's own paid passes and free days (newest first) for the Subscription page |
 | GET | `/billing/payments/{payment_id}/receipt` | Login | PDF bill for one paid pass: the student's own, or any for the admin |

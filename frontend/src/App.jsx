@@ -1,3 +1,5 @@
+import { useBackNav } from './services/backNav.js'
+import Unsubscribe from './components/Common/Unsubscribe.jsx'
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import LoginScreen  from './pages/LoginScreen.jsx'
@@ -29,6 +31,10 @@ const pageLoading = <div style={{ padding: 48, textAlign: 'center', color: '#647
 
 export default function App() {
   const { user, loading, logout } = useAuth()
+  // link from an announcement email: show the unsubscribe page first (no login needed)
+  const [unsubToken, setUnsubToken] = useState(() => {
+    try { return new URLSearchParams(window.location.search).get('unsubscribe') } catch { return null }
+  })
 
   const [screen,    setScreen]    = useState('home')
   const logoTapsRef = useRef({ n: 0, at: 0 })
@@ -40,6 +46,10 @@ export default function App() {
   const [confirmLeave, setConfirmLeave] = useState(false)
   // While a student is writing a test, the top bar must not navigate away from it
   const inTest = user?.role === 'student' && screen === 'quiz'
+  // phone / tablet back gesture: previous screen instead of closing the app; never out of a running test
+  useBackNav(screen, setScreen, {
+    enabled: user?.role === 'student', scope: 'student', stay: ['quiz'], replaceOn: ['quiz'],
+  })
 
   const fetchUnreadCount = useCallback(async () => {
     if (user?.role === 'student') {
@@ -79,6 +89,10 @@ export default function App() {
     setCurrentResult(result)
     setScreen('results')
   }, [])
+
+  if (unsubToken) return (
+    <Unsubscribe token={unsubToken} onDone={() => { setUnsubToken(null); window.location.replace(window.location.pathname) }} />
+  )
 
   // While restoring session from localStorage
   if (loading) return (

@@ -661,31 +661,158 @@ def _chapter_view(mine: list[dict]) -> tuple[list[dict], list[dict], list[dict],
 
 # ── "why my score is stuck": reasons and top leaks ───────────────────────────
 
-def _reason_summary(mine: list[dict]) -> dict:
-    """Student-tagged reasons on wrong, partly right and skipped questions across these tests."""
-    from services.error_reasons import REASONS, labels
+RECENT_TAGGED = 3      # "your last 3 tagged tests" vs the ones before
+
+
+def _n(x: float) -> str:
+    """12.0 → '12', 12.5 → '12.5' (for sentences)."""
+    return str(int(x)) if float(x).is_integer() else str(x)
+
+
+def _change(earlier: float, recent: float) -> Optional[str]:
+    """better / worse / same for marks lost per test; small moves (< 2 marks or < 20 %) are 'same'."""
+    if abs(recent - earlier) < 2:
+        return "same"
+    if recent <= earlier * 0.8:
+        return "better"
+    if recent >= earlier * 1.25:
+        return "worse"
+    return "same"
+
+
+def _reason_summary(mine: list[dict], cohorts=None) -> dict:
+    """
+    Student-tagged reasons on wrong, partly right and skipped questions across these tests.
+
+    rows      one per reason: questions, marks lost, subjects, top chapters, change over time
+    groups    Knowledge gaps / Exam pressure / Silly mistakes (error_reasons.GROUPS): share, per test, change
+    per_test  marks lost per group in each test with at least one tag (for the chart), plus tagging coverage
+    insights  short facts worked out from the counts (no AI)
+    Averages and changes use only tests where the student tagged something, so an untagged test
+    does not look like "no mistakes".
+    """
+    from services.error_reasons import REASONS, REASON_ACTIONS, GROUPS, GROUP_OF, labels
     rows: dict[str, dict] = {}
     tagged = untagged = 0
+    per_test = []
     for s in mine:
+        t_tagged = t_untagged = 0
+        t_groups = {g["key"]: 0.0 for g in GROUPS}
+        t_reasons: dict[str, float] = defaultdict(float)
         for pq in s["per_question"]:
             if pq["kind"] not in ("wrong", "partial", "skipped"):
                 continue
             r = pq.get("reason")
             if r not in REASONS:
                 untagged += 1
+                t_untagged += 1
                 continue
             tagged += 1
-            row = rows.setdefault(r, {"reason": r, "label": REASONS[r], "questions": 0, "wrong": 0, "skipped": 0,
-                                      "marks_lost": 0.0, "subjects": defaultdict(int)})
+            t_tagged += 1
+            lost = pq["max"] - pq["marks"]
+            row = rows.setdefault(r, {"reason": r, "label": REASONS[r], "group": GROUP_OF.get(r), "questions": 0,
+                                      "wrong": 0, "skipped": 0, "marks_lost": 0.0, "subjects": defaultdict(int),
+                                      "subject_marks": defaultdict(float), "chapters": defaultdict(int), "tests": set()})
             row["questions"] += 1
             row["skipped" if pq["kind"] == "skipped" else "wrong"] += 1
-            row["marks_lost"] += pq["max"] - pq["marks"]
+            row["marks_lost"] += lost
             row["subjects"][pq["subject"]] += 1
+            row["subject_marks"][pq["subject"]] += lost
+            if pq.get("chapter") and pq["chapter"] != UNTAGGED:
+                row["chapters"][(pq["subject"], pq["chapter"])] += 1
+            row["tests"].add(s["attempt_id"])
+            t_groups[GROUP_OF.get(r, "pressure")] += lost
+            t_reasons[r] += lost
+        if t_tagged or t_untagged:
+            per_test.append({
+                "attempt_id": s["attempt_id"], "date": s["date"],
+                "quiz_title": cohorts.quiz_title(s["quiz_id"]) if cohorts else None,
+                "tagged": t_tagged, "untagged": t_untagged,
+                "groups": {k: _r(v, 1) for k, v in t_groups.items()}, "_reasons": dict(t_reasons),
+            })
+
+    tagged_tests = [t for t in per_test if t["tagged"]]
+    n_tagged = len(tagged_tests)
+    recent = tagged_tests[-RECENT_TAGGED:] if n_tagged > RECENT_TAGGED else []
+    earlier = tagged_tests[:-RECENT_TAGGED] if recent else []
+
+    def avg(tests, pick):
+        return sum(pick(t) for t in tests) / len(tests) if tests else 0.0
+
+    def change_block(pick):
+        if not recent:
+            return None
+        e, r = avg(earlier, pick), avg(recent, pick)
+        return {"earlier_per_test": _r(e, 1), "recent_per_test": _r(r, 1), "earlier_tests": len(earlier),
+                "recent_tests": len(recent), "label": _change(e, r)}
+
+    total_lost = sum(r["marks_lost"] for r in rows.values())
     out = sorted(rows.values(), key=lambda x: (-x["marks_lost"], -x["questions"]))
     for row in out:
+        key = row["reason"]
+        row["per_test"] = _r(row["marks_lost"] / n_tagged, 1) if n_tagged else 0.0
+        row["action"] = REASON_ACTIONS.get(key)
+        row["share_pct"] = _pct(row["marks_lost"], total_lost)
+        row["tests"] = len(row["tests"])
+        row["change"] = change_block(lambda t, k=key: t["_reasons"].get(k, 0.0))
         row["marks_lost"] = _r(row["marks_lost"], 1)
         row["subjects"] = dict(row["subjects"])
-    return {"reasons": labels(), "rows": out, "tagged": tagged, "untagged": untagged}
+        row["subject_marks"] = {k: _r(v, 1) for k, v in row["subject_marks"].items()}
+        row["top_chapters"] = [{"subject": sj, "chapter": ch, "questions": n}
+                               for (sj, ch), n in sorted(row["chapters"].items(), key=lambda kv: (-kv[1], kv[0][1]))[:3]]
+        del row["chapters"]
+
+    groups = []
+    for g in GROUPS:
+        g_rows = [r for r in out if r["group"] == g["key"]]
+        lost = sum(r["marks_lost"] for r in g_rows)
+        groups.append({
+            "key": g["key"], "label": g["label"], "fix": g["fix"],
+            "reasons": [r for r in g["reasons"] if r != "guess"],
+            "questions": sum(r["questions"] for r in g_rows), "marks_lost": _r(lost, 1),
+            "share_pct": _pct(lost, total_lost), "per_test": _r(lost / n_tagged, 1) if n_tagged else 0.0,
+            "change": change_block(lambda t, k=g["key"]: t["groups"][k]),
+        })
+
+    # facts worked out from the counts
+    insights: list[dict] = []
+    big = max(groups, key=lambda g: g["marks_lost"]) if total_lost > 0 else None
+    if big and big["share_pct"] >= 40:
+        insights.append({"kind": "main_group", "group": big["key"],
+                         "text": f"{big['label']} cost you the most: {big['share_pct']}% of the marks you tagged "
+                                 f"({_n(big['marks_lost'])} marks, about {_n(big['per_test'])} per test). {big['fix']}"})
+    for g in groups:
+        c = g["change"]
+        if c and c["label"] in ("better", "worse") and g["questions"]:
+            word = "down" if c["label"] == "better" else "up"
+            insights.append({"kind": c["label"], "group": g["key"],
+                             "text": f"{g['label']}: {word} from {_n(c['earlier_per_test'])} to {_n(c['recent_per_test'])} marks lost per test "
+                                     f"in your last {c['recent_tests']} tagged tests."})
+    if len(tagged_tests) >= RECENT_TAGGED:
+        last = tagged_tests[-RECENT_TAGGED:]
+        for row in out:
+            if all(row["reason"] in t["_reasons"] for t in last):
+                insights.append({"kind": "repeat", "reason": row["reason"],
+                                 "text": f"'{row['label']}' came up in each of your last {RECENT_TAGGED} tagged tests."})
+                break
+    for row in out:
+        if row["questions"] >= 3 and row["subjects"]:
+            subj, n = max(row["subjects"].items(), key=lambda kv: kv[1])
+            if len(row["subjects"]) > 1 and n / row["questions"] >= 0.6:
+                insights.append({"kind": "subject", "reason": row["reason"], "subject": subj,
+                                 "text": f"'{row['label']}' is mostly in {subj} ({n} of {row['questions']} questions)."})
+                break
+    if per_test:
+        lt = per_test[-1]
+        n_all = lt["tagged"] + lt["untagged"]
+        if n_all >= 4 and lt["tagged"] < n_all / 2:
+            insights.append({"kind": "coverage", "attempt_id": lt["attempt_id"],
+                             "text": f"In your latest test you tagged {lt['tagged']} of {n_all} wrong or skipped questions. "
+                                     f"Tag the rest on its result page for a truer picture."})
+    for t in per_test:
+        del t["_reasons"]
+    return {"reasons": labels(), "rows": out, "tagged": tagged, "untagged": untagged, "groups": groups,
+            "per_test": per_test, "tagged_tests": n_tagged, "insights": insights}
 
 
 def _not_studied(cohorts, mine: list[dict]) -> dict:
@@ -1011,7 +1138,7 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
     best = max(timeline, key=lambda t: t["score_pct"]) if timeline else None
     return {
         "leaks": _top_leaks(cohorts, mine, weak),
-        "error_reasons": _reason_summary(mine),
+        "error_reasons": _reason_summary(mine, cohorts),
         "not_studied": _not_studied(cohorts, mine),
         "time_strategy": time_strategy,
         "difficulty": difficulty,

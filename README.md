@@ -281,7 +281,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
 
 | Part | Technology |
 |---|---|
-| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0022), Pydantic v2, JWT (PyJWT) + bcrypt |
+| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0023), Pydantic v2, JWT (PyJWT) + bcrypt |
 | PDF | PyMuPDF (layout parser, crops, compression, response sheets and receipts) |
 | Frontend | React 18 + Vite, axios, Recharts, lucide-react icons, PWA (service worker) |
 | Database | PostgreSQL (production: Neon, AWS Singapore) |
@@ -300,7 +300,7 @@ backend/
   models/all_models.py    tables
   schemas/                request / response models
   utils/                  security, password_policy
-  alembic/versions/       migrations 0001-0022
+  alembic/versions/       migrations 0001-0023
   test_*.py               test scripts (see Tests)
 frontend/
   src/pages/              LoginScreen, StudentPage, AdminPage

@@ -9,7 +9,8 @@
  *   RangePicker    All · Last 5 · Last 10 · Last 20
  */
 import { useState } from 'react'
-import { Droplets, HelpCircle, Eye, UserCheck, BookX, CircleCheck } from 'lucide-react'
+import { Droplets, HelpCircle, Eye, UserCheck, BookX, CircleCheck, TrendingUp, TrendingDown, Minus, Lightbulb } from 'lucide-react'
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { Panel, SubjectDot, fmtDate, shortTitle } from './ui.jsx'
 
 // The same 9 reasons for a wrong / partly right answer and for a skipped question (server checks the same list).
@@ -164,14 +165,36 @@ export function LeaksCard({ leaks, adminView = false, tests }) {
   )
 }
 
+const GROUP_COLORS = { knowledge: '#6366f1', pressure: '#f59e0b', careless: '#ef4444' }
+const CHANGE = {
+  better: { text: 'getting better', color: '#047857', bg: '#ecfdf5', Icon: TrendingDown },
+  worse: { text: 'getting worse', color: '#b91c1c', bg: '#fef2f2', Icon: TrendingUp },
+  same: { text: 'about the same', color: '#475569', bg: '#f1f5f9', Icon: Minus },
+}
+
+function ChangeBadge({ change }) {
+  if (!change) return null
+  const c = CHANGE[change.label] || CHANGE.same
+  const { Icon } = c
+  return (
+    <span title={`Marks lost per test: ${change.earlier_per_test} in the ${change.earlier_tests} earlier tagged test(s), ${change.recent_per_test} in the last ${change.recent_tests}`}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11.5, fontWeight: 700, color: c.color, background: c.bg, padding: '2px 8px', borderRadius: 999, whiteSpace: 'nowrap' }}>
+      <Icon size={12} aria-hidden /> {change.earlier_per_test} → {change.recent_per_test} · {c.text}
+    </span>
+  )
+}
+
 export function ReasonSummary({ data, adminView = false }) {
+  const [open, setOpen] = useState(null)
   if (!data) return null
-  const { rows = [], tagged = 0, untagged = 0 } = data
+  const { rows = [], tagged = 0, untagged = 0, groups = [], per_test = [], insights = [], tagged_tests = 0 } = data
   if (!tagged && !untagged) return null
   const max = Math.max(1, ...rows.map(r => r.marks_lost))
+  const chart = per_test.filter(t => t.tagged).map(t => ({ name: shortTitle(t.quiz_title || fmtDate(t.date), 12), ...t.groups }))
+  const you = adminView ? 'the student' : 'you'
   return (
     <Panel title="Why marks were lost" icon={<HelpCircle size={18} color="#6366f1" aria-hidden />}
-      right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{tagged} of {tagged + untagged} wrong or skipped questions tagged</span>}>
+      right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{tagged} of {tagged + untagged} wrong or skipped questions tagged{tagged_tests ? ` · ${tagged_tests} test${tagged_tests !== 1 ? 's' : ''}` : ''}</span>}>
       {!tagged ? (
         <p style={{ fontSize: 13, color: '#64748b', margin: 0, lineHeight: 1.5 }}>
           {adminView
@@ -180,25 +203,92 @@ export function ReasonSummary({ data, adminView = false }) {
         </p>
       ) : (
         <>
-          <div style={{ display: 'grid', gap: 12 }}>
-            {rows.map(r => (
-              <div key={r.reason} style={{ fontSize: 13 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                  <span style={{ fontWeight: 800, color: '#1e293b' }}>{LABEL[r.reason] || r.label}</span>
-                  <span style={{ color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
-                    {r.skipped ? (r.wrong ? `${r.wrong} wrong + ${r.skipped} skipped` : `${r.skipped} skipped`) : `${r.questions} Q`} · −{r.marks_lost} marks
-                    <span style={{ color: '#94a3b8' }}> · {Object.entries(r.subjects || {}).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${s} ${n}`).join(', ')}</span>
-                  </span>
+          {/* three kinds of problem */}
+          <div className="reason-groups" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10, marginBottom: 14 }}>
+            {groups.map(g => (
+              <div key={g.key} data-testid="reason-group" style={{ border: '1px solid #e5e7eb', borderTop: `3px solid ${GROUP_COLORS[g.key]}`, borderRadius: 12, padding: '10px 12px', background: '#fff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'baseline' }}>
+                  <span style={{ fontWeight: 800, fontSize: 13.5, color: '#0f172a' }}>{g.label}</span>
+                  <span style={{ fontWeight: 800, fontSize: 13, color: GROUP_COLORS[g.key] }}>{g.share_pct}%</span>
                 </div>
-                <div style={{ height: 8, background: '#f1f5f9', borderRadius: 6, overflow: 'hidden' }}>
-                  <div style={{ width: `${(100 * r.marks_lost) / max}%`, height: '100%', background: '#6366f1', borderRadius: 6 }} />
+                <div style={{ fontSize: 12.5, color: '#475569', margin: '3px 0 6px', fontVariantNumeric: 'tabular-nums' }}>
+                  {g.questions} Q · −{g.marks_lost} marks · {g.per_test} per test
                 </div>
+                <div style={{ height: 6, background: '#f1f5f9', borderRadius: 4, overflow: 'hidden', marginBottom: 6 }}>
+                  <div style={{ width: `${g.share_pct}%`, height: '100%', background: GROUP_COLORS[g.key] }} />
+                </div>
+                <ChangeBadge change={g.questions ? g.change : null} />
+                <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 6, lineHeight: 1.4 }}>{g.reasons.map(k => LABEL[k]).join(' · ')}</div>
               </div>
             ))}
           </div>
-          {untagged > 0 && !adminView && (
-            <p style={{ fontSize: 12, color: '#94a3b8', margin: '10px 0 0' }}>{untagged} wrong or skipped question{untagged !== 1 ? 's are' : ' is'} not tagged yet. Tag them on each test's result page for a clearer picture.</p>
+
+          {insights.length > 0 && (
+            <div style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
+              {adminView && <div style={{ fontSize: 11.5, color: '#94a3b8' }}>As the student sees it:</div>}
+              {insights.map((ins, i) => (
+                <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 13, lineHeight: 1.45, color: '#1f2937', padding: '8px 11px', borderRadius: 10,
+                  background: ins.kind === 'better' ? '#ecfdf5' : ins.kind === 'worse' ? '#fef2f2' : '#f8fafc' }}>
+                  <Lightbulb size={15} color={ins.kind === 'better' ? '#047857' : ins.kind === 'worse' ? '#b91c1c' : '#6366f1'} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
+                  <span>{ins.text}</span>
+                </div>
+              ))}
+            </div>
           )}
+
+          {chart.length >= 2 && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 6 }}>Marks lost per test, by kind (tests with tags)</div>
+              <div style={{ width: '100%', height: 190 }}>
+                <ResponsiveContainer>
+                  <BarChart data={chart} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748b' }} interval="preserveStartEnd" />
+                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
+                    <Tooltip formatter={(v, n) => [`${v} marks`, n]} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    {groups.map(g => <Bar key={g.key} dataKey={g.key} name={g.label} stackId="a" fill={GROUP_COLORS[g.key]} isAnimationActive={false} />)}
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 8 }}>Each reason (tap for chapters and subjects)</div>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {rows.map(r => (
+              <div key={r.reason} style={{ fontSize: 13 }}>
+                <button type="button" onClick={() => setOpen(open === r.reason ? null : r.reason)} aria-expanded={open === r.reason}
+                  style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                    <span style={{ fontWeight: 800, color: '#1e293b', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <span aria-hidden style={{ width: 8, height: 8, borderRadius: 2, background: GROUP_COLORS[r.group] || '#94a3b8' }} />
+                      {LABEL[r.reason] || r.label}
+                    </span>
+                    <span style={{ color: '#475569', fontVariantNumeric: 'tabular-nums' }}>
+                      {r.skipped ? (r.wrong ? `${r.wrong} wrong + ${r.skipped} skipped` : `${r.skipped} skipped`) : `${r.questions} Q`} · −{r.marks_lost} marks
+                      {r.tests ? <span style={{ color: '#94a3b8' }}> · in {r.tests} test{r.tests !== 1 ? 's' : ''}</span> : null}
+                    </span>
+                  </div>
+                  <div style={{ height: 8, background: '#f1f5f9', borderRadius: 6, overflow: 'hidden' }}>
+                    <div style={{ width: `${(100 * r.marks_lost) / max}%`, height: '100%', background: GROUP_COLORS[r.group] || '#6366f1', borderRadius: 6 }} />
+                  </div>
+                </button>
+                {open === r.reason && (
+                  <div style={{ marginTop: 6, padding: '8px 10px', background: '#f8fafc', borderRadius: 8, fontSize: 12.5, color: '#334155', lineHeight: 1.6 }}>
+                    <div><strong>Subjects:</strong> {Object.entries(r.subject_marks || {}).sort((a, b) => b[1] - a[1]).map(([sj, m]) => `${sj} ${r.subjects?.[sj] || 0} Q (−${m})`).join(' · ')}</div>
+                    {r.top_chapters?.length > 0 && <div><strong>Chapters:</strong> {r.top_chapters.map(c => `${c.chapter} ${c.questions}`).join(' · ')}</div>}
+                    {r.change && <div style={{ marginTop: 4 }}><ChangeBadge change={r.change} /></div>}
+                    {r.action && <div style={{ marginTop: 4 }}><strong>Next test:</strong> {r.action}</div>}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <p style={{ fontSize: 11.5, color: '#94a3b8', margin: '10px 0 0', lineHeight: 1.45 }}>
+            "Per test" and the change use only tests where {you} tagged something; the change compares the last 3 tagged tests with the ones before.
+            {untagged > 0 && !adminView ? ` ${untagged} wrong or skipped question${untagged !== 1 ? 's are' : ' is'} not tagged yet; tag them on each test's result page.` : ''}
+          </p>
         </>
       )}
     </Panel>
