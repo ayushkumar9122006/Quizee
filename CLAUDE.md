@@ -168,8 +168,10 @@ Main + Advanced / plan ended / chosen people, subject + message, preview, sent i
 counts and history; "✉ Email to students" on each notice and "Also email this notice" when creating one. Daily limit
 EMAIL_DAILY_LIMIT (280); over it = skipped. Every email has an unsubscribe link (FRONTEND_URL/?unsubscribe=<signed token>,
 App.jsx shows components/Common/Unsubscribe.jsx, no login); unsubscribed students are left out. test_email_broadcast.py.
-Email links use broadcast_service.app_url(): FRONTEND_URL is comma-separated on Render (CORS), so one clean address is picked
-(own domain first, then *.vercel.app); each email also gets a List-Unsubscribe header. Live (14 Dec 2026): own domain
+Email links use broadcast_service.app_url(): PUBLIC_APP_URL (optional env) first, else a valid http(s) entry of FRONTEND_URL
+(comma-separated on Render for CORS and it holds "*", which once made the email button open "%2A"; "*" is now skipped; own
+domain first, then *.vercel.app), else the admin's browser Origin from the send request; receipts use it too
+(billing_receipt._site). Each email also gets a List-Unsubscribe header. Live (14 Dec 2026): own domain
 https://quizee-family.cv, API https://api.quizee-family.cv (added to CSP connect-src). Brevo "Delivered … via Brevo API" in the
 Render log = Brevo accepted it; real delivery is in Brevo → Transactional → Logs. A Gmail address as sender fails Gmail's
 checks for bulk mail: use an address on an authenticated own domain (Brevo → Senders, Domains: SPF / DKIM / DMARC).

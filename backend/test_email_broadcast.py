@@ -49,6 +49,21 @@ async def main():
     assert bs.app_url() == "https://quizee-family.cv"
     settings.frontend_url = "https://quizee-family.vercel.app,http://localhost:5173"
     assert bs.app_url() == "https://quizee-family.vercel.app"
+    # "*" (allow any site, CORS only) is never used as a link: it opened "%2A" in Gmail
+    settings.frontend_url = "*"
+    assert bs.app_url() == "http://localhost:5173"
+    assert bs.app_url("https://quizee-family.cv") == "https://quizee-family.cv", "admin's own address used"
+    assert bs.app_url("null") == "http://localhost:5173"
+    settings.frontend_url = "*, https://quizee-family.cv"
+    assert bs.app_url() == "https://quizee-family.cv"
+    t, h = bs.render("Riya", "s", "m", "u1")
+    assert "*" not in t and 'href="https://quizee-family.cv"' in h
+    os.environ["PUBLIC_APP_URL"] = "https://www.quizee-family.cv/"
+    assert bs.app_url("https://other.vercel.app") == "https://www.quizee-family.cv"
+    del os.environ["PUBLIC_APP_URL"]
+    settings.frontend_url = "*"
+    from services.billing_receipt import _site
+    assert _site() == "https://quizee-family.cv", "receipt never shows * or localhost"
     settings.frontend_url = "https://quizee-family.vercel.app,https://quizee-family.cv"
 
     import main as app_main
@@ -103,6 +118,18 @@ async def main():
         assert riya["headers"]["List-Unsubscribe"].startswith("<https://quizee-family.cv/?unsubscribe=")
         assert "gone@t.in" not in [m["to"] for m in outbox]       # inactive account left out
 
+        # FRONTEND_URL = "*" on the server: links use the address the admin sent from (browser Origin)
+        outbox.clear()
+        settings.frontend_url = "*"
+        r = await c.post("/admin/email/send", json={"subject": "Link check", "message": "hello there",
+                                                    "audience": "selected", "user_ids": [free.id]},
+                         headers={"Origin": "https://quizee-family.cv"})
+        assert r.status_code == 200, r.text
+        await wait_done(c, r.json()["id"])
+        assert 'href="https://quizee-family.cv"' in outbox[0]["html"] and "%2A" not in outbox[0]["html"], outbox[0]["html"][:300]
+        assert outbox[0]["headers"]["List-Unsubscribe"].startswith("<https://quizee-family.cv/?unsubscribe=")
+        settings.frontend_url = "https://quizee-family.vercel.app,https://quizee-family.cv"
+
         # plan tag audience
         outbox.clear()
         b = await wait_done(c, (await c.post("/admin/email/send", json={"subject": "Free trial ends soon", "message": "Subscribe!", "audience": "free"})).json()["id"])
@@ -138,7 +165,7 @@ async def main():
         assert b["status"] == "failed" and b["failed"] == 1 and "BREVO" in b["error"], b
 
         h = (await c.get("/admin/email/history")).json()
-        assert len(h) == 6 and h[0]["subject"] == "Fail test" and h[-1]["audience_label"] == "All students"
+        assert len(h) == 7 and h[0]["subject"] == "Fail test" and h[-1]["audience_label"] == "All students"
 
         # students cannot use any of it
         current["u"] = free
