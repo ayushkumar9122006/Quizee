@@ -4,7 +4,7 @@ import Lightbox from '../Common/Lightbox.jsx'
 import LiveLeaderboard from './LiveLeaderboard.jsx'
 import CombinedResult from './CombinedResult.jsx'
 import AttemptReport from '../Progress/AttemptReport.jsx'
-import { WhyWrongPanel, ReasonChips, reasonPrompt } from '../Progress/WhyWrong.jsx'
+import { WhyWrongPanel, ReasonChips, reasonPrompt, REASONS } from '../Progress/WhyWrong.jsx'
 import { getAttemptReasons, setAttemptReason } from '../../services/progressService.js'
 import { getExplanation } from '../../services/llmService.js'
 import { formatDuration } from '../../services/utils.js'
@@ -41,6 +41,15 @@ function useCountUp(target, ms = 900) {
   return v
 }
 
+const REASON_LABEL = Object.fromEntries(REASONS.map(r => [r.key, r.label]))
+const SUGGEST_WHY = {
+  not_studied: '(chapter marked Not started in My Syllabus)',
+  time: '(never opened before the time ran out)',
+  unsure: '(tried for over 2 minutes, then left)',
+  misread: '(answered in under 20 seconds)',
+  concept: '(over 4 minutes and still wrong)',
+}
+
 export default function Results({
   quiz = {},
   result = {},
@@ -50,6 +59,9 @@ export default function Results({
   currentUserId = null,
   currentUserName = null,
   onOpenProgress = null,
+  onOpenSyllabus = null,
+  onOpenNotebook = null,
+  onOpenPractice = null,
 }) {
   const questions = result.questions || quiz.questions || []
   const reportAttemptId = result.id || result.attempt_id || result.attemptId || null
@@ -82,6 +94,14 @@ export default function Results({
     setReasons(r => ({ ...r, [questionId]: reason }))
   }
   const taggable = new Map((whyItems || []).map(x => [x.question_id, x.kind]))
+  // likely reasons worked out from the answer (chapter not started, time taken…); the student confirms them
+  const suggestedOf = new Map((whyItems || []).filter(x => x.suggested).map(x => [x.question_id, x.suggested]))
+  const openSuggestions = [...suggestedOf.entries()].filter(([id]) => !reasons[id])
+  const [acceptingAll, setAcceptingAll] = useState(false)
+  const acceptAll = async () => {
+    setAcceptingAll(true)
+    try { for (const [id, r] of openSuggestions) await saveReason(id, r) } catch { /* the chips show what was saved */ } finally { setAcceptingAll(false) }
+  }
 
   const handleDownloadResponseSheet = async () => {
     const attemptId = result.id || result.attempt_id || result.attemptId
@@ -346,7 +366,7 @@ export default function Results({
         <>
           <WhyWrongPanel items={whyItems} reasons={reasons}
             onOpen={() => { setOnlyToTag(true); setTab('review'); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
-          <AttemptReport attemptId={reportAttemptId} onOpenProgress={onOpenProgress} />
+          <AttemptReport attemptId={reportAttemptId} onOpenProgress={onOpenProgress} onOpenSyllabus={onOpenSyllabus} onOpenNotebook={onOpenNotebook} onOpenPractice={onOpenPractice} />
         </>
       )}
 
@@ -512,6 +532,12 @@ export default function Results({
               <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
                 {Object.keys(reasons).filter(id => taggable.has(id)).length} of {taggable.size} tagged
               </span>
+              {openSuggestions.length > 0 && (
+                <button type="button" className="btn-sec" style={{ fontSize: 12.5, padding: '5px 12px', minHeight: 36 }} disabled={acceptingAll} onClick={acceptAll}
+                  title="Uses the suggested reason shown under each question; you can change any of them">
+                  {acceptingAll ? 'Saving…' : `Use ${openSuggestions.length} suggested reason${openSuggestions.length !== 1 ? 's' : ''}`}
+                </button>
+              )}
             </div>
           )}
           {sections.map(sec => {
@@ -836,6 +862,13 @@ export default function Results({
                             <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
                               <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 6 }}>{reasonPrompt(taggable.get(q.id || q.question_id))}</div>
                               <ReasonChips compact kind={taggable.get(q.id || q.question_id)} value={reasons[q.id || q.question_id] || null} onPick={r => saveReason(q.id || q.question_id, r)} />
+                              {!reasons[q.id || q.question_id] && suggestedOf.has(q.id || q.question_id) && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 7, fontSize: 12.5, color: '#6d28d9' }}>
+                                  <span>Suggested: <b>{REASON_LABEL[suggestedOf.get(q.id || q.question_id)] || suggestedOf.get(q.id || q.question_id)}</b> {SUGGEST_WHY[suggestedOf.get(q.id || q.question_id)] || ''}</span>
+                                  <button type="button" className="btn-ghost" style={{ color: '#6d28d9', fontWeight: 800, fontSize: 12.5, textDecoration: 'underline' }}
+                                    onClick={() => saveReason(q.id || q.question_id, suggestedOf.get(q.id || q.question_id)).catch(() => {})}>Use it</button>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>

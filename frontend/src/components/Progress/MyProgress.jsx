@@ -4,7 +4,7 @@ import ProgressDashboard from './ProgressDashboard.jsx'
 import { Loading, ErrorBox } from './ui.jsx'
 
 /** Loads progress (own, or a given student's for admins) and renders the dashboard. */
-export default function MyProgress({ studentId = null, onBack, title, onPractice, onNotebook }) {
+export default function MyProgress({ studentId = null, onBack, title, onPractice, onNotebook, onSyllabus }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [last, setLast] = useState(null)   // null = all tests, else 5 / 10 / 20
@@ -48,6 +48,7 @@ export default function MyProgress({ studentId = null, onBack, title, onPractice
       busy={busy}
       onPractice={studentId ? null : onPractice}
       onNotebook={studentId ? null : onNotebook}
+      onSyllabus={studentId ? null : onSyllabus}
       title={title || (studentId ? `${data.student?.name || 'Student'}: Progress` : 'My Progress')}
     />
   )

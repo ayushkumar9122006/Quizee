@@ -75,7 +75,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ### Getting started
 - **Sign up** with email and password, or **Continue with Google**.
 - **Guided tour** on the first visit:
-  - 10 steps that point at each part of the home screen;
+  - 11 steps that point at each part of the home screen;
   - the "How to use" button shows it again;
   - a second tour explains the exam screen during the first demo test.
 - **6-minute demo test** for new students:
@@ -140,6 +140,11 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 - **"Your top leaks"** card, built from real counts and the student's own reason tags.
 - **"Chapters not studied yet"**: chapters the student tagged as not studied, by subject. A chapter moves to "Studied now" once a later test has a right answer from it.
 - **"Why marks were lost"**: the 9 reasons grouped into **Knowledge gaps**, **Exam pressure** and **Silly mistakes**, with each group's share, marks lost per test and whether it is getting better or worse (last 3 tagged tests against the ones before). Also a chart of marks lost per test, short findings (for example "Silly mistakes: down from 38 to 11 marks per test"), and for each reason its subjects, top chapters and a tip.
+- **My Syllabus**: the student marks each chapter Done / Half / Not started (with suggestions from their tests). Chapters not started are kept out of weak chapters and mistakes, and every score also shows **"on your syllabus"** next to the overall score.
+- **Before your next test**: at most 3 concrete steps (repeat mistakes to re-solve, the chapter costing most marks, one exam-strategy rule); the full analysis sits under "Detailed analysis".
+- **Attempt strategy** per subject and question type (attempt / careful / only when sure, from the break-even accuracy), blanks with no negative marking, time sinks and safe marks.
+- **Mistake loop**: how many of last test's mistake chapters came back, and a mistake counts as closed only when re-solved in the notebook and right in the next test.
+- **Suggested reasons** in the question review (one tap to accept), and a "rough" mark on percentiles from small batches.
 - **Target tracker** (out of 300) with a JEE Main percentile estimate (JEE Main tests only).
 - **Mistake Notebook**: every wrong or skipped question comes back for re-attempts after 3, 7 and 21 days, and is "mastered" after two correct answers in a row. Reason tags are shown here too.
 - **Practice my weak chapters**: one click gives 15–20 questions from the weakest chapters, with instant feedback.
@@ -281,7 +286,7 @@ Payments are **off** until `PAYMENTS_ENABLED=true` and the Razorpay keys are set
 
 | Part | Technology |
 |---|---|
-| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0023), Pydantic v2, JWT (PyJWT) + bcrypt |
+| Backend | Python 3.11, FastAPI, async SQLAlchemy 2.0 + asyncpg, Alembic (migrations 0001–0024), Pydantic v2, JWT (PyJWT) + bcrypt |
 | PDF | PyMuPDF (layout parser, crops, compression, response sheets and receipts) |
 | Frontend | React 18 + Vite, axios, Recharts, lucide-react icons, PWA (service worker) |
 | Database | PostgreSQL (production: Neon, AWS Singapore) |

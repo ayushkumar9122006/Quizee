@@ -62,6 +62,8 @@ RUSHED_SEC = 20     # "rushed in under 20 seconds and got it wrong"
 # Difficulty from how the batch did (share of test-takers who got it right)
 EASY_P, HARD_P = 0.70, 0.30
 MIN_RATED_COHORT = 5
+EASY_MIN_TAKERS = 10       # "easy questions dropped" needs at least this many students on the question
+RELIABLE_BATCH = 30        # percentile / difficulty from fewer students is shown as "rough"
 
 
 # ── small helpers ─────────────────────────────────────────────────────────────
@@ -276,6 +278,7 @@ def _summarize(att: dict, qs: list[dict], ans_map: dict[str, dict]) -> dict:
             "subject": q["subject_key"], "chapter": q["chapter_key"], "number": (q["order_index"] or 0) + 1,
             "question_type": q["question_type"] or "single_correct",
             "reason": (a.get("error_reason") if a and kind != "correct" else None),
+            "neg": float(q.get("negative_marks") or 0.0),
         })
 
     tot = _finish(total)
@@ -514,19 +517,40 @@ async def attempt_report(db: AsyncSession, attempt_id: str) -> Optional[dict]:
     if not row:
         return None
     from services.stats_store import load_cohorts
-    owner = (await db.execute(select(Attempt.student_id).where(Attempt.id == attempt_id))).scalar_one()
-    cohorts = await load_cohorts(db, [row.quiz_id], student_id=owner)
+    from services import study_coach as sc
+    from services import syllabus_service as sy
+    owner, when = (await db.execute(
+        select(Attempt.student_id, func.coalesce(Attempt.submitted_at, Attempt.started_at)).where(Attempt.id == attempt_id)
+    )).one()
+    category = row.category or FULL_PAPER_CATEGORY
+    # the student's previous test of the same type, for "did last test's mistakes repeat?"
+    prev = (await db.execute(
+        select(Attempt.id, QuizSession.quiz_id)
+        .join(QuizSession, Attempt.session_id == QuizSession.id).join(Quiz, Quiz.id == QuizSession.quiz_id)
+        .where(Attempt.student_id == owner, Attempt.status.in_(DONE), Attempt.id != attempt_id,
+               func.coalesce(Quiz.category, FULL_PAPER_CATEGORY) == category,
+               func.coalesce(Attempt.submitted_at, Attempt.started_at) < when)
+        .order_by(func.coalesce(Attempt.submitted_at, Attempt.started_at).desc()).limit(1)
+    )).first()
+    cohorts = await load_cohorts(db, [row.quiz_id] + ([prev.quiz_id] if prev else []), student_id=owner)
     s = cohorts.by_attempt.get(attempt_id)
     if not s:
         return None
+    scope = await sy.load_scope(db, owner)
+    prev_s = cohorts.by_attempt.get(prev.id) if prev else None
+    sy.apply_scope([s] + ([prev_s] if prev_s else []), scope)
+    s_in = sy.in_view(s)
     st = cohorts.standing(s)
     batch_acc = cohorts.chapter_batch_accuracy(s["quiz_id"])
 
+    out_ch = {(pq["subject"], pq["chapter"]) for pq in s["per_question"] if pq.get("scope") == "out"}
+    in_ch = {(pq["subject"], pq["chapter"]) for pq in s["per_question"] if pq.get("scope") != "out"}
     chapters = []
     for (subj, ch), b in s["chapters"].items():
         chapters.append({
             "subject": subj, "chapter": ch, **b,
             "batch_accuracy": batch_acc.get((subj, ch), 0.0),
+            "outside_syllabus": (subj, ch) in out_ch and (subj, ch) not in in_ch,
         })
     chapters.sort(key=lambda c: (-c["marks_lost"], c["subject"], c["chapter"]))
 
@@ -562,11 +586,34 @@ async def attempt_report(db: AsyncSession, attempt_id: str) -> Optional[dict]:
         "question_types": [{"question_type": k, **v} for k, v in s["question_types"].items()],
         "untagged_questions": sum(c["questions"] for c in chapters if c["chapter"] == UNTAGGED),
         "time_strategy": _time_strategy(cohorts, s),
-        "difficulty": _difficulty_breakdown(cohorts, s),
+        "difficulty": _difficulty_breakdown(cohorts, s_in),
+        "percentile_reliable": (st["participants"] or 0) >= RELIABLE_BATCH,
+        "reliable_from": RELIABLE_BATCH,
+        "syllabus": {**sy.split(s), "is_set": scope.is_set, "ask_chapters": _ask_chapters(s, scope)},
+        "repeat_check": sc.repeat_check(prev_s, s, lambda x: cohorts.quiz_title(x["quiz_id"])),
         "category": row.category or FULL_PAPER_CATEGORY,
         "target": (_target_view(await _target_of(db, s["student_id"]), s["score"], s["total_marks"], s["subjects"])
                    if (row.category or FULL_PAPER_CATEGORY) == FULL_PAPER_CATEGORY else None),
     }
+
+
+def _ask_chapters(s: dict, scope) -> list[dict]:
+    """Chapters of this test the student left completely and has no syllabus status for:
+    the result page asks "Haven't studied these yet?" with one tap each."""
+    from services.syllabus_service import valid_chapter
+    seen: dict = defaultdict(lambda: {"questions": 0, "skipped": 0, "max": 0.0})
+    for pq in s["per_question"]:
+        c = seen[(pq["subject"], pq["chapter"])]
+        c["questions"] += 1
+        c["skipped"] += pq["kind"] == "skipped" and pq.get("reason") != "not_studied"
+        c["max"] += pq["max"]
+    out = []
+    for (subj, ch), c in seen.items():
+        name = valid_chapter(subj, ch)
+        if not name or c["skipped"] != c["questions"] or scope.status_now(subj, name):
+            continue
+        out.append({"subject": subj, "chapter": name, "questions": c["questions"], "max": _r(c["max"], 2)})
+    return sorted(out, key=lambda c: (-c["max"], c["subject"], c["chapter"]))[:8]
 
 
 # ── student progress ──────────────────────────────────────────────────────────
@@ -882,7 +929,8 @@ def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> l
                 continue
             lost = pq["max"] - pq["marks"]
             keys = []
-            if diff.get(pq["question_id"], {}).get("level") == "easy":
+            d = diff.get(pq["question_id"], {})
+            if d.get("level") == "easy" and (d.get("n") or 0) >= EASY_MIN_TAKERS:
                 keys.append("easy")
             if pq["kind"] in ("wrong", "partial"):
                 if 0 < pq["time"] < RUSHED_SEC:
@@ -963,16 +1011,27 @@ def _top_leaks(cohorts, mine: list[dict], weak: list[dict], limit: int = 3) -> l
 
 
 def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = None,
-                  attempt_ids: Optional[set] = None, full_paper: bool = True) -> dict:
+                  attempt_ids: Optional[set] = None, full_paper: bool = True,
+                  scope=None, solved: Optional[set] = None) -> dict:
+    from services import study_coach as sc
+    from services import syllabus_service as sy
+    scope = scope or sy.EMPTY_SCOPE
     mine = sorted(
         (s for s in cohorts.by_attempt.values()
          if s["student_id"] == student_id and (attempt_ids is None or s["attempt_id"] in attempt_ids)),
         key=lambda s: s["date"] or datetime.min,
     )
+    # Questions from chapters the student had not started on the test date (or tagged "not studied")
+    # are kept out of weak chapters, leaks, question types and easy-question mistakes.
+    sy.apply_scope(mine, scope)
+    mine_in = [sy.in_view(s) for s in mine]
+    in_by_id = {s["attempt_id"]: s for s in mine_in}
 
     timeline = []
     for s in mine:
         st = cohorts.standing(s)
+        sp = sy.split(s)
+        s_in = in_by_id[s["attempt_id"]]
         timeline.append({
             "attempt_id": s["attempt_id"],
             "quiz_id": s["quiz_id"],
@@ -988,7 +1047,14 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
             "rank": st["rank"],
             "participants": st["participants"],
             "percentile": st["percentile"],
-            "subjects": {k: {"score_pct": v["score_pct"], "accuracy": v["accuracy"], "rank": st["subjects"][k]["rank"]} for k, v in s["subjects"].items()},
+            "subjects": {k: {"score_pct": v["score_pct"], "accuracy": v["accuracy"], "rank": st["subjects"][k]["rank"],
+                             "syllabus_score_pct": (s_in["subjects"].get(k) or {}).get("score_pct")}
+                         for k, v in s["subjects"].items()},
+            "percentile_reliable": (st["participants"] or 0) >= RELIABLE_BATCH,
+            "syllabus": {"score": sp["on_syllabus"]["score"], "max": sp["on_syllabus"]["max"],
+                         "score_pct": sp["on_syllabus"]["score_pct"], "accuracy": sp["on_syllabus"]["accuracy"],
+                         "coverage_pct": sp["coverage_pct"], "outside_max": sp["outside"]["max"],
+                         "outside_net": sp["outside"]["net"], "outside_questions": sp["outside"]["questions"]},
         })
 
     # Percentile normalises for paper difficulty, but is meaningless in tiny batches.
@@ -1003,18 +1069,22 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
     subject_trends = []
     for name in subj_names:
         series = [t["subjects"][name]["score_pct"] for t in timeline if name in t["subjects"]]
+        syl = [t["subjects"][name]["syllabus_score_pct"] for t in timeline
+               if name in t["subjects"] and t["subjects"][name]["syllabus_score_pct"] is not None]
         subject_trends.append({
             "subject": name,
-            "series": [{"attempt_id": t["attempt_id"], "score_pct": t["subjects"][name]["score_pct"], "accuracy": t["subjects"][name]["accuracy"]} for t in timeline if name in t["subjects"]],
+            "series": [{"attempt_id": t["attempt_id"], "score_pct": t["subjects"][name]["score_pct"], "accuracy": t["subjects"][name]["accuracy"],
+                        "syllabus_score_pct": t["subjects"][name]["syllabus_score_pct"]} for t in timeline if name in t["subjects"]],
             "average_score_pct": _r(sum(series) / len(series)) if series else 0.0,
+            "average_syllabus_score_pct": _r(sum(syl) / len(syl)) if syl else None,
             "trend": _trend(series),
         })
 
-    chapters, weak, strong, untagged_q, total_q = _chapter_view(mine)
+    chapters, weak, strong, untagged_q, total_q = _chapter_view(mine_in)
 
     # Question-type and habit insights
     qt_agg: dict[str, dict] = defaultdict(_blank_bucket)
-    for s in mine:
+    for s in mine_in:
         for k, b in s["question_types"].items():
             a = qt_agg[k]
             for f in ("questions", "attempted", "correct", "partial", "wrong", "skipped", "time_sec"):
@@ -1032,9 +1102,12 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
             insights.append({"kind": "trend", "text": "Your recent tests are trending upward. Keep the same revision routine."})
         elif overall_trend["label"] == "declining":
             insights.append({"kind": "trend", "text": "Your recent tests are trending down. Review the weak chapters below before the next full syllabus test."})
-        st_sorted = sorted((s for s in subject_trends if s["subject"] != OTHER_SUBJECT), key=lambda s: s["average_score_pct"])
-        if len(st_sorted) >= 2 and st_sorted[-1]["average_score_pct"] - st_sorted[0]["average_score_pct"] >= 15:
-            insights.append({"kind": "subject_gap", "text": f"{st_sorted[0]['subject']} is your weakest subject (avg {st_sorted[0]['average_score_pct']}% vs {st_sorted[-1]['average_score_pct']}% in {st_sorted[-1]['subject']}). Give it more of your study time."})
+        # with a syllabus map, compare subjects only on the chapters studied (unstudied chapters are not a weakness)
+        avg_key = "average_syllabus_score_pct" if scope.is_set else "average_score_pct"
+        st_sorted = sorted((s for s in subject_trends if s["subject"] != OTHER_SUBJECT and s[avg_key] is not None), key=lambda s: s[avg_key])
+        if len(st_sorted) >= 2 and st_sorted[-1][avg_key] - st_sorted[0][avg_key] >= 15:
+            on = " on the chapters you have studied" if scope.is_set else ""
+            insights.append({"kind": "subject_gap", "text": f"{st_sorted[0]['subject']} is your weakest subject{on} (avg {st_sorted[0][avg_key]}% vs {st_sorted[-1][avg_key]}% in {st_sorted[-1]['subject']}). Give it more of your study time."})
         num = qt_agg.get("numerical")
         if num and num["attempted"] >= 4:
             nf = _finish(num)
@@ -1071,7 +1144,7 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
             st_["topper"] += x["topper_time_sec"]
             st_["mine_q"] += x["questions"]
             st_["topper_q"] += x["questions"]
-        d = _difficulty_breakdown(cohorts, s)
+        d = _difficulty_breakdown(cohorts, in_by_id[s["attempt_id"]])
         for lvl, b in d["levels"].items():
             a = diff_agg[lvl]
             for f in ("questions", "attempted", "correct", "partial", "wrong", "skipped", "time_sec"):
@@ -1136,8 +1209,42 @@ def _student_view(cohorts: Cohorts, student_id: str, target: Optional[float] = N
             target_block["biggest_gap_subject"] = worst["subject"]
 
     best = max(timeline, key=lambda t: t["score_pct"]) if timeline else None
+
+    # ── syllabus split, attempt strategy, mistake loop, next steps ─────────────
+    outside: dict = defaultdict(lambda: {"questions": 0, "max": 0.0, "attempted": 0, "net": 0.0, "tests": set()})
+    for s in mine:
+        for pq in s["per_question"]:
+            if pq.get("scope") == "out":
+                o = outside[(pq["subject"], pq["chapter"])]
+                o["questions"] += 1
+                o["max"] += pq["max"]
+                o["attempted"] += pq["kind"] != "skipped"
+                o["net"] += pq["marks"]
+                o["tests"].add(s["attempt_id"])
+    syl_vals = [t["syllabus"] for t in timeline]
+    syllabus = {
+        "is_set": scope.is_set,
+        "average_score_pct": _r(sum(v["score_pct"] for v in syl_vals) / len(syl_vals)) if syl_vals else 0.0,
+        "average_coverage_pct": _r(sum(v["coverage_pct"] for v in syl_vals) / len(syl_vals)) if syl_vals else 0.0,
+        "outside_marks_per_test": _r(sum(v["outside_max"] for v in syl_vals) / len(syl_vals), 1) if syl_vals else 0.0,
+        "outside_net": _r(sum(v["outside_net"] for v in syl_vals), 2),
+        "outside_chapters": sorted(
+            ({"subject": k[0], "chapter": k[1], "questions": v["questions"], "max": _r(v["max"], 2),
+              "attempted": v["attempted"], "net": _r(v["net"], 2), "tests": len(v["tests"]),
+              "status": scope.status_now(k[0], k[1])} for k, v in outside.items()),
+            key=lambda c: -c["max"])[:20],
+    }
+    strategy = sc.attempt_strategy(mine, cohorts, scope)
+    loop = sc.mistake_loop(mine, solved or set(), lambda s: cohorts.quiz_title(s["quiz_id"]))
+    small = [t for t in timeline if not t["percentile_reliable"]]
     return {
-        "leaks": _top_leaks(cohorts, mine, weak),
+        "syllabus": syllabus,
+        "attempt_strategy": strategy,
+        "mistake_loop": loop,
+        "next_steps": sc.next_steps(loop, weak, strategy, scope),
+        "batch": {"reliable_from": RELIABLE_BATCH, "small_batch_tests": len(small),
+                  "max_participants": max((t["participants"] or 0) for t in timeline) if timeline else 0},
+        "leaks": _top_leaks(cohorts, mine_in, weak),
         "error_reasons": _reason_summary(mine, cohorts),
         "not_studied": _not_studied(cohorts, mine),
         "time_strategy": time_strategy,
@@ -1197,8 +1304,11 @@ async def student_progress(db: AsyncSession, student_id: str, last: Optional[int
     quiz_ids = [r.quiz_id for r in rows]
     from services.stats_store import load_cohorts
     cohorts = await load_cohorts(db, quiz_ids, student_id=student_id)
+    from services.study_coach import solved_in_notebook
+    from services.syllabus_service import load_scope
     view = _student_view(cohorts, student_id, await _target_of(db, student_id), attempt_ids,
-                         full_paper=(category == FULL_PAPER_CATEGORY))
+                         full_paper=(category == FULL_PAPER_CATEGORY),
+                         scope=await load_scope(db, student_id), solved=await solved_in_notebook(db, student_id))
     view["category"] = category
     view["categories"] = [{"id": k, "label": lbl, "tests": counts[k]} for k, lbl in PROGRESS_CATEGORIES]
     view["range"] = {"last": last if attempt_ids is not None else None, "tests_total": total, "choices": list(LAST_CHOICES)}
