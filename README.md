@@ -55,8 +55,10 @@ These were taken from a local copy filled with demo data (`seed.py` + `seed_jee_
 | ![Student home](docs/screenshots/02-student-home.png) | ![Exam screen](docs/screenshots/03-exam-screen.png) |
 | **Result and analysis** | **My Progress** |
 | ![Result page](docs/screenshots/04-result.png) | ![My Progress](docs/screenshots/05-my-progress.png) |
-| **Admin dashboard** | **Exam screen on a phone** |
-| ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) | <img src="docs/screenshots/06-exam-phone.png" alt="Exam screen on a phone" width="260"> |
+| **My Syllabus** | **Admin dashboard** |
+| ![My Syllabus](docs/screenshots/08-my-syllabus.png) | ![Admin dashboard](docs/screenshots/07-admin-dashboard.png) |
+| **Exam screen on a phone** | |
+| <img src="docs/screenshots/06-exam-phone.png" alt="Exam screen on a phone" width="260"> | |
 
 ### Architecture
 
