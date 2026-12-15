@@ -13,7 +13,7 @@ the owner likes to work. Update the "Current state" and "Next work" sections whe
 - Owner's Mac: Apple Silicon, Homebrew. System Python is 3.14 (too new); use `python3.11` for the backend venv.
 
 ## Stack
-- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0023), Pydantic v2, JWT + bcrypt. Python 3.11.
+- Backend: FastAPI, async SQLAlchemy + asyncpg, Alembic (migrations 0001–0024), Pydantic v2, JWT + bcrypt. Python 3.11.
 - Frontend: React 18 + Vite, PWA (service worker), axios, recharts. Main code in `frontend/src`.
 - PDF import: layout-aware parser (`backend/services/pdf_layout_parser.py`, `pdf_importer_service.py`); maths kept as image crops;
   sections read from paper banners; works on digital PDFs only (scanned PDFs return 0 questions).
@@ -226,7 +226,18 @@ Login intro (15 Dec 2026, owner's example, made original for QuiZee): components
 real login / sign-up / Google sign-in (not when a saved login is restored or on reload; App.jsx sawLoginRef): WebGL nebula +
 particle sphere that turns into "QUIZEE", "WELCOME, <first name>", ring pulse, opens in a circle on the home page loading
 underneath; tap / key skips; reduced motion or no canvas = skipped; 800 particles on phones; safety timeout. CSS .login-intro*.
-Guided tours (Dec 2026, components/Common/Tour.jsx: dims the page, highlights one element (data-tour / CSS selector), Next / Back / Skip, Esc, steps with a missing target skipped): home tour on a student's first visit (10 steps, once per student per device in localStorage quizee_tour_home_<id>; "How to use" button in the home header shows it again; last step starts the demo for new students); exam-screen tour on the first demo test (10 steps; QuizAttempt holdTimer keeps both clocks still while it is open). Not on real tests (server deadline). phase7_rehearsal skips the tour after login and checks it opens on sign-up.
+Study coach A–G (15 Dec 2026, owner: "Build all A to G"; nothing is ever deleted): (A) My Syllabus (home tile, components/Progress/MySyllabus.jsx,
+routers/syllabus.py GET/PUT /syllabus/me, GET /syllabus/students/{id}; migration 0024 chapter_status + dated chapter_status_log; "unset" keeps the
+row; suggestions from tests: not_studied tag → Not started, 3+ right → Done; services/syllabus_service.py). Status on the test day comes from the
+log (marked only later → first mark; cleared again → unknown). Not-started chapters / not_studied tags are "outside": left out of weak chapters,
+leaks, difficulty, focus list; (B) "On your syllabus" score next to overall (timeline, subject trends, result page "Overall vs on your syllabus";
+result page asks about fully skipped chapters with no status). (C) "Before your next test" card (max 3, services/study_coach.next_steps) above a
+collapsed "Detailed analysis" (localStorage quizee_progress_detail). (D) attempt strategy per subject × type (break-even accuracy = neg/(pos+neg)),
+free blanks (no-negative left blank), time sinks, safe marks, paper order. (E) mistake loop: repeat rate per test, closed only when re-solved in
+the notebook AND right in the next test; result page "Mistakes from <previous test>" repeated / fixed. (F) suggested reasons in Question Review
+("Use N suggested reasons"; error_reasons "suggested"). (G) easy leak needs 10+ takers; percentile marked "~ rough" under 30 students, percentile
+line on the curve only from 10. Frontend components/Progress/Coach.jsx (+ Coach.test.jsx); backend test_study_coach.py.
+Guided tours (Dec 2026, components/Common/Tour.jsx: dims the page, highlights one element (data-tour / CSS selector), Next / Back / Skip, Esc, steps with a missing target skipped): home tour on a student's first visit (11 steps, once per student per device in localStorage quizee_tour_home_<id>; "How to use" button in the home header shows it again; last step starts the demo for new students); exam-screen tour on the first demo test (10 steps; QuizAttempt holdTimer keeps both clocks still while it is open). Not on real tests (server deadline). phase7_rehearsal skips the tour after login and checks it opens on sign-up.
 E-mail capitals (Dec 2026): sign-up used to save the e-mail as typed while login looked it up in small letters, so
 "Riya@gmail.com" could not log in and could sign up twice. Now crud.user.create_user saves lower case, get_user_by_email
 ignores capitals (exact match first), migration 0020 lowercases old addresses unless that would clash (pair left for the

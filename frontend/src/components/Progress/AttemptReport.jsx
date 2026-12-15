@@ -9,8 +9,9 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { getAttemptReport, getMyProgress, SUBJECT_COLORS } from '../../services/progressService.js'
 import { Panel, PctBar, SubjectDot, StatCard, TrendBadge, Loading, ErrorBox, shortTitle, fmtDate } from './ui.jsx'
 import { TimeStrategyPanel, DifficultyPanel, TargetPanel } from './StrategyPanels.jsx'
+import { SyllabusSplit, AskChapters, RepeatCheckCard, NextStepsCard } from './Coach.jsx'
 
-export default function AttemptReport({ attemptId, showHistory = true, onOpenProgress }) {
+export default function AttemptReport({ attemptId, showHistory = true, onOpenProgress, onOpenSyllabus, onOpenNotebook, onOpenPractice }) {
   const [report, setReport] = useState(null)
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState(null)
@@ -34,6 +35,13 @@ export default function AttemptReport({ attemptId, showHistory = true, onOpenPro
     }
   }
   useEffect(() => { load() }, [attemptId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // after a syllabus answer: refresh the numbers without the loading screen
+  const refresh = async () => {
+    try {
+      const [rep, prog] = await Promise.all([getAttemptReport(attemptId), showHistory ? getMyProgress().catch(() => null) : Promise.resolve(null)])
+      setReport(rep); if (prog) setProgress(prog)
+    } catch { /* keep what is shown */ }
+  }
 
   if (!attemptId) return <ErrorBox text="This result has no attempt id, so the report is unavailable." />
   if (loading) return <Loading text="Building your performance report…" />
@@ -49,15 +57,26 @@ export default function AttemptReport({ attemptId, showHistory = true, onOpenPro
   const curve = timeline.map(t => ({ name: shortTitle(t.quiz_title), score_pct: t.score_pct, percentile: t.percentile, id: t.attempt_id, full: t.quiz_title }))
   const thisPoint = curve.find(p => p.id === r.attempt_id)
 
+  const sameType = progress && progress.category === r.category
   return (
     <div>
+      {showHistory && <AskChapters chapters={r.syllabus?.ask_chapters} onChanged={refresh} />}
       {/* Standing */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 18 }}>
         <StatCard label="Rank" value={r.rank ? `#${r.rank}` : '—'} sub={`of ${r.participants} student${r.participants !== 1 ? 's' : ''}`} accent="#6366f1" color="#4338ca" />
-        <StatCard label="Percentile" value={r.percentile ?? '—'} sub="scored at or below you" accent="#10b981" color="#047857" />
+        <StatCard label="Percentile" value={r.percentile == null ? '—' : `${r.percentile_reliable === false ? '~' : ''}${r.percentile}`} sub={r.percentile_reliable === false ? `rough: only ${r.participants} student${r.participants !== 1 ? 's' : ''} wrote it` : 'scored at or below you'} accent="#10b981" color="#047857" />
         <StatCard label="Your score" value={`${r.score}/${r.total_marks}`} sub={`${r.score_pct}% · accuracy ${r.accuracy}%`} accent="#0ea5e9" />
         <StatCard label="Topper / Average" value={`${r.topper_score} / ${r.average_score}`} sub={Math.abs(r.score - r.average_score) < 0.05 ? 'Equal to the average' : r.score > r.average_score ? `You're ${(r.score - r.average_score).toFixed(1)} above average` : `${(r.average_score - r.score).toFixed(1)} below average`} accent="#f59e0b" />
       </div>
+
+      <SyllabusSplit syllabus={r.syllabus} score={r.score} total={r.total_marks} />
+      <RepeatCheckCard rc={r.repeat_check} />
+      {showHistory && sameType && <NextStepsCard data={progress.next_steps} onNotebook={onOpenNotebook} onPractice={onOpenPractice} />}
+      {showHistory && sameType && progress.syllabus && !progress.syllabus.is_set && onOpenSyllabus && (
+        <p style={{ fontSize: 13, color: '#6d28d9', margin: '-6px 0 18px' }}>
+          Haven't finished the syllabus? <button type="button" className="btn-ghost" style={{ color: '#6d28d9', fontWeight: 800, fontSize: 13, textDecoration: 'underline' }} onClick={onOpenSyllabus}>Set up My Syllabus</button> so chapters you haven't started stop counting as mistakes.
+        </p>
+      )}
 
       {/* Subject-wise standing */}
       <Panel title="Subject-wise rank" icon="🏅">
@@ -162,6 +181,7 @@ export default function AttemptReport({ attemptId, showHistory = true, onOpenPro
 
       <TargetPanel target={r.target} compact editable={showHistory} onSaved={load} />
       <DifficultyPanel d={r.difficulty} />
+      {r.percentile_reliable === false && r.difficulty?.rated && <p style={{ fontSize: 12, color: '#94a3b8', margin: '-10px 0 18px' }}>Easy / hard labels are rough: only {r.participants} students wrote this test (reliable from about {r.reliable_from}).</p>}
       <TimeStrategyPanel ts={r.time_strategy} />
 
       {/* History context */}

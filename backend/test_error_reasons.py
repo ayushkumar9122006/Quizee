@@ -15,7 +15,7 @@ from services import progress_service as ps, error_reasons as er, notebook_servi
 async def seed(db):
     admin = User(name="A", email="a@t", hashed_password="x", role="admin")
     me = User(name="Me", email="me@t", hashed_password="x", role="student")
-    others = [User(name=f"O{i}", email=f"o{i}@t", hashed_password="x", role="student") for i in range(6)]
+    others = [User(name=f"O{i}", email=f"o{i}@t", hashed_password="x", role="student") for i in range(10)]   # 11 takers: "easy" needs 10+
     db.add_all([admin, me, *others]); await db.commit()
     base = datetime(2026, 10, 1)
     attempts = []
@@ -139,6 +139,14 @@ async def main():
             ps.Cohorts(await ps._load(db)),
             [s for s in ps.Cohorts(await ps._load(db)).by_attempt.values() if s["student_id"] == me.id], [], limit=10)}
         assert {"easy", "rushed", "slow", "negative", "reason"} <= all_kinds, all_kinds
+        # "easy" judged from too few students is not shown (11 takers here; pretend 50 are needed)
+        old_min = ps.EASY_MIN_TAKERS
+        ps.EASY_MIN_TAKERS = 50
+        few = {l["kind"] for l in ps._top_leaks(
+            ps.Cohorts(await ps._load(db)),
+            [s for s in ps.Cohorts(await ps._load(db)).by_attempt.values() if s["student_id"] == me.id], [], limit=10)}
+        ps.EASY_MIN_TAKERS = old_min
+        assert "easy" not in few, few
         # a skipped question's tag counts too
         for a_id, q_list in attempts:
             await er.set_reason(db, a_id, q_list[4].id, "unsure")

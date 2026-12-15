@@ -140,6 +140,9 @@ Response: { "explanation": "The correct answer is A because..." }
 | GET | `/progress/students` | Admin | Every student with trend + weakest chapter |
 | GET | `/progress/students/{student_id}` | Admin | One student's full progress (same shape as `/progress/me`) |
 | GET | `/progress/batch` | Admin | Students, per-test averages, batch weak chapters |
+| GET | `/syllabus/me` | Student | Own syllabus map: subjects → chapters with status, suggestion, coverage % |
+| PUT | `/syllabus/me` | Student | `{items: [{subject, chapter, status: done\|half\|not_started\|unset}], source}` (1–200); logged with date, never deleted |
+| GET | `/syllabus/students/{student_id}` | Admin | A student's syllabus map (read only) |
 | POST | `/progress/chapters/suggest` | Admin | Chapter suggestions for up to 60 question texts |
 | PUT | `/quizzes/{quiz_id}/chapters` | Admin | Save / confirm subject + chapter per question (`chapter_source = admin`) |
 | POST | `/quizzes/{quiz_id}/chapters/auto-tag` | Admin | Suggest chapters for untagged questions (AI, else keywords) |
@@ -149,6 +152,7 @@ Definitions used everywhere:
 - **Mistake %**: wrong ÷ attempted in that chapter. **Skipped %**: skipped ÷ questions.
 - **Recurring weakness 🔁**: wrong in ≥ 2 tests and in at least half of the tests the chapter appeared in.
 - **Trend**: least-squares slope over the last 6 tests. It uses percentile across tests with ≥ 5 participants, otherwise score %. ±1.5 pts/test = improving/declining.
+- **On your syllabus**: the same numbers without questions from chapters marked Not started on the test day or tagged "Chapter not studied yet". `/progress/me` adds `syllabus`, `next_steps`, `attempt_strategy`, `mistake_loop`, `batch`; the report adds `syllabus`, `repeat_check`, `percentile_reliable` (30+ students).
 - Answers are classified correct / partial (multi-correct partial credit) / wrong / skipped.
 
 ### GET /progress/me (abridged)

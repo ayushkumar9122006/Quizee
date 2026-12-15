@@ -18,6 +18,7 @@ import { SubscribeButton } from '../components/Billing/AccessBanner.jsx'
 import { buildAnswerPayload } from '../services/answerPayload.js'
 import { startQuizAttempt, getQuiz, fromApiFormat } from '../services/quizService.js'
 import MyProgress from '../components/Progress/MyProgress.jsx'
+import MySyllabus from '../components/Progress/MySyllabus.jsx'
 import MistakeNotebook from '../components/Practice/MistakeNotebook.jsx'
 import WeakChapterPractice from '../components/Practice/WeakChapterPractice.jsx'
 import Subscription from '../components/Billing/Subscription.jsx'
@@ -590,6 +591,7 @@ export default function StudentPage({
         onHistory={() => setScreen('history')}
         onProgress={() => setScreen('progress')}
         onNotebook={() => setScreen('notebook')}
+        onSyllabus={() => setScreen('syllabus')}
         onSubscription={() => setScreen('subscription')}
         onFeedback={() => setScreen('feedback')}
         onAnalytics={quiz => { setAnalyticsQuiz(quiz); setScreen('analytics') }}
@@ -613,7 +615,12 @@ export default function StudentPage({
       onBack={() => setScreen('home')}
       onPractice={() => setScreen('practice')}
       onNotebook={() => setScreen('notebook')}
+      onSyllabus={() => setScreen('syllabus')}
     />
+  )
+
+  if (screen === 'syllabus') return (
+    <MySyllabus onBack={() => setScreen('home')} />
   )
 
   if (screen === 'notebook') return (
@@ -724,6 +731,9 @@ export default function StudentPage({
       currentUserId={user?.id}
       currentUserName={user?.name}
       onOpenProgress={() => setScreen('progress')}
+      onOpenSyllabus={() => setScreen('syllabus')}
+      onOpenNotebook={() => setScreen('notebook')}
+      onOpenPractice={() => setScreen('practice')}
       onBack={() => setScreen('home')}
       onHome={() => setScreen('home')}
     />
@@ -773,6 +783,9 @@ export default function StudentPage({
       currentUserId={user?.id}
       currentUserName={user?.name}
       onOpenProgress={() => setScreen('progress')}
+      onOpenSyllabus={() => setScreen('syllabus')}
+      onOpenNotebook={() => setScreen('notebook')}
+      onOpenPractice={() => setScreen('practice')}
       onBack={() => setScreen('history')}
       onHome={() => setScreen('home')}
     />

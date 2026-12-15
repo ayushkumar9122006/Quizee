@@ -80,16 +80,26 @@ async def attempt_reasons(db: AsyncSession, attempt_id: str) -> Optional[dict]:
         return None
     att = data["attempts"][0]
     s = ps._summarize(att, data["questions"].get(att["quiz_id"], []), data["answers"].get(att["id"], {}))
-    items = [
-        {
+    from services.study_coach import suggest_reason
+    from services.syllabus_service import load_scope
+    scope = await load_scope(db, att["student_id"])
+    auto = att["status"] == ps.AttemptStatus.auto_submitted.value
+    when = s["date"]
+    items = []
+    for pq in s["per_question"]:
+        if pq["kind"] not in ("wrong", "partial", "skipped"):
+            continue
+        # a likely reason the student can accept with one tap (never saved on its own)
+        sug = None if pq["reason"] else suggest_reason(pq, scope.status_at(pq["subject"], pq["chapter"], when), auto)
+        items.append({
             "question_id": pq["question_id"], "number": pq["number"], "subject": pq["subject"],
             "chapter": pq["chapter"], "kind": pq["kind"], "time_sec": pq["time"],
             "marks": pq["marks"], "marks_lost": ps._r(pq["max"] - pq["marks"], 2), "reason": pq["reason"],
-        }
-        for pq in s["per_question"] if pq["kind"] in ("wrong", "partial", "skipped")
-    ]
+            "suggested": sug,
+        })
     return {"attempt_id": attempt_id, "reasons": labels(), "items": items,
-            "tagged": sum(1 for i in items if i["reason"]), "total": len(items)}
+            "tagged": sum(1 for i in items if i["reason"]), "total": len(items),
+            "suggested": sum(1 for i in items if i["suggested"])}
 
 
 async def set_reason(db: AsyncSession, attempt_id: str, question_id: str, reason: Optional[str]) -> str:

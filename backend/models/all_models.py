@@ -430,6 +430,34 @@ class EmailBroadcast(Base):
     finished_at : Mapped[datetime|None] = mapped_column(DateTime, nullable=True)
 
 
+class ChapterStatus(Base):
+    """A student's own syllabus map: how far they have studied each chapter (services/syllabus_service.py).
+    Never deleted when changed: "unset" clears it, and every change is also written to chapter_status_log."""
+    __tablename__ = "chapter_status"
+    __table_args__ = (UniqueConstraint("student_id", "subject", "chapter", name="uq_chapter_status_student_chapter"),)
+
+    id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
+    student_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject     : Mapped[str]      = mapped_column(String(40), nullable=False)
+    chapter     : Mapped[str]      = mapped_column(String(120), nullable=False)
+    status      : Mapped[str]      = mapped_column(String(20), nullable=False)      # done | half | not_started | unset
+    source      : Mapped[str]      = mapped_column(String(20), default="student", nullable=False)   # student | suggestion | after_test
+    updated_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ChapterStatusLog(Base):
+    """Dated history of chapter_status changes: a test is judged by the status the chapter had on the test date."""
+    __tablename__ = "chapter_status_log"
+
+    id          : Mapped[str]      = mapped_column(String(36), primary_key=True, default=new_uuid)
+    student_id  : Mapped[str]      = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    subject     : Mapped[str]      = mapped_column(String(40), nullable=False)
+    chapter     : Mapped[str]      = mapped_column(String(120), nullable=False)
+    status      : Mapped[str]      = mapped_column(String(20), nullable=False)
+    source      : Mapped[str]      = mapped_column(String(20), default="student", nullable=False)
+    changed_at  : Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class NoticeRead(Base):
     """
     Per-student read receipt tracking for notices.

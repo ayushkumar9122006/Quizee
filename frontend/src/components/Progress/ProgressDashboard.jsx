@@ -10,7 +10,7 @@
  *   last / onLast / busy — "All · Last 5 · Last 10 · Last 20" tests filter
  */
 import { useMemo, useState } from 'react'
-import { TrendingUp, Target, NotebookPen } from 'lucide-react'
+import { TrendingUp, Target, NotebookPen, ChevronDown, ChevronUp } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
@@ -21,6 +21,10 @@ import {
 import { TargetPanel, TimeStrategySummary, DifficultySummary } from './StrategyPanels.jsx'
 import MotivationSection from './Motivation.jsx'
 import { LeaksCard, ReasonSummary, RangePicker, NotStudiedPanel } from './WhyWrong.jsx'
+import { SyllabusBanner, NextStepsCard, MistakeLoopPanel, AttemptStrategyPanel, OutsideSyllabusPanel } from './Coach.jsx'
+
+const DETAIL_KEY = 'quizee_progress_detail'
+function readDetail() { try { return localStorage.getItem(DETAIL_KEY) === '1' } catch { return false } }
 
 const DIAG_LABEL = {
   avoiding: { text: 'Avoiding', color: '#92400e', bg: '#fef3c7' },
@@ -215,14 +219,18 @@ function CategoryTabs({ categories, value, onChange, busy }) {
   )
 }
 
-export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook, last = null, onLast, onCategory, busy = false }) {
+export default function ProgressDashboard({ data, title = 'My Progress', onBack, adminView = false, onReload, onPractice, onNotebook, onSyllabus, last = null, onLast, onCategory, busy = false }) {
   const timeline = data?.timeline || []
+  // everything below "Before your next test" sits under one toggle (open for the admin; remembered per device)
+  const [detail, setDetail] = useState(() => adminView || readDetail())
+  const toggleDetail = () => setDetail(v => { const n = !v; try { localStorage.setItem(DETAIL_KEY, n ? '1' : '0') } catch { /* private mode */ } return n })
   const fullPaper = !data?.category || data.category === 'jee_main'   // JEE Main percentile estimate only for full papers
   const chartData = useMemo(() => timeline.map((t, i) => ({
     name: shortTitle(t.quiz_title) || `Test ${i + 1}`,
     full: t.quiz_title,
     date: fmtDate(t.date),
     score_pct: t.score_pct,
+    syl_pct: t.syllabus?.score_pct,
     percentile: t.percentile,
     rank: t.rank,
     participants: t.participants,
@@ -231,6 +239,9 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
 
   if (!data) return null
   const s = data.summary || {}
+  const sylSet = Boolean(data.syllabus?.is_set)
+  const roughBatch = (data.batch?.small_batch_tests || 0) > 0
+  const showPercentileLine = (data.batch?.max_participants || 0) >= 10
   const trend = s.trend || {}
   const subjects = (data.subject_trends || []).map(x => x.subject)
   const you = adminView ? 'this student' : 'you'
@@ -263,6 +274,8 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
         </div>
       )}
 
+      <SyllabusBanner syllabus={data.syllabus} onSyllabus={onSyllabus} adminView={adminView} />
+
       {data.tests_taken === 0 ? (
         <div style={{ textAlign: 'center', padding: '3.5rem 1.5rem', background: '#fff', borderRadius: 20, border: '1.5px dashed #e2e8f0' }}>
           <div style={{ marginBottom: 10, color: '#6366f1' }}><TrendingUp size={46} aria-hidden /></div>
@@ -271,10 +284,14 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
         </div>
       ) : (
         <>
+          <NextStepsCard data={data.next_steps} onNotebook={onNotebook} onPractice={onPractice} adminView={adminView} />
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 18 }}>
             <StatCard label="Tests taken" value={data.tests_taken} sub={s.last ? `Last: ${fmtDate(s.last.date)}` : null} accent="#6366f1" />
             <StatCard label="Average score" value={`${s.average_score_pct}%`} sub={s.best ? `Best ${s.best.score_pct}% · ${shortTitle(s.best.quiz_title)}` : null} accent="#0ea5e9" />
-            <StatCard label="Average percentile" value={s.average_percentile ?? '—'} sub="share of batch at or below the score" accent="#8b5cf6" />
+            {sylSet && <StatCard label="On your syllabus" value={`${data.syllabus.average_score_pct}%`} sub={`average on chapters studied · ${data.syllabus.average_coverage_pct}% of each paper`} accent="#10b981" color="#047857" />}
+            {data.mistake_loop?.repeat_rate != null && <StatCard label="Mistakes repeated" value={`${data.mistake_loop.repeat_rate}%`} sub="of last test's mistake chapters came back wrong" accent="#ef4444" color={data.mistake_loop.repeat_rate >= 50 ? '#b91c1c' : '#0f172a'} />}
+            <StatCard label="Average percentile" value={s.average_percentile ?? '—'} sub={roughBatch ? `rough: fewer than ${data.batch.reliable_from} students wrote some tests` : 'share of batch at or below the score'} accent="#8b5cf6" />
             <StatCard label="Last test" value={s.last ? `${s.last.score}/${s.last.total_marks}` : '—'} sub={s.last ? `Rank ${s.last.rank} of ${s.last.participants} · ${s.last.percentile} %ile` : null} accent="#f59e0b" />
             <div className="stat-card">
               <div className="stat-card-label"><span aria-hidden className="stat-card-dot" style={{ background: '#10b981', boxShadow: '0 0 0 3px #10b98122' }} />Trend</div>
@@ -314,9 +331,15 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             </div>
           )}
 
-          <TargetPanel target={data.target} editable={!adminView} onSaved={onReload} />
+          <button type="button" className="detail-toggle" aria-expanded={detail} onClick={toggleDetail}>
+            <span>Detailed analysis<span style={{ display: 'block', fontSize: 12, fontWeight: 500, color: '#64748b', marginTop: 2 }}>Repeat mistakes, attempt strategy, score curve, chapters, reasons, time and test history</span></span>
+            {detail ? <ChevronUp size={18} aria-hidden /> : <ChevronDown size={18} aria-hidden />}
+          </button>
 
-          {(!adminView || data.student?.id) && <MotivationSection studentId={adminView ? data.student.id : null} />}
+          {detail && <>
+          <TargetPanel target={data.target} editable={!adminView} onSaved={onReload} />
+          <MistakeLoopPanel loop={data.mistake_loop} adminView={adminView} />
+          <AttemptStrategyPanel st={data.attempt_strategy} adminView={adminView} />
 
           <Panel title="Score curve across tests" icon="📈" right={<span style={{ fontSize: 12, color: '#94a3b8' }}>Percentile adjusts for how hard each paper was</span>}>
             {timeline.length < 2 && <p style={{ fontSize: 13, color: '#94a3b8', margin: '0 0 8px' }}>One test so far. The curve fills in as more tests are taken.</p>}
@@ -328,7 +351,8 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
                 <Tooltip content={<ChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Line isAnimationActive={false} type="monotone" name="Score %" dataKey="score_pct" stroke="#6366f1" strokeWidth={2.5} dot={{ r: 4, fill: '#6366f1' }} activeDot={{ r: 6 }} />
-                <Line isAnimationActive={false} type="monotone" name="Percentile" dataKey="percentile" stroke="#10b981" strokeWidth={2} strokeDasharray="5 4" dot={{ r: 3, fill: '#10b981' }} />
+                {sylSet && <Line isAnimationActive={false} type="monotone" name="On syllabus %" dataKey="syl_pct" stroke="#f59e0b" strokeWidth={2.2} dot={{ r: 3, fill: '#f59e0b' }} />}
+                {showPercentileLine && <Line isAnimationActive={false} type="monotone" name={roughBatch ? 'Percentile (rough)' : 'Percentile'} dataKey="percentile" stroke="#10b981" strokeWidth={2} strokeDasharray="5 4" dot={{ r: 3, fill: '#10b981' }} />}
               </LineChart>
             </ResponsiveContainer>
           </Panel>
@@ -361,7 +385,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
           )}
 
           {data.study_plan?.length > 0 && (
-            <Panel title={adminView ? 'Focus list for this student' : 'Your focus list before the next test'} icon="🎯" right={<span style={{ fontSize: 12, color: '#94a3b8' }}>Ranked by marks lost, repeated mistakes counted extra</span>}>
+            <Panel title={adminView ? 'Focus list for this student' : 'Your focus list before the next test'} icon="🎯" right={<span style={{ fontSize: 12, color: '#94a3b8' }}>{sylSet ? 'Chapters studied only · ' : ''}Ranked by marks lost, repeated mistakes counted extra</span>}>
               <div style={{ display: 'grid', gap: 10 }}>
                 {data.weak_chapters.slice(0, 5).map((c, i) => {
                   const d = DIAG_LABEL[c.diagnosis] || DIAG_LABEL.low_accuracy
@@ -404,8 +428,10 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
             </Panel>
           )}
 
+          <OutsideSyllabusPanel syllabus={data.syllabus} />
           <ReasonSummary data={data.error_reasons} adminView={adminView} />
           <DifficultySummary d={data.difficulty} />
+          {roughBatch && <p style={{ fontSize: 12, color: '#94a3b8', margin: '-10px 0 18px' }}>Easy / hard labels are rough while fewer than {data.batch.reliable_from} students write a test.</p>}
           <TimeStrategySummary ts={data.time_strategy} />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
@@ -454,7 +480,7 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
                       <td style={{ color: '#64748b' }}>{fmtDate(t.date)}</td>
                       <td style={{ fontWeight: 800 }}>{t.score}/{t.total_marks} <span style={{ color: '#94a3b8', fontWeight: 600 }}>({t.score_pct}%)</span></td>
                       <td>{t.rank}/{t.participants}</td>
-                      <td style={{ fontWeight: 700, color: '#059669' }}>{t.percentile}</td>
+                      <td style={{ fontWeight: 700, color: '#059669' }} title={t.percentile_reliable === false ? `Rough: only ${t.participants} students wrote this test` : undefined}>{t.percentile_reliable === false && t.percentile != null ? '~' : ''}{t.percentile}</td>
                       {fullPaper && <td style={{ color: '#4338ca', fontWeight: 700 }}>{t.estimated_jee_percentile != null ? `≈${t.estimated_jee_percentile}` : '—'}</td>}
                       {subjects.map(sub => <td key={sub} style={{ color: SUBJECT_COLORS[sub], fontWeight: 700 }}>{t.subjects?.[sub] ? `${t.subjects[sub].score_pct}%` : '—'}</td>)}
                       <td style={{ color: '#b91c1c', fontWeight: 700 }}>{t.negative_marks ? `−${t.negative_marks}` : '0'}</td>
@@ -464,7 +490,11 @@ export default function ProgressDashboard({ data, title = 'My Progress', onBack,
               </table>
             </div>
           </Panel>
-          <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>Score % uses JEE marking (+4/−1 or as set by the admin). Percentile = share of test-takers who scored at or below {you}.</p>
+          </>}
+
+          {(!adminView || data.student?.id) && <MotivationSection studentId={adminView ? data.student.id : null} />}
+
+          <p style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center' }}>Score % uses JEE marking (+4/−1 or as set by the admin). Percentile = share of test-takers who scored at or below {you}{roughBatch ? `; ~ = rough, fewer than ${data.batch.reliable_from} students wrote that test` : ''}.</p>
         </>
       )}
     </div>

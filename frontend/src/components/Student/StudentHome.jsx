@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { TrendingUp, NotebookPen, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight, PlayCircle, HelpCircle } from 'lucide-react'
+import { TrendingUp, NotebookPen, BookOpenCheck, Crown, MessageSquare, Megaphone, History, Trophy, Clock, FileText, BarChart3, Play, Bell, Inbox, Target, Lock, CheckCircle2, CircleDot, ListChecks, Timer, ArrowRight, PlayCircle, HelpCircle } from 'lucide-react'
 import { usePublishedQuizzes } from '../../hooks/usePublishedQuizzes.js'
 import { formatMinutes } from '../../services/utils.js'
 import { categoryLabel } from '../../services/categories.js'
@@ -41,6 +41,7 @@ export default function StudentHome({
   onHistory,
   onProgress,
   onNotebook,
+  onSyllabus,
   onSubscription,
   onFeedback,
   onAnalytics,
@@ -72,6 +73,7 @@ export default function StudentHome({
     { target: '[data-tour="demo"]', title: 'Start with the demo test', text: 'A 6-minute practice test on the same screen as the real exam. It teaches the buttons and the question palette. Nothing is saved and there is no rank.' },
     { target: '.tcard', title: 'Your tests', text: 'Each card is a test. Tap Start Test, read the instructions, and the test opens full screen. A card with a lock needs a plan (see Subscription).' },
     { target: '[data-tour="progress"]', title: 'My Progress', text: 'After each test: your score curve, rank, weak chapters and where you lose the most marks. Full JEE Main, part syllabus, formula and JEE Advanced tests each have their own tab.' },
+    { target: '[data-tour="syllabus"]', title: 'My Syllabus', text: 'Mark each chapter Done, Half done or Not started. Chapters you have not started yet are kept out of your weak chapters and mistakes, so a full-syllabus test is judged fairly.' },
     { target: '[data-tour="notebook"]', title: 'Mistake Notebook', text: 'Every wrong or skipped question is saved here with its solution, so you can practise it again.' },
     { target: '[data-tour="history"]', title: 'Test History', text: 'Your results, the solution of every question and the response sheet PDF of each test you wrote.' },
     { target: ['[data-tour="bell"]', '[data-tour="notices"]'], title: 'Notices', text: 'Updates from your teacher. Urgent notices also appear at the top of this page.' },
@@ -313,6 +315,7 @@ export default function StudentHome({
         {[
           onProgress && { key: 'progress', primary: true, icon: <TrendingUp size={18} aria-hidden />, title: 'My Progress', desc: 'Score trend, weak chapters', onClick: onProgress },
           onNotebook && { key: 'notebook', icon: <NotebookPen size={18} aria-hidden />, tone: ['#fff7ed', '#ea580c'], title: 'Mistake Notebook', desc: 'Revise wrong questions', onClick: onNotebook },
+          onSyllabus && { key: 'syllabus', icon: <BookOpenCheck size={18} aria-hidden />, tone: ['#ecfdf5', '#059669'], title: 'My Syllabus', desc: 'Chapters done / not started', onClick: onSyllabus },
           { key: 'history', icon: <History size={18} aria-hidden />, tone: ['#eef2ff', '#4f46e5'], title: `Test History${(histCount || attempts.length) ? ` (${histCount || attempts.length})` : ''}`, desc: 'Results and response sheets', onClick: onHistory },
           { key: 'notices', icon: <Megaphone size={18} aria-hidden />, tone: ['#f0f9ff', '#0284c7'], title: 'Notices', badge: unreadCount, desc: 'Updates from your teacher', onClick: onOpenNotices },
           onSubscription && { key: 'sub', icon: <Crown size={18} aria-hidden />, tone: ['#fefce8', '#ca8a04'], title: 'Subscription', desc: 'Plans and payments', onClick: onSubscription },

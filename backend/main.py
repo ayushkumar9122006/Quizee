@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import os
 
 from database.config import init_db, settings
-from routers import auth, quiz, session, llm, notice, progress, notebook, motivation, billing, admin_users, test_plans, feedback, solutions, csp_report, broadcast
+from routers import auth, quiz, session, llm, notice, progress, notebook, motivation, billing, admin_users, test_plans, feedback, solutions, csp_report, broadcast, syllabus
 
 
 @asynccontextmanager
@@ -80,6 +80,7 @@ app.include_router(feedback.router)
 app.include_router(solutions.router)
 app.include_router(csp_report.router)
 app.include_router(broadcast.router)
+app.include_router(syllabus.router)
 
 
 @app.get("/health")
