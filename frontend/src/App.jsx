@@ -3,6 +3,7 @@ import Unsubscribe from './components/Common/Unsubscribe.jsx'
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react'
 import { useAuth } from './context/AuthContext.jsx'
 import LoginScreen  from './pages/LoginScreen.jsx'
+import LoginIntro from './components/Common/LoginIntro.jsx'
 import { getUnreadNoticeCount } from './services/noticeService.js'
 import { toggleDiag } from './services/diag.js'
 import PolicyLinks from './components/Common/PolicyLinks.jsx'
@@ -37,6 +38,14 @@ export default function App() {
   })
 
   const [screen,    setScreen]    = useState('home')
+  // intro animation: only right after a login / sign-up on this page, not when a saved login is restored
+  const sawLoginRef = useRef(false)
+  const [intro, setIntro] = useState(false)
+  useEffect(() => {
+    if (loading) return
+    if (!user) { sawLoginRef.current = true; setIntro(false); return }
+    if (sawLoginRef.current) { sawLoginRef.current = false; setIntro(true) }
+  }, [user, loading])
   const logoTapsRef = useRef({ n: 0, at: 0 })
   const [activeQuiz,    setActiveQuiz]     = useState(null)
   const [currentResult, setCurrentResult]  = useState(null)
@@ -250,6 +259,7 @@ export default function App() {
       </Suspense>
 
       {user && !inTest && <PolicyLinks />}
+      {user && intro && <LoginIntro name={user.name} onDone={() => setIntro(false)} />}
     </div>
   )
 }
